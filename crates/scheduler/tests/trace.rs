@@ -1,307 +1,397 @@
-//! K2b-7e-2b-3e-3a of ADR-0047 (decision 22): a journal's memory evidence
-//! read back — every prefix of the golden journal, as a kill leaves it,
-//! yields exactly the samples whole in it; a later version's samples, their
-//! fields only added, read as they are, which the strict reader refuses; the
-//! staleness a lower bound; a line no reader can read where it is.
+//! K1d of ADR-0047: runs of the machine in `sim`, written as traces that
+//! verify/tla/TraceScheduler.tla checks — the log, every input the machine
+//! took with its stamp, in its order, and its journal.
+//!
+//! With `ASCETIC_DDD_TRACE_DIR` set, each run is written there (`make
+//! traces`). Otherwise it must equal the trace the repository holds under
+//! verify/tla/traces: a change of the machine's behaviour fails here until its
+//! traces are recorded again and checked against the model.
 
-use std::io::Cursor;
+// The command log's fixture reads its corpus's directory; the lint gate refuses
+// files to the machine, not to its tests (ADR-0047 K1e-3).
+#[path = "../../command-log/tests/fixture/mod.rs"]
+#[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
+mod fixture;
 
-use ascetic_ddd_command_log::frame::{self, FrameError};
-use ascetic_ddd_scheduler::journal::memory::{Admitted, Ended, trace};
-use ascetic_ddd_scheduler::journal::{Line, Reader, Sample};
-use serde_json::Value;
+use std::collections::BTreeMap;
 
-const GOLDEN: &[u8] = include_bytes!("../golden/journal.jsonl");
+use ascetic_ddd_command_log::record::{
+    Action, Dep, Header, Hole, On, Record, Safety, StepId, Subject, Value,
+};
+use ascetic_ddd_command_log::validate::{NoHost, holes};
+use ascetic_ddd_scheduler::machine::{Captured, End, Entry, Input, Judgement, Skip};
+use ascetic_ddd_scheduler::sim::{Attempt, Run, run_reading};
+use fixture::*;
+use serde_json::{Value as Json, json};
 
-/// The golden's lines, each its bytes and what the strict reader reads.
-fn lines() -> Vec<(Vec<u8>, Option<Line>)> {
-    let read: Vec<Line> = Reader::new(Cursor::new(GOLDEN))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    let bytes: Vec<Vec<u8>> = GOLDEN
-        .split_inclusive(|b| *b == b'\n')
-        .map(<[u8]>::to_vec)
-        .collect();
-    assert_eq!(
-        bytes.len(),
-        read.len() + 2,
-        "a header, the lines, a trailer"
+/// The header: the fixture's, with the update resent when not taken.
+fn trace_header() -> Header {
+    let mut h = header();
+    for op in &mut h.operations {
+        if op.name == "update" {
+            op.safety = Safety::NotTaken;
+            op.not_run = vec!["service.unavailable".into()];
+        }
+    }
+    h
+}
+
+fn member(n: u64, at: u64) -> Record {
+    step(id("device", n, "a", 0), at)
+}
+
+/// Six steps: a writer whose ETag a reader sends; a call awaiting the writer
+/// sent, another awaiting that one settled; a barrier over both; a member read
+/// after the barrier, awaiting it and the reader expected.
+fn log() -> Vec<Record> {
+    let w = captures_etag(
+        acting(
+            step(id("group", 1, "update", 0), 0),
+            rest("update", vec![Value::Literal("1".into())]),
+        ),
+        1,
     );
-    bytes
-        .into_iter()
-        .enumerate()
-        .map(|(i, b)| (b, i.checked_sub(1).and_then(|i| read.get(i).cloned())))
+    let a = after(member(1, 100), &w.step, On::Sent);
+    let r = after(
+        acting(
+            step(id("group", 1, "read", 0), 500),
+            read_etag("read", 1, &w.step),
+        ),
+        &w.step,
+        On::Expected,
+    );
+    let b = after(member(2, 600), &a.step, On::Settled);
+    let holder = Record {
+        after: vec![Dep::Each {
+            kind: "device".into(),
+            scope: vec![7],
+            label: "a".into(),
+            n: 0,
+            on: On::Settled,
+            count: None,
+        }],
+        ..step(id("group", 2, "report", 0), 1_000)
+    };
+    let last = after(
+        after(member(3, 1_500), &holder.step, On::Expected),
+        &r.step,
+        On::Expected,
+    );
+    vec![w, a, r, b, holder, last]
+}
+
+fn captures(r: &Record, line: u64) -> Vec<Captured> {
+    r.capture
+        .iter()
+        .map(|c| Captured {
+            subject: c.subject.clone(),
+            slot: c.slot.clone(),
+            value: line.to_string().into_bytes(),
+        })
         .collect()
 }
 
-fn instant(l: &Line) -> u64 {
-    let v: Value = serde_json::to_value(l).unwrap();
-    let (_, body) = v.as_object().unwrap().iter().next().unwrap();
-    body["at"].as_str().unwrap().parse().unwrap()
+/// An attempt: its bytes leave after `sent`, its answer `after` later.
+fn answered(sent: u64, after: Option<u64>, judgement: Judgement) -> Attempt {
+    Attempt {
+        after: None,
+        sent_after: sent,
+        answer_after: after,
+        judgement,
+    }
 }
 
-/// Every prefix of the golden, as a kill at any byte leaves it: within the
-/// header, refused; else its samples exactly those whole in it, its latest
-/// instant the whole machine lines', ended open at a line's end, cut inside
-/// one, at the trailer once whole.
-#[test]
-fn every_prefix_yields_exactly_its_whole_samples() {
-    let lines = lines();
-    let header = Reader::new(Cursor::new(GOLDEN)).unwrap().header().clone();
-    assert!(header.admission.is_some());
-    let mut ends = Vec::new();
-    let mut at = 0;
-    for (b, _) in &lines {
-        at += b.len();
-        ends.push(at);
+fn key(s: &StepId) -> String {
+    format!(
+        "{}/{:?}/{}/{}",
+        s.subject.kind, s.subject.scope, s.label, s.n
+    )
+}
+
+fn subject_key(kind: &str, scope: &[u8], label: &str, n: u32) -> String {
+    key(&StepId {
+        subject: Subject {
+            kind: kind.into(),
+            scope: scope.to_vec(),
+            index: 0,
+        },
+        label: label.into(),
+        n,
+    })
+}
+
+fn on(o: On) -> &'static str {
+    match o {
+        On::Sent => "sent",
+        On::Settled => "settled",
+        On::Expected => "expected",
     }
-    let samples_in = |whole: usize| -> Vec<Sample> {
-        lines[..whole]
+}
+
+/// The log as the model reads it: lines from 2, dependencies by the line of
+/// their step's id — the log's own, not the machine's binding.
+fn log_json(h: &Header, records: &[Record], read_ahead: u64) -> Json {
+    let mut lines_of: BTreeMap<String, u64> = BTreeMap::new();
+    let mut lines = Vec::new();
+    for (i, r) in records.iter().enumerate() {
+        let line = i as u64 + 2;
+        let line_of = |s: &StepId| {
+            lines_of
+                .get(&serde_json::to_string(s).unwrap())
+                .copied()
+                .unwrap()
+        };
+        let after: Vec<Json> = r
+            .after
             .iter()
-            .filter_map(|(_, l)| match l {
-                Some(Line::Sample(s)) => Some((**s).clone()),
+            .map(|d| match d {
+                Dep::Step { step, on: o } => json!({"step": line_of(step), "on": on(*o)}),
+                Dep::Each {
+                    kind,
+                    scope,
+                    label,
+                    n,
+                    on: o,
+                    ..
+                } => json!({"each": subject_key(kind, scope, label, *n), "on": on(*o)}),
+            })
+            .collect();
+        let producer = holes(r)
+            .into_iter()
+            .find_map(|h| match h {
+                Hole::Captured { from, .. } => Some(line_of(from)),
                 _ => None,
             })
-            .collect()
-    };
-    let latest = |whole: usize| -> Option<u64> {
-        lines[..whole]
-            .iter()
-            .filter_map(|(_, l)| l.as_ref())
-            .filter(|l| !matches!(l, Line::Sample(_)))
-            .map(instant)
-            .max()
-    };
-    let mut reached = [0usize; 3];
-    for cut in 0..=GOLDEN.len() {
-        let got = trace(Cursor::new(&GOLDEN[..cut]));
-        let whole = ends.iter().filter(|e| **e <= cut).count();
-        if whole == 0 {
-            assert!(matches!(got, Err(FrameError::Truncated)), "{cut}");
-            continue;
-        }
-        let t = got.unwrap();
-        assert_eq!(t.journal, header.journal);
-        assert_eq!(t.t0, header.t0);
-        assert_eq!(
-            t.admission,
-            Admitted::Read(Box::new(header.admission.clone().unwrap()))
-        );
-        assert_eq!(t.samples, samples_in(whole), "{cut}");
-        let ended = if whole == lines.len() {
-            reached[0] += 1;
-            Ended::Trailer
-        } else if ends.contains(&cut) {
-            reached[1] += 1;
-            Ended::Open
-        } else {
-            reached[2] += 1;
-            Ended::Cut {
-                line: u64::try_from(whole + 1).unwrap(),
+            .unwrap_or(0);
+        let (timeout, safety) = match &r.action {
+            Action::Rest(rest) => {
+                let op = h.operations.iter().find(|o| o.name == rest.op).unwrap();
+                (op.timeout, op.safety)
             }
+            Action::Host(call) => {
+                let c = h.calls.iter().find(|c| c.name == call.op).unwrap();
+                (c.timeout, c.safety)
+            }
+            other => panic!("the model has no {other:?}"),
         };
-        assert_eq!(t.ended, ended, "{cut}");
-        let machine = if whole == lines.len() {
-            whole - 1
-        } else {
-            whole
-        };
-        assert_eq!(t.last_at, latest(machine), "{cut}");
+        lines.push(json!({
+            "at": r.at,
+            "think": r.think,
+            "after": after,
+            "key": key(&r.step),
+            "producer": producer,
+            "captures": !r.capture.is_empty(),
+            "timeout": timeout,
+            "safety": match safety {
+                Safety::Never => "never",
+                Safety::NotTaken => "not_taken",
+                Safety::Idempotent => "idempotent",
+            },
+            "retained": h.retained.contains(&r.step.label),
+        }));
+        lines_of.insert(serde_json::to_string(&r.step).unwrap(), line);
     }
-    assert!(reached.iter().all(|n| *n > 0), "{reached:?}");
-    assert!(
-        samples_in(lines.len()).len() >= 4,
-        "the golden's samples a trace is checked over"
-    );
+    json!({
+        "observer": "scheduler",
+        "event": "log",
+        "w": h.window,
+        "read_ahead": read_ahead,
+        "resend": h.profile.resend,
+        "jitter": h.profile.jitter,
+        "lines": lines,
+    })
 }
 
-/// `line` with `f` applied to its kind's body.
-fn edited(line: &[u8], f: impl FnOnce(&mut Value)) -> Vec<u8> {
-    let mut v: Value = serde_json::from_slice(line).unwrap();
-    let (_, body) = v.as_object_mut().unwrap().iter_mut().next().unwrap();
-    f(body);
-    let mut out = serde_json::to_vec(&v).unwrap();
-    out.push(b'\n');
+fn input_json(at: u64, input: &Input, records: &[Record]) -> Json {
+    match input {
+        Input::Line { line, .. } => {
+            json!({"observer": "scheduler", "event": "input", "input": "read", "at": at, "line": line})
+        }
+        Input::Sent { line, attempt, .. } => json!({
+            "observer": "scheduler", "event": "input", "input": "sent",
+            "at": at, "line": line, "attempt": attempt,
+        }),
+        Input::Ended {
+            line,
+            attempt,
+            judgement,
+            seen,
+        } => {
+            let r = &records[(*line - 2) as usize];
+            let j = match judgement {
+                Judgement::Expected(c) if !r.capture.is_empty() && c.is_empty() => "bare",
+                Judgement::Expected(_) => "expected",
+                Judgement::Unexpected => "unexpected",
+                Judgement::NotTaken => "not_taken",
+                Judgement::Unknown => "unknown",
+            };
+            json!({
+                "observer": "scheduler", "event": "input", "input": "ended",
+                "at": at, "line": line, "attempt": attempt, "judgement": j,
+                "after": seen.after.unwrap_or(0),
+            })
+        }
+        Input::Wake => unreachable!("wakes are not recorded"),
+    }
+}
+
+fn entry_json(e: &Entry) -> Json {
+    let end = match &e.end {
+        End::Expected => json!("expected"),
+        End::Unexpected => json!("unexpected"),
+        End::Unknown => json!("unknown"),
+        End::Skipped(Skip::Dependency(l)) => json!(["skipped", "dependency", l]),
+        End::Skipped(Skip::Member(l)) => json!(["skipped", "member", l]),
+        End::Skipped(Skip::MissingCapture(l)) => json!(["skipped", "missing_capture", l]),
+    };
+    json!({
+        "observer": "scheduler", "event": "journal", "line": e.line, "end": end,
+        "read": e.read, "intended": e.intended, "released": e.released,
+        "dispatched": e.dispatched, "sent": e.sent, "ended": e.ended,
+        "attempts": e.attempts, "bound": e.bound,
+    })
+}
+
+fn trace_text(h: &Header, records: &[Record], read_ahead: u64, ran: &Run) -> String {
+    let mut out = String::new();
+    let mut push = |j: Json| {
+        out.push_str(&serde_json::to_string(&j).unwrap());
+        out.push('\n');
+    };
+    push(log_json(h, records, read_ahead));
+    // A never-sent censor's closing report (ADR-0047 decision 19) is the
+    // shell's evidence, an input the machine ignores; the model's
+    // `TraceScheduler` takes no input of a step already ended.
+    for (at, input) in &ran.inputs {
+        if matches!(input, Input::Ended { seen, .. } if seen.unsent.is_some()) {
+            continue;
+        }
+        push(input_json(*at, input, records));
+    }
+    for e in &ran.entries {
+        push(entry_json(e));
+    }
     out
 }
 
-/// A later version's journal: its header and its samples with fields
-/// added, at their top and in every group — the trace reads the samples as
-/// they are; the strict reader refuses the version, and refuses such a
-/// sample at this one by its bytes. An added kind of `why` is unreadable
-/// where it is, the samples before it read.
-#[test]
-fn a_later_version_s_samples_read_while_their_fields_are_only_added() {
-    let lines = lines();
-    let later = |why: Option<&str>| -> Vec<u8> {
-        let mut out = Vec::new();
-        for (i, (b, l)) in lines.iter().enumerate() {
-            let b = match l {
-                _ if i == 0 => edited(b, |h| {
-                    h["journal"] = Value::from(12);
-                    h["added"] = Value::from("1");
-                }),
-                Some(Line::Sample(_)) => edited(b, |s| {
-                    s["added"] = Value::from("1");
-                    for group in ["process", "cgroup", "host"] {
-                        if let Some(read) = s[group].get_mut("read") {
-                            read["added"] = Value::from("1");
-                        }
-                    }
-                    s["live"]["added"] = Value::from("1");
-                    s["allocator"]["added"] = Value::from("1");
-                    if let Some(w) = why {
-                        s["why"] = Value::from(w);
-                    }
-                }),
-                _ => b.clone(),
-            };
-            out.extend(b);
+/// Runs the log under the script and writes or checks its trace.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test harness, not the machine, asks where `make traces` records"
+)]
+// A test writes and reads its traces; the lint gate is the machine's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the golden traces are files (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+)]
+fn trace(
+    name: &str,
+    read_ahead: u64,
+    lag: &dyn Fn(u64) -> u64,
+    script: &dyn Fn(u64, u32, &Record) -> Attempt,
+) -> Run {
+    let h = trace_header();
+    let records = log();
+    let report = run_with(h.clone(), &records, &NoHost, 1_000);
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    let ran = run_reading(h.clone(), &records, read_ahead, lag, script).unwrap();
+    assert_eq!(ran.entries.len(), records.len(), "{name}: every line ends");
+    assert_eq!(ran.left, ran.kept, "{name}: cells left behind");
+    assert_eq!(
+        ran.barriers as u64, report.peaks.barriers,
+        "{name}: barriers"
+    );
+    let text = trace_text(&h, &records, read_ahead, &ran);
+    let file = format!("scheduler-{name}.jsonl");
+    match std::env::var_os("ASCETIC_DDD_TRACE_DIR") {
+        Some(dir) => std::fs::write(std::path::Path::new(&dir).join(&file), &text).unwrap(),
+        None => {
+            let kept = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../verify/tla/traces")
+                .join(&file);
+            let held = std::fs::read_to_string(&kept).unwrap_or_else(|e| {
+                panic!("{}: {e}; record it with `make traces`", kept.display())
+            });
+            assert!(
+                held == text,
+                "{file} no longer records this run: record the traces again with `make traces`, \
+                 which checks them against verify/tla/Scheduler.tla"
+            );
         }
-        out
+    }
+    ran
+}
+
+fn entry(ran: &Run, line: u64) -> &Entry {
+    ran.entries.iter().find(|e| e.line == line).unwrap()
+}
+
+/// A not-taken update resent; an idempotent call resent after an unknown;
+/// the rest answered as expected.
+#[test]
+fn retries() {
+    let script = |line: u64, attempt: u32, r: &Record| match (line, attempt) {
+        (2, 1) => answered(50, Some(200), Judgement::NotTaken),
+        (3, 1) => answered(20, Some(100), Judgement::Unknown),
+        _ => answered(
+            20,
+            Some(150 + 10 * line),
+            Judgement::Expected(captures(r, line)),
+        ),
     };
-    let bytes = later(None);
-    let t = trace(Cursor::new(&bytes)).unwrap();
-    let want: Vec<Sample> = lines
-        .iter()
-        .filter_map(|(_, l)| match l {
-            Some(Line::Sample(s)) => Some((**s).clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        (t.journal, &t.samples, t.ended),
-        (12, &want, Ended::Trailer)
-    );
-    assert!(matches!(t.admission, Admitted::Read(_)));
-    assert!(Reader::new(Cursor::new(&bytes)).is_err());
-    let added = bytes
-        .split_inclusive(|b| *b == b'\n')
-        .find(|l| l.starts_with(b"{\"sample\""))
-        .unwrap();
-    assert!(matches!(
-        frame::decode::<Line>(added, 2),
-        Err(FrameError::NotCanonical { .. })
-    ));
-    // A kind of `why` this version has not: unreadable at the first sample.
-    let first = 1 + lines
-        .iter()
-        .position(|(_, l)| matches!(l, Some(Line::Sample(_))))
-        .unwrap();
-    let t = trace(Cursor::new(later(Some("periodic")))).unwrap();
-    assert_eq!(
-        (t.samples.len(), t.ended),
-        (
-            0,
-            Ended::Unreadable {
-                line: u64::try_from(first).unwrap()
-            }
+    let ran = trace("retries", 3_000, &|_| 0, &script);
+    assert_eq!(entry(&ran, 2).attempts, 2);
+    assert_eq!(entry(&ran, 3).attempts, 2);
+    assert!(ran.entries.iter().all(|e| e.end == End::Expected));
+}
+
+/// The writer's answer gives no ETag: its reader is skipped for the missing
+/// value, and the last step for the reader; a call ending unexpected leaves
+/// its settled dependent and the barrier to run.
+#[test]
+fn skips() {
+    let script = |line: u64, _: u32, r: &Record| match line {
+        2 => answered(30, Some(100), Judgement::Expected(vec![])),
+        3 => answered(10, Some(400), Judgement::Unexpected),
+        _ => answered(10, Some(200), Judgement::Expected(captures(r, line))),
+    };
+    let ran = trace("skips", 3_000, &|_| 0, &script);
+    assert_eq!(entry(&ran, 4).end, End::Skipped(Skip::MissingCapture(2)));
+    assert_eq!(entry(&ran, 7).end, End::Skipped(Skip::Dependency(4)));
+    assert_eq!(entry(&ran, 5).end, End::Expected);
+    assert_eq!(entry(&ran, 6).end, End::Expected);
+}
+
+/// A call never answered ends unknown at its deadline, and its settled
+/// dependent runs then; the writer refused, its reader is skipped.
+#[test]
+fn deadline() {
+    let script = |line: u64, _: u32, r: &Record| match line {
+        2 => answered(10, Some(300), Judgement::Unexpected),
+        3 => answered(10, None, Judgement::Unknown),
+        _ => answered(10, Some(200), Judgement::Expected(captures(r, line))),
+    };
+    let ran = trace("deadline", 3_000, &|_| 0, &script);
+    let call = entry(&ran, 3);
+    assert_eq!(call.end, End::Unknown);
+    assert_eq!(call.ended, call.released + TIMEOUT);
+    assert_eq!(entry(&ran, 4).end, End::Skipped(Skip::Dependency(2)));
+    assert_eq!(entry(&ran, 5).released, call.ended);
+}
+
+/// Read with no read-ahead, two lines late: released when read.
+#[test]
+fn late_reader() {
+    let script = |line: u64, _: u32, r: &Record| {
+        answered(
+            15,
+            Some(100 + 25 * line),
+            Judgement::Expected(captures(r, line)),
         )
-    );
-}
-
-/// The staleness: the latest machine instant less the last sample's, zero
-/// where the sample is the later, none without either; the last sample's
-/// wall instant its run's start and its own, none past an `i64`.
-#[test]
-fn the_staleness_is_a_lower_bound_and_saturates() {
-    let lines = lines();
-    let header = &lines[0].0;
-    let sample = lines
-        .iter()
-        .find(|(_, l)| matches!(l, Some(Line::Sample(_))))
-        .unwrap()
-        .0
-        .clone();
-    let machine = lines
-        .iter()
-        .find(|(_, l)| matches!(l, Some(Line::Read(_))))
-        .unwrap()
-        .0
-        .clone();
-    let at = |line: &[u8], at: u64| edited(line, |b| b["at"] = Value::from(at.to_string()));
-    let start = |t0: Option<i64>| {
-        edited(header, |h| {
-            h["t0"] = t0.map_or(Value::Null, |t| Value::from(t.to_string()))
-        })
     };
-    let journal = |parts: &[Vec<u8>]| trace(Cursor::new(parts.concat())).unwrap();
-    let h = start(Some(1_000));
-    let t = journal(&[
-        h.clone(),
-        at(&sample, 100),
-        at(&machine, 250),
-        at(&machine, 200),
-    ]);
-    assert_eq!((t.staleness(), t.last_wall()), (Some(150), Some(1_100)));
-    let t = journal(&[h.clone(), at(&machine, 250), at(&sample, 400)]);
-    assert_eq!(t.staleness(), Some(0));
-    assert_eq!(journal(&[h.clone(), at(&machine, 250)]).staleness(), None);
-    assert_eq!(journal(&[h.clone(), at(&sample, 9)]).staleness(), None);
-    let t = journal(&[h, at(&sample, u64::MAX)]);
-    assert_eq!(t.last_wall(), None);
-    let t = journal(&[start(None), at(&sample, 9)]);
-    assert_eq!(t.last_wall(), None);
-    let t = journal(&[start(Some(i64::MAX)), at(&sample, 9)]);
-    assert_eq!(t.last_wall(), None);
-}
-
-/// A line no reader reads — not JSON, two kinds, a second header, an instant
-/// not a decimal string — ends the trace there, the samples before it kept,
-/// and so does a line after the trailer; an admission not this version's
-/// unreadable, the samples still read.
-#[test]
-fn an_unreadable_line_ends_the_trace_where_it_is() {
-    let lines = lines();
-    let header = lines[0].0.clone();
-    let sample = lines
-        .iter()
-        .find(|(_, l)| matches!(l, Some(Line::Sample(_))))
-        .unwrap()
-        .0
-        .clone();
-    for bad in [
-        b"not a line\n".to_vec(),
-        b"{\"read\":{\"at\":\"1\"},\"end\":{\"at\":\"2\"}}\n".to_vec(),
-        header.clone(),
-        b"{\"read\":{\"at\":1}}\n".to_vec(),
-    ] {
-        let t = trace(Cursor::new(
-            [header.clone(), sample.clone(), bad.clone(), sample.clone()].concat(),
-        ))
-        .unwrap();
-        assert_eq!(
-            (t.samples.len(), t.ended),
-            (1, Ended::Unreadable { line: 3 }),
-            "{}",
-            String::from_utf8_lossy(&bad)
-        );
-    }
-    let trailer = lines.last().unwrap().0.clone();
-    for after in [
-        sample.clone(),
-        [sample.clone(), sample.clone()].concat(),
-        b"{\"read\"".to_vec(),
-    ] {
-        let t = trace(Cursor::new(
-            [header.clone(), sample.clone(), trailer.clone(), after].concat(),
-        ))
-        .unwrap();
-        assert_eq!(
-            (t.samples.len(), t.ended),
-            (1, Ended::Unreadable { line: 4 })
-        );
-    }
-    let t = trace(Cursor::new(
-        [header.clone(), sample.clone(), trailer].concat(),
-    ))
-    .unwrap();
-    assert_eq!((t.samples.len(), t.ended), (1, Ended::Trailer));
-    let other = edited(&header, |h| h["admission"]["added"] = Value::from("1"));
-    let t = trace(Cursor::new([other, sample.clone()].concat())).unwrap();
-    assert_eq!((t.admission, t.samples.len()), (Admitted::Unreadable, 1));
-    let none = edited(&header, |h| h["admission"] = Value::Null);
-    let t = trace(Cursor::new([none, sample].concat())).unwrap();
-    assert_eq!(t.admission, Admitted::Absent);
+    let lag = |line: u64| if line == 4 || line == 6 { 2_000 } else { 0 };
+    let ran = trace("late-reader", 0, &lag, &script);
+    assert!(entry(&ran, 4).read > entry(&ran, 4).intended);
+    assert_eq!(entry(&ran, 4).released, entry(&ran, 4).read);
+    assert!(ran.entries.iter().all(|e| e.end == End::Expected));
 }
