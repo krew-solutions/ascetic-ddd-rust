@@ -300,8 +300,9 @@ Verifiability, Software Design, Evolution — on Opus; the paragraphs after this
   with its producer); a `trailer`. A pure `journal::events` writes the same bytes in `sim` and the shell. A golden
   holding every variant, built by exhaustive matches, its digest pinned (`JOURNAL`), the machine's revision pinned
   beside the digest of the differential's journals, every differential journal decoded back and compared with the
-  run, the goldens also read in the host's serde build. Journals before K5 are disposable; from the first host run on
-  a reader accepts the versions it lists (§ Owed).
+  run, the goldens also read in the host's serde build. Journals before K5 are disposable — a reader reads its own
+  version, and `journal::memory::trace` reads a later version's samples while their fields are only added; from K5 on
+  a reader accepts the versions it lists (the owner's decision, 2026-11-28).
 - **The fold.** From the journal alone, in two passes — ends and per-attempt facts in any order, then the reads, which
   the journal holds in line order — one byte a line beside a few flags a barrier key: no sort. Classes, a partition by
   precedence: Consequent (skipped) before Inconclusive (conditional) before Undecided before Root before Passed. A step
@@ -3856,10 +3857,13 @@ only and measures move to the 12-core box.
     share of σ at 1, 4 and 16 sources and 5 to 80 large answers a second. K2b-9b-3 onward waits for both. Both done
     (2026-11-27): the floor is the whole shift measured (§ Measured), decision 23 decided; K2b-9b-3 onward waits for
     its steps and the owner's confirmation of decision 21.
-- **For the owner, from K2b-7e-2b-3d-3's round** (2026-11-28): this ADR's lines on the journal's versions disagree for
-  journals written between the first host run and K5 — "journals before K5 are disposable" against "from the first host
-  run on a reader accepts the versions it lists". Version 11 is the section the first host run carries (version 10 until K2b-7e-2b-3e); the versioned
-  recheck makes either answer buildable, but this ADR must say which.
+- **Decided by the owner, from K2b-7e-2b-3d-3's round** (2026-11-28): this ADR's lines on the journal's versions
+  disagreed for journals written between the first host run and K5 — "journals before K5 are disposable" against "from
+  the first host run on a reader accepts the versions it lists". The owner chose the first: before K5 no consumer reads
+  a past run's verdict (the report is K5's, and a run's verdict is folded by the build that ran it), while every format
+  change would carry the old decoders; the one consumer of past host journals, K2b-7e-2c's factor, reads their samples
+  through `trace`, which reads a later version's while their fields are only added — a sample field changing its
+  meaning re-measures the host rows the factor is derived from. From K5 on, a reader accepts the versions it lists.
 - **K2b-7e-2b-3d-1's owed** (2026-11-28): the remedies searched over the carrier's knob — its ports through
   `Egress::caps`, a method the `Carrier` states — and over the plan's answer cap, whose costs the carrier states for the
   cap it was built with: each needs the carrier to price a knob it was not built at. The ports' done in K2b-7e-2b-3d-2;
@@ -4201,6 +4205,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
 - 2026-11-28: M-a rerun after K2b-7e-4b-4 on the load server (R4, R5, R7 still refuted by smaller margins; R6
   refuted on the densest shapes) and K2b-7e-4b-5 built (§ Measured): a plain string compared over its text; K2b-7e-4b-4's
   unit test's escapes restored — its record named escapes it no longer held.
+- 2026-11-28: the owner decided the journal's versions before K5 (§ Decision 14, § Owed): disposable, a reader reading
+  its own version and `trace` a later version's samples; from K5 on, the versions a reader lists. The disagreement
+  between the two sentences is closed.
 - 2026-11-28: K2b-7e-2b-3e-3c cut in two; K2b-7e-2b-3e-3c-1 built (§ Measured): the past-deadline count's sum every
   turn refuted at scale (M5) and kept behind a mark under the gate (M5′); the laptop's M1 and M2.
 - 2026-11-28: K2b-7e-2b-3e-3b built (§ Measured): the kill row; the decision's flush mutant equivalent for a file,
