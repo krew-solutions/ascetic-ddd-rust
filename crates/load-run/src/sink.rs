@@ -43,8 +43,11 @@ pub const OUT: usize = 256;
 pub const THREAD: u64 = 2_048;
 
 /// The sampling period a journal takes by default, microseconds (ADR-0047
-/// decision 22, K2b-7e-2b-3e): a second, until measurements at a launch's
-/// states set it.
+/// decision 22, K2b-7e-2b-3e): a second — a sample's reads about 150–200 µs
+/// on a launch-like host, every core busy (K2b-7e-2b-3e-3c-2's M1), and no
+/// period above the floor seeing a sub-second burst (its M6). Owed before
+/// K2b-7e-2c: the reads under reclaim, a launch's line rate, a plateau's
+/// socket memory.
 pub const PERIOD: u64 = 1_000_000;
 
 /// The journal a run is admitted with (ADR-0047 decision 22, K2b-7e-2b-2b):
@@ -199,6 +202,34 @@ impl JournalSink for Lines {
     }
 }
 
+/// The writer's word on its baseline to the thread that started it: given
+/// once — written or failed —, and on any exit before, a panic's too, as
+/// failed, so that the starter never waits on a writer gone.
+struct Started {
+    gauges: Option<std::sync::Arc<crate::sample::Gauges>>,
+    caller: std::thread::Thread,
+    signalled: bool,
+}
+
+impl Started {
+    fn signal(&mut self, written: bool) {
+        if !self.signalled {
+            self.signalled = true;
+            // Only a starter with a sampler waits.
+            if let Some(g) = &self.gauges {
+                g.start(written);
+                self.caller.unpark();
+            }
+        }
+    }
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        self.signal(false);
+    }
+}
+
 /// What the machine hands its journal's thread.
 #[expect(
     clippy::large_enum_variant,
@@ -234,7 +265,9 @@ type Ended<W> = Result<Option<(W, Trailer)>, JournalError>;
 
 impl<W: Write + Send + 'static> Written<W> {
     /// The header written to `out` at once, then its writing thread started,
-    /// its channel `journal`'s.
+    /// its channel `journal`'s; with a sampler, its baseline written by that
+    /// thread before this returns (K2b-7e-2b-3e-3c-2): no read nor probe of
+    /// it overlaps the run's first steps, and its failure is this one's.
     pub(crate) fn start(
         out: W,
         header: Header,
@@ -246,10 +279,34 @@ impl<W: Write + Send + 'static> Written<W> {
             .as_ref()
             .map(|s| (s.gauges().clone(), s.clock().clone()));
         let (tx, rx) = mpsc::sync_channel::<Message>(journal.behind());
+        let started = Started {
+            gauges: sampler.as_ref().map(|s| s.gauges().clone()),
+            caller: std::thread::current(),
+            signalled: false,
+        };
         let thread = std::thread::Builder::new()
             .name("load-run-journal".to_owned())
-            .spawn(move || write(writer, rx, sampler))
+            .spawn(move || write(writer, rx, sampler, started))
             .map_err(io)?;
+        // The baseline's word, waited for with no allocation: a flag the
+        // gauges carry, this thread parked until the writer's guard unparks it
+        // — written, failed, or the writer gone.
+        if let Some((gauges, _)) = &meter {
+            let written = loop {
+                match gauges.started() {
+                    Some(w) => break w,
+                    None => std::thread::park(),
+                }
+            };
+            if !written {
+                return Err(match thread.join() {
+                    Ok(Err(e)) => e,
+                    _ => io(std::io::Error::other(
+                        "the journal's writer ended before its baseline",
+                    )),
+                });
+            }
+        }
         Ok(Written {
             tx,
             meter,
@@ -354,13 +411,17 @@ fn write<W: Write + Send>(
     mut writer: Writer<W>,
     rx: mpsc::Receiver<Message>,
     mut sampler: Option<crate::sample::Sampler>,
+    mut started: Started,
 ) -> Ended<W> {
     use crate::clock::Clock as _;
     use ascetic_ddd_scheduler::journal::SampleWhy;
     let sample = |s: &mut crate::sample::Sampler, why| Line::Sample(Box::new(s.sample(why)));
     if let Some(s) = sampler.as_mut() {
-        writer.line(&sample(s, SampleWhy::Baseline))?;
+        let written = writer.line(&sample(s, SampleWhy::Baseline));
+        started.signal(written.is_ok());
+        written?;
     }
+    drop(started);
     loop {
         let message = match sampler.as_ref() {
             Some(s) => match s.clock().recv_until(&rx, s.due()) {

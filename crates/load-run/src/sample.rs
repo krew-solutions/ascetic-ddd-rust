@@ -45,6 +45,9 @@ pub struct Gauges {
     sockets: AtomicU64,
     full: AtomicU64,
     waited: AtomicU64,
+    /// Whether the journal's writer has written its baseline: 0 not yet, 1
+    /// written, 2 failed (K2b-7e-2b-3e-3c-2) — what its start waits on.
+    started: AtomicU64,
 }
 
 /// What a turn stores.
@@ -87,6 +90,20 @@ impl Gauges {
     pub fn waited(&self, waited: u64) {
         self.full.fetch_add(1, Ordering::Relaxed);
         self.waited.fetch_add(waited, Ordering::Relaxed);
+    }
+
+    /// The writer's baseline: written, failed, or none yet.
+    pub(crate) fn started(&self) -> Option<bool> {
+        match self.started.load(Ordering::Acquire) {
+            0 => None,
+            n => Some(n == 1),
+        }
+    }
+
+    /// The writer's baseline written, or failed.
+    pub(crate) fn start(&self, written: bool) {
+        self.started
+            .store(if written { 1 } else { 2 }, Ordering::Release);
     }
 
     /// The last turn's counts, one instant's, or none when a store was under
@@ -177,9 +194,11 @@ pub struct Heap {
 /// load-run forbids `unsafe`, so its host reads its allocator's own figures
 /// — glibc's `mallinfo2`, say. Read on the journal's writer, outside any
 /// runtime, under `catch_unwind` — a panic its group's failure, never the
-/// journal's end —, at a run's baseline and finish only, until measurements
-/// at a launch's states move it: an allocator's walk may take its arenas'
-/// locks, which the machine's threads wait on.
+/// journal's end —, at a run's baseline and finish only, never at a due
+/// sample: glibc's walk took 34–60 ms at 249,000 free chunks, under the
+/// arenas' locks the machine's threads allocate under (K2b-7e-2b-3e-3c-2).
+/// The baseline is read before the run's loop starts: the stages' start
+/// waits for it. A probe that panicked stating itself is never read.
 pub trait Probe: Send + Sync {
     /// Its allocator, a dotted name (`glibc.2.39`, say): read once, as the
     /// journal is configured.
@@ -289,8 +308,10 @@ impl Sampler {
         &self.gauges
     }
 
-    /// A sample now, for `why`; a due one sets the next due instant past it,
-    /// the dues it passed counted, none caught up.
+    /// A sample now, for `why`; a due one and the baseline set the next due
+    /// instant past it — the period or a hundred times its reads' cost, the
+    /// probe's apart (no due reads it), and a draw —, the dues it passed
+    /// counted, none caught up.
     pub fn sample(&mut self, why: SampleWhy) -> Sample {
         let at = self.clock.now();
         let due = if why == SampleWhy::Due { self.due } else { at };
@@ -300,6 +321,7 @@ impl Sampler {
             0
         };
         let allocator = self.allocator(why);
+        let reads = self.clock.now();
         let process = self.process();
         let cgroup = self.cgroup();
         let host = self
@@ -310,8 +332,8 @@ impl Sampler {
         // `turn` says which.
         let live = self.gauges.try_load().unwrap_or(self.live);
         self.live = live;
-        let took = self.clock.now().saturating_sub(at);
-        if why == SampleWhy::Due {
+        let took = self.clock.now().saturating_sub(reads);
+        if matches!(why, SampleWhy::Due | SampleWhy::Baseline) {
             self.draw = splitmix(self.draw);
             let offset = self.draw % (self.period / 4).max(1);
             self.due = at
@@ -352,11 +374,16 @@ impl Sampler {
         if why == SampleWhy::Due {
             return none(AllocatorState::Skipped, name);
         }
+        // A probe that panicked stating itself: its walk, unnamed, for
+        // nothing.
+        if name.is_none() {
+            return none(AllocatorState::Failed, None);
+        }
         let at = self.clock.now();
         let read = catch_unwind(AssertUnwindSafe(|| stated.probe.read()));
         let took = self.clock.now().saturating_sub(at);
-        match (read, &name) {
-            (Ok(Some(h)), Some(_)) => Allocator {
+        match read {
+            Ok(Some(h)) => Allocator {
                 state: AllocatorState::Read,
                 name,
                 in_use: Some(h.in_use),

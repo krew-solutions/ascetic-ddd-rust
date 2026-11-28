@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 next; decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3b confirmed by the owner (2026-11-28), next after K2b-7e-2b-3e, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3b confirmed by the owner (2026-11-28), next after K2b-7e-2b-3e, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -950,7 +950,9 @@ which `admit` never called; § Alternatives Considered keeps what each refuted):
     last and only machine line. A killed journal's samples are read by their kind and fields alone, a staleness a
     lower bound. The factor K2b-7e-2c needs is not one number: the touched fraction of the counted, a kernel term a
     socket, the retained free bounded by an earlier phase's heap, the fixed parts — the line carries them at one
-    instant. The period and the probe's place wait on measurements at a launch's states (§ Measured, when made).
+    instant. The period and the probe's place wait on measurements at a launch's states — measured and decided in
+    K2b-7e-2b-3e-3c-2 (§ Measured): the period 1 s, its floor 100 ms, the reads on the writer's thread, the probe at
+    the baseline and the finish only, the baseline written before the stages' start returns.
 - **The read gate** (K2b-7e-3): no line read while the attempts alive reach their cap or the machine's live cost its
   share — a late read, the harness's; starved past the longest timeout, a fault and a stop.
 - **The parse bounded** (K2b-7e-4): the body's state journaled (whole, cut at the cap, unparsed and why) — an answer
@@ -1212,6 +1214,14 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   the solver); **an order-statistic or Fenwick tree** (a hand-written structure for about 10 ns a handle, once; the
   solver); **the frontier's censor's count** (unanswered attempts only, another count; the solver, the discriminator);
   the main position's **`max` after the range** (a panic on an instant back; the discriminator).
+- **Decision 22, K2b-7e-2b-3e-3c-2's period and thread** (2026-11-29): **the reads on a thread of their own** (a held
+  line, a thread and its price to move about 0.2 ms; bounded by O3; the discriminator), **the baseline on the
+  starter's thread** (the solver's: a host's probe read inside the runtime `Gated::start` runs in, against the decided
+  contract; the discriminator), **a 100 ms default** (no period at or above the floor sees a sub-second burst, M6;
+  about 72 MB an hour; both), **a 20 ms floor** (the back-off binds at the median under load; the solver), **the probe
+  at every sample, or self-measured** (34–60 ms at 249,000 free chunks under the arenas' locks; its first slow read
+  already held them; both), **the probe or the baseline before the clock** (no row needed it: S1 and S2; the
+  discriminator's A3, kept open by them).
 - **Decision 22, K2b-7e-2b-3d-4's measurement** (2026-11-28): the main position's **totals and a stated band on them**
   (a floor on the total shares the sentence it checks, ADR K2b-7e-2b-3's synthesis; slack in one term absorbs another's
   under-price — 2.6 MB of the decoder alone; the discriminator), **the pool's peak against its prediction at κ** (the
@@ -1411,6 +1421,7 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
 | K2b-7e-2b-3e-3a | K2b | `scheduler`'s `tests/killed.rs`: every byte prefix of the golden journal, as a kill leaves it — within the header refused; else exactly the samples whole in it, its latest instant the whole machine lines', ended open at a line's end, cut inside one, at the trailer once whole, each reached —; a later version's header and samples with fields added at their top and in every group read as they are, the strict reader refusing the version and such a sample's bytes at this one, an added `why` unreadable at its line; the staleness the latest machine instant less the last sample's, zero where the sample is later, none without either, the last sample's wall instant none past an `i64`; a line not JSON, of two kinds, a second header, an instant not a decimal string, one or two lines after the trailer — each unreadable where it is, the samples before it kept; an admission not this version's unreadable, the samples still read | a process's fields denied unknown; a cut line ended open; a sample's instant the machine's; the last line's instant, not the latest; the staleness unsaturated; the trailer read on (first survived twice: equivalent where the trailer is the last line, then where one line follows it — two now follow it); the trailer's end unchecked; an unreadable sample skipped; an unreadable admission absent; a second header a machine line; two kinds read as the first |
 | K2b-7e-2b-3e-3b | K2b | `load-run`'s `tests/tcp.rs`: the kill row — a child of the test's own binary runs the real stages against a stand, a step every 200 ms for 20 s, its journal a file sampled every 250 ms; its parent kills it with `SIGKILL` 1.61 s, 2.13 s and 2.71 s after its baseline is in the file; each journal's trace has the baseline first and a due sample last, no older than two periods before the kill, machine lines and no trailer, and its fold is void and unreadable | the line not drained (the decision's "the flush removed" is equivalent: a `File`'s flush does nothing, the line is written by the drain); no due sample |
 | K2b-7e-2b-3e-3c-1 | K2b | `load-run`'s `src/stamps.rs`: a property over handles entering around the mark and the instant, several on one deadline, leaving, turns at one instant and on, instants back — the count kept the sum's at the mark after every operation, a turn's the sum's at its instant, never more than the handles alive; the pinned boundary through the kept count, one entered below the mark counted at once, an instant back moving nothing; `tests/shell.rs` on the virtual clock: the turn that dispatches a third step counting the first step's handle past its deadline and not the second's — one of two alive —, none at the end; `tests/tcp.rs`: none past their deadline at the chain's clean finish; the measurements M5, M5′, M1 and M2 (§ above) | the enter branch dropped; enter's `<=`; the leave decrement dropped; leave's `<=`; the decrement outside the found key; the range closed at now; the whole range added; the mark not advanced; the mark advanced without the sum; the guard removed (by its panic); the mark set to any instant; `past_deadline` 0; `past_deadline` the alive; the decrement outside the found key survives, equivalent: only an attempt's `Drop` leaves, with the deadline it entered (`stamps.rs`'s `Attempt::new` and `Drop`) |
+| K2b-7e-2b-3e-3c-2 | K2b | `load-run`'s `tests/sample.rs`: the baseline written before the journal's start returns — its probe's read, held 300 ms, done when `sampled` returns, on the writer's thread, the header and the baseline in the output —, the finish's probe on the writer; an output failing the baseline failing the start; an output panicking on it failing the start within ten seconds, not waiting for ever; the first due following the baseline — at least a period past it, none skipped, though the sampler was made 0.6 of a period before, two namespaces' draws apart at a second's period —; a 50 ms probe at the baseline backing the first due off by none of it; `PERIOD`, `FLOOR` and the clamp pinned by value; a probe that panicked stating itself never read; a writer held ten periods sampling once; `tests/tcp.rs`: the real stages' baseline probe read; the server's rows S1 and S2 and the measurements M1, M2, M3, M6 (§ above) | the start not waiting; the baseline's failure swallowed; deferred; the guard's drop silent; the baseline setting no due; no draw at the baseline (first survived: the reads' back-off varied the first due, masking the draw — held at a second's period); the probe's time in the back-off; a nameless probe read; the floor a tenth; the default period another; the clamp removed |
 | K2b-7e-2b-3c-1 | K2b | `load-run`'s `tests/fit.rs`, against a shadow of the decision's sentence in u128 over arbitrary parts, catch-ups 0 to 999: the need the largest of the stages', the gates' and the run's phases with the fixed parts, the pool at the catch-up's rate; at the need admitted with no slack, a byte less refused naming it; every part (`Part::ALL`, matched without `_`) moving the need as the shadow does; the binding term the binding phase's; stage 2 binding a socketless run; a part saturated, a sum past any count, a runtime of no stated events refused; the pool refused as the pool's | the phases summed; the pool outside the largest phase; the reader the run's; the catch-up dropped; a saturated part admitted; a sum saturating; the pool's failure the memory's; the binding term any phase's; held with no gate |
 | K2b-7e-2b-3b | K2b | `load-run`'s `tests/costs.rs`: a connection whose egress's `Io` holds 32 KiB of its own within `CONNECTION` and the egress's statement, above 90 %; REST pricing an attempt's decorations at the bound its decorator states, none undecorated, unstated where its decorator cannot state; a stand's gates' client relayed; `tests/frame.rs`: four decorations of 8 KiB copied into the request within their price, above 95 %; `tests/rest.rs`: a decoration past its decorator's bound a `rest.decorator` fault, the run stopped; `carrier.rs`' own: an attempt's price its parts' sum, its decorations each attempt's | the egress's heap unstated; a decoration past its bound passed; the bound's bytes unchecked; the gates' client not the stand's; decorations at one copy; decorations unpriced |
 | K2b-7e-2b-3a-3 | K2b | `load-run`'s `tests/rest.rs`: two sources whose steps at once total twice the cap, each within it, admitted, one past it on each refused naming source 0; `tests/costs.rs`: the shell's share of an attempt whose header a writer's captured value of `VALUE` bytes fills, within `run::attempt_share` and above 90 %; `command-log`'s `tests/validate.rs`: over the corpus at jitters 0 and 250, each count of the late shape at least the pending shape's | needs the plan's whole pending; the shell's copy of a hole unpriced; the copy without its value; a read's late steps not summed; the records left out of the machine's sum |
@@ -2395,6 +2406,44 @@ a connection of its own (retired at once); the journal folded, each Root classed
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
 
+**K2b-7e-2b-3e-3c-2 — the period, the reads' thread, the probe's place** (2026-11-28/29, K2b-7e-2b-3e's decision,
+its point 6; under the gate: the main position, a blind solver given the measurements and the code, and a
+discriminator on Fable). **Measured on the load server** (16 cores, kernel 7.0.0-1020-azure). **M1**, a sample's reads
+back to back a millisecond apart for 30 minutes, with every core busy, 200 scopes beside, and a concurrent `memory.stat`
+reader: p50 153 µs, p99 188 µs, p99.9 196 µs, max 11.8 ms (its cgroup's 117 / 149 / 158 / 11,737 µs), glibc's probe
+1–3 µs on the run's heap. A second half-hour meant at a fragmented heap held 5 free chunks: the instrument freed each
+block as it made it. It is void, and the instrument now allocates every block first. On the laptop, at 248,985 free
+chunks, glibc's walk took p50 34 ms and max 59 ms, about 136 ns a chunk, under the arenas' locks. **M2**, three
+repeats a row: at one line behind, the samples every 100 ms against the hour's control waited 40.8–44.8 ms against
+38.1–42.6 ms — ranges overlapping, about 57 µs a sample on average, not told from none; lateness p99 72–76 µs in both;
+at 64 lines behind, no full send. **M3**: a prober reading glibc's arenas every 100 ms beside four sources moved no
+lateness, each read 10–24 µs on a compact heap. **M6**: 250 answers of 1 MiB, the stand holding each one's last byte
+until all are sent — the sockets' memory peaked at 12.8–13.9 MB to a 20 ms outside sampler; the journal saw none at a
+second (a run under a second has only its baseline and finish) and 7.6, 8.0 and 0 MB at 100 ms. No period at or above
+the floor sees a sub-second burst: the factor takes totals from the kernel's high-water marks and components as
+lower bounds at one instant (owed before K2b-7e-2c, below). **Decided**: `PERIOD` stays 1 s and `FLOOR` 100 ms —
+below a sample's p99.9 times a hundred the back-off binds anyway, and a 100 ms default buys no burst while its journal
+grows about 72 MB an hour against 7. The reads stay on the writer's thread: the one row that showed a hold, the
+laptop's, is withdrawn (above), and a thread of their own would add a held line, a thread and its price, all to move
+about 0.2 ms — its bound, a sample of 11.8 ms filling 64 lines above some 5,400 lines a second, is O3's. The probe is
+read at the baseline and the finish only, never at a due sample: its first slow walk has already held the arenas.
+**Built**: the writer takes the baseline before `Written::start` returns — the stages' start waits for it, so no read
+or probe overlaps the run's first steps, the baseline is in the output, and its failure is the start's. The wait
+allocates nothing: a flag in the gauges the sampler shares, the starter parked until the writer's guard unparks it,
+written, failed, or on any exit, a panic's too. The probe's contract is kept: read on the writer, outside any
+runtime. The solver's form, the baseline on the starter's thread, would have read a host's probe inside the runtime
+that `Gated::start` runs in (the discriminator). The baseline sets the first due by the rule: at least a period past
+it, a hundred times its reads' cost — the probe's apart, since no due reads it —, and a draw; before, the first due was
+the sampler's construction plus a period, no draw. A probe that panicked stating itself is never read (3e-2c's pin of
+two reads for it, reversed). **Owed before the decision was safe, measured on the built form** (three repeats each):
+**S1**, the M2 rows' first dispatch late 72–127 µs, within the earlier rows' range — the baseline before the loop
+holds nothing; **S2**, a launch-size row (900 answers of 1 MiB at a cap of 1,000) with glibc's probe — the baseline's
+walk 3 µs at 37 free chunks, the finish's 393–1,015 µs at 6,233–6,333; neither refutes the baseline after the clock
+(1 ms) or calls for a rule on the stop path (100 ms). The full gate's load found the twins that wait for a due sample
+within 4.5 periods short of one: the first due now follows the baseline by a hundred times its reads, 300–400 ms in a
+debug build under load; they wait ten periods now, 3e-2a's mutant "a sample on a timeout alone" red still. Mutants:
+eleven, each red.
+
 **K2b-7e-2b-3e-3c-1 — the past-deadline count's cost, and its remedy** (2026-11-28, K2b-7e-2b-3e's decision, its
 point 6; the remedy under the gate: the main position, a blind solver and a discriminator on Fable). **M5**, release,
 laptop: K2b-7e-2b-3e-2b summed the alive handles' deadlines below the turn's instant on every turn, inside the lock the
@@ -2423,8 +2472,10 @@ laptop's shakedown (4 cores, kernel 7.0, 153 `memory.stat` files, a user scope):
 apart. **M2**, the laptop's shakedown (`whole`, 1,200 reads at 200 a second): the channel's full sends are counted only
 where a sampler is, so the control samples once an hour; at one line behind the samples every 100 ms added 173 ms of
 the machine's wait on the channel over 54 samples (443 ms against 270 ms), about 3.2 ms a sample, while a sample's
-reads took at most 0.8 ms — the rest the line's encoding and write —, dispatch lateness p99 1.1 ms against 0.6 ms; at
-64 lines behind the channel never filled. The server's rows, M3 and M6 are K2b-7e-2b-3e-3c-2's. Mutants: thirteen,
+reads took at most 0.8 ms — the rest the line's encoding and write —, dispatch lateness p99 1.1 ms against 0.6 ms
+(**withdrawn** by K2b-7e-2b-3e-3c-2's discriminator: the same row run two minutes earlier waited 208 ms, below the
+control's 270 ms, with p99 341 µs — the run-to-run spread is past the effect, and no instrument split the reads from the
+encoding and the write); at 64 lines behind the channel never filled. The server's rows, M3 and M6 are K2b-7e-2b-3e-3c-2's. Mutants: thirteen,
 twelve red, one equivalent.
 
 **K2b-7e-2b-3e-3b — the kill row** (2026-11-28, K2b-7e-2b-3e's decision, its point 4 and its executors): the test
@@ -3864,6 +3915,21 @@ only and measures move to the 12-core box.
     decision 23's step 3b first (the floor, the second round's first cause, removed), then decision 21's third
     round on that premise — the shift's bound and its stop with the prospective σ̂, the deadline's credit, the fold
     recomputing plan dues, decision 21's sentence refusing κ = 0 on the real clock rewritten —, then K2b-9b-3 onward.
+- **K2b-7e-2b-3e-3c-2's owed, before K2b-7e-2c** (2026-11-29):
+  - **O1**: a sample's reads under `memory.high` reclaim. A p99 over 1 ms refutes the uncapped back-off.
+  - **O3**: M2 at a launch's line rate, 64 lines behind. A full send attributable to samples refutes the writer's
+    thread; the first remedy is a larger `behind`.
+  - **O4**: M6 with a plateau of at least five periods. The sockets' memory sampled under 90 % of the outside's makes
+    the socket term a bound times a peak count.
+  - **M4**: the kill under a `memory.max` below the need, against the outside sampler.
+  - **A2**: the loop's high-water marks of `sockets` and `alive` between samples (one atomic a turn each). This changes
+    the line, cheaply before K5.
+  - **The factor's predicates**: totals from the kernel's high-water marks, usable when the finish's peak is above the
+    baseline's and the group is the run's alone; components usable when the greatest sampled `current` is near the
+    `peak`.
+  - **A probe that hangs**: `catch_unwind` bounds no time, so a hung baseline probe blocks the start, and a hung finish
+    probe blocks `finish()`. No deadline is decided without a host's case.
+  - **The server's fragmented M1 row**, re-run with the corrected instrument.
 - **Decided by the owner, from K2b-7e-2b-3d-3's round** (2026-11-28): this ADR's lines on the journal's versions
   disagreed for journals written between the first host run and K5 — "journals before K5 are disposable" against "from
   the first host run on a reader accepts the versions it lists". The owner chose the first: before K5 no consumer reads
@@ -4218,6 +4284,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-11-29: K2b-7e-2b-3e-3c-2 decided under the gate and built (§ Measured): the period and the reads' thread kept,
+  the probe at the baseline and the finish, the baseline written before the start returns, the first due from it, a
+  nameless probe unread; K2b-7e-2b-3e-3c-1's laptop M2 attribution withdrawn; K2b-7e-2b-3e done, its owed listed.
 - 2026-11-28: the owner confirmed decision 23's step 3b and κ = 0 as decision 21's direction (§ Owed, decision 21 at
   κ = 0), the order step 3b, then decision 21's third round.
 - 2026-11-28: the owner decided the journal's versions before K5 (§ Decision 14, § Owed): disposable, a reader reading

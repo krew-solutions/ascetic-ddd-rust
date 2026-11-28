@@ -226,15 +226,44 @@ impl Stand for OneStand {
     }
 }
 
+/// glibc's arenas as a host's probe reads them (K2b-7e-2b-3e-3c-2's S2).
+struct Glibc;
+
+impl ascetic_ddd_load_run::sample::Probe for Glibc {
+    fn allocator(&self) -> &str {
+        "glibc"
+    }
+
+    fn bytes(&self) -> u64 {
+        0
+    }
+
+    fn read(&self) -> Option<ascetic_ddd_load_run::sample::Heap> {
+        // SAFETY: a plain call into glibc, its result returned by value.
+        let m = unsafe { mallinfo2() };
+        Some(ascetic_ddd_load_run::sample::Heap {
+            in_use: m.uordblks as u64,
+            free: m.fordblks as u64,
+            mapped: m.hblkhd as u64,
+            chunks: Some(m.ordblks as u64),
+        })
+    }
+}
+
 /// The row's journal (K2b-7e-2b-3e-3c): `WHOLE_BEHIND` lines behind, 64
 /// unset; sampled every `WHOLE_PERIOD` µs — `0` not at all, unset the
-/// library's default.
+/// library's default; glibc's probe with `WHOLE_PROBE` 1.
 fn journal() -> Journal {
     let behind = std::env::var("WHOLE_BEHIND")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(64);
     let j = Journal::new(behind, 0);
+    let j = if std::env::var("WHOLE_PROBE").as_deref() == Ok("1") {
+        j.probing(Arc::new(Glibc))
+    } else {
+        j
+    };
     match std::env::var("WHOLE_PERIOD")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())

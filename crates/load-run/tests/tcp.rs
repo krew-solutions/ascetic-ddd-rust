@@ -702,6 +702,11 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
         .collect();
     use ascetic_ddd_scheduler::journal::SampleWhy;
     assert_eq!(samples.first().map(|s| s.why), Some(SampleWhy::Baseline));
+    // The baseline the real stages' start waited for, its probe read there.
+    assert_eq!(
+        samples.first().map(|s| s.allocator.state),
+        Some(ascetic_ddd_scheduler::journal::AllocatorState::Read)
+    );
     let last = samples.last().expect("the finish's sample");
     assert_eq!(last.why, SampleWhy::Finish);
     assert!(last.live.turn > 0, "{:?}", last.live);

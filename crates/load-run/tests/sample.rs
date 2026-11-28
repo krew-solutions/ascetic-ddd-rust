@@ -252,7 +252,7 @@ fn a_silent_channel_is_sampled_each_period() {
     let s = sampler(roots, Arc::default(), FLOOR);
     let clock = s.clock().clone();
     let w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
-    for_micros(&clock, 4 * FLOOR + FLOOR / 2, std::thread::yield_now);
+    for_micros(&clock, 10 * FLOOR, std::thread::yield_now);
     let until = {
         use ascetic_ddd_load_run::clock::Clock as _;
         clock.now()
@@ -291,13 +291,16 @@ fn a_channel_never_empty_is_sampled_each_period() {
     let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
     let s = sampler(roots, Arc::default(), FLOOR);
     let clock = s.clock().clone();
+    // Each write held 2 ms, the channel 64 lines: a full channel takes the
+    // writer 128 ms to drain, so a feeder descheduled for less never lets it
+    // empty, and its writer never times out.
     let out = Out {
-        slow: Some((clock.clone(), 200)),
+        slow: Some((clock.clone(), 2_000)),
         ..Out::default()
     };
-    let mut w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
+    let mut w = Written::sampled(out.clone(), journal::sample::header(), 64, s).unwrap();
     let mut at = 0;
-    for_micros(&clock, 4 * FLOOR + FLOOR / 2, || {
+    for_micros(&clock, 10 * FLOOR, || {
         at += 1;
         w.line(line(at)).unwrap();
     });
@@ -309,14 +312,16 @@ fn a_channel_never_empty_is_sampled_each_period() {
     };
     w.finish().unwrap();
     let got = samples(&out);
-    // Each line held 200 µs by the output: the writer the bottleneck, its
-    // channel full whenever it takes the next.
-    assert!(at > 500, "{at} lines: the channel was not kept full");
+    // The writer the bottleneck, its channel full whenever it takes the
+    // next.
+    assert!(at > 300, "{at} lines: the channel was not kept full");
     assert_paced(&got, until);
 }
 
 /// A writer held past several dues samples once on its return, the dues it
-/// passed counted; the next one a period after it, none caught up.
+/// passed counted; the next one a period after it, none caught up. Held ten
+/// periods: the first due is the baseline's back-off past it, a hundred times
+/// its reads (K2b-7e-2b-3e-3c-2), longer than a period in a debug build.
 #[test]
 fn a_writer_held_samples_once_on_its_return() {
     let dir = tempfile::tempdir().unwrap();
@@ -327,7 +332,7 @@ fn a_writer_held_samples_once_on_its_return() {
     let mut w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
     out.hold.store(true, Ordering::Release);
     w.line(line(1)).unwrap();
-    for_micros(&clock, 3 * FLOOR + FLOOR / 2, std::thread::yield_now);
+    for_micros(&clock, 10 * FLOOR, std::thread::yield_now);
     out.hold.store(false, Ordering::Release);
     for_micros(&clock, FLOOR / 2, std::thread::yield_now);
     w.finish().unwrap();
@@ -478,7 +483,7 @@ fn the_probe_is_read_at_the_baseline_and_the_finish() {
             .probing(probe.clone().map(|p| Stated::of(p as Arc<dyn Probe>)));
         let clock = s.clock().clone();
         let w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
-        for_micros(&clock, 4 * FLOOR + FLOOR / 2, std::thread::yield_now);
+        for_micros(&clock, 10 * FLOOR, std::thread::yield_now);
         w.finish().unwrap();
         samples(&out)
     };
@@ -518,7 +523,9 @@ fn the_probe_is_read_at_the_baseline_and_the_finish() {
                 "{how:?}"
             );
         }
-        assert_eq!(probe.reads.load(Ordering::Relaxed), 2, "{how:?}");
+        // A probe that panicked stating itself is never read (K2b-7e-2b-3e-3c-2).
+        let reads = if how == How::PanicsStating { 0 } else { 2 };
+        assert_eq!(probe.reads.load(Ordering::Relaxed), reads, "{how:?}");
     }
     let unstated = run(None);
     assert!(
@@ -536,10 +543,299 @@ fn the_probe_is_read_at_the_baseline_and_the_finish() {
     assert_eq!(stated.bytes(), 0);
 }
 
+/// A probe whose reads wait up to `wait` µs on a flag no one sets, then
+/// record the thread they ran on and that they are done.
+struct Slow {
+    clock: Arc<RealClock>,
+    wait: u64,
+    done: AtomicU64,
+    threads: Mutex<Vec<String>>,
+}
+
+impl Probe for Slow {
+    fn allocator(&self) -> &str {
+        "test.slow"
+    }
+
+    fn bytes(&self) -> u64 {
+        0
+    }
+
+    fn read(&self) -> Option<Heap> {
+        for_micros(&self.clock, self.wait, std::thread::yield_now);
+        let name = std::thread::current().name().unwrap_or("").to_owned();
+        self.threads.lock().unwrap().push(name);
+        self.done.fetch_add(1, Ordering::Release);
+        None
+    }
+}
+
+/// K2b-7e-2b-3e-3c-2: the baseline is written before the journal's start
+/// returns, by its writer — its probe's read, held 300 ms, done when
+/// `sampled` returns, on the writer's thread, the header and the baseline
+/// in the output —; the finish's probe on the writer too.
+#[test]
+fn the_baseline_is_written_before_the_start_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
+    let clock = Arc::new(RealClock::start(0).unwrap());
+    let slow = Arc::new(Slow {
+        clock: clock.clone(),
+        wait: 300_000,
+        done: AtomicU64::new(0),
+        threads: Mutex::new(Vec::new()),
+    });
+    let s = sampler(roots, Arc::default(), 3_600_000_000)
+        .probing(Some(Stated::of(slow.clone() as Arc<dyn Probe>)));
+    let out = Out::default();
+    let w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
+    assert_eq!(
+        slow.done.load(Ordering::Acquire),
+        1,
+        "the baseline's probe not done"
+    );
+    let written = out.bytes.lock().unwrap().clone();
+    let lines: Vec<&[u8]> = written.split_inclusive(|b| *b == b'\n').collect();
+    assert_eq!(lines.len(), 2, "the header and the baseline");
+    assert!(lines[1].starts_with(b"{\"sample\":{\"why\":\"baseline\""));
+    w.finish().unwrap();
+    assert_eq!(
+        *slow.threads.lock().unwrap(),
+        vec!["load-run-journal".to_owned(), "load-run-journal".to_owned()]
+    );
+}
+
+/// An output that takes the header and fails the baseline: the journal's
+/// start fails with it, not a later line.
+#[test]
+fn a_baseline_that_fails_fails_the_start() {
+    struct Failing(usize);
+    impl Write for Failing {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0 += 1;
+            if self.0 > 1 {
+                return Err(std::io::Error::other("the disk is gone"));
+            }
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
+    let s = sampler(roots, Arc::default(), FLOOR);
+    let got = Written::sampled(Failing(0), journal::sample::header(), 4, s);
+    assert!(got.is_err(), "the baseline's failure not the start's");
+}
+
+/// An output that panics on the baseline: the writer gone before its word,
+/// the start fails within the bound rather than waiting for ever.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's bound on a start that must not hang"
+)]
+fn a_writer_gone_before_its_baseline_fails_the_start() {
+    struct Panicking(usize);
+    impl Write for Panicking {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0 += 1;
+            assert!(self.0 == 1, "an output's own fault");
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let s = sampler(roots, Arc::default(), FLOOR);
+        let got = Written::sampled(Panicking(0), journal::sample::header(), 4, s);
+        tx.send(got.is_err()).unwrap();
+    });
+    let failed = rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the start waited on a writer gone");
+    assert!(failed);
+}
+
+/// The probe's time is not the reads': a probe 50 ms long at the baseline
+/// backs the first due off by none of it — due within ten periods, not five
+/// seconds on.
+#[test]
+fn the_probe_s_time_does_not_back_the_first_due_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
+    let clock = Arc::new(RealClock::start(0).unwrap());
+    let slow = Arc::new(Slow {
+        clock: clock.clone(),
+        wait: 50_000,
+        done: AtomicU64::new(0),
+        threads: Mutex::new(Vec::new()),
+    });
+    let s = sampler(roots, Arc::default(), FLOOR).probing(Some(Stated::of(slow as Arc<dyn Probe>)));
+    let clock = s.clock().clone();
+    let out = Out::default();
+    let w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
+    for_micros(&clock, 10 * FLOOR, std::thread::yield_now);
+    w.finish().unwrap();
+    let got = samples(&out);
+    assert!(
+        got.iter().any(|s| s.why == SampleWhy::Due),
+        "no due in ten periods: {:?}",
+        got.iter().map(|s| s.why).collect::<Vec<_>>()
+    );
+}
+
+/// K2b-7e-2b-3e-3c-2: the period's default, its floor, the clamp, by value.
+#[test]
+fn the_period_and_its_floor_are_pinned() {
+    assert_eq!(
+        (ascetic_ddd_load_run::sink::PERIOD, FLOOR),
+        (1_000_000, 100_000)
+    );
+    assert_eq!(Journal::new(64, 0).sampling(1).period(), Some(100_000));
+}
+
+/// K2b-7e-2b-3e-3c-2: the first due follows the baseline by the rule — at
+/// least a period past it, none skipped, though the sampler was made 0.6 of
+/// a period before —, its draw the namespace's: at a second's period the
+/// reads' back-off is below the period, so two namespaces' first dues apart
+/// are their draws.
+#[test]
+fn the_first_due_follows_the_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let roots = tree(dir.path(), "0::/a/b/run.scope\n", FULL);
+    let period = 1_000_000;
+    let first = |namespace: u64| {
+        let s = Sampler::new(
+            Arc::new(RealClock::start(0).unwrap()),
+            Arc::default(),
+            roots.clone(),
+            Some(2),
+            period,
+            namespace,
+        );
+        let clock = s.clock().clone();
+        for_micros(&clock, 6 * period / 10, std::thread::yield_now);
+        let out = Out::default();
+        let w = Written::sampled(out.clone(), journal::sample::header(), 4, s).unwrap();
+        for_micros(&clock, 2 * period, std::thread::yield_now);
+        w.finish().unwrap();
+        let got = samples(&out);
+        let baseline = got[0].at;
+        let due = got
+            .iter()
+            .find(|s| s.why == SampleWhy::Due)
+            .unwrap()
+            .clone();
+        assert!(due.due >= baseline + period, "{baseline} {:?}", due.due);
+        assert_eq!(due.skipped, 0);
+        due.due - baseline
+    };
+    let (a, b) = (first(7), first(8));
+    assert_ne!(a, b, "one draw for two namespaces");
+}
+
+/// glibc's own accounting (`mallinfo2(3)`), for M1's probe: its layout
+/// whole, though M1 reads four of its fields.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+#[allow(dead_code)]
+struct Mallinfo2 {
+    arena: usize,
+    ordblks: usize,
+    smblks: usize,
+    hblks: usize,
+    hblkhd: usize,
+    usmblks: usize,
+    fsmblks: usize,
+    uordblks: usize,
+    fordblks: usize,
+    keepcost: usize,
+}
+
+unsafe extern "C" {
+    fn mallinfo2() -> Mallinfo2;
+}
+
+/// glibc's arenas as a host's probe reads them: what M1 times.
+struct Glibc;
+
+impl Probe for Glibc {
+    fn allocator(&self) -> &str {
+        "glibc"
+    }
+
+    fn bytes(&self) -> u64 {
+        0
+    }
+
+    fn read(&self) -> Option<Heap> {
+        // SAFETY: a plain call into glibc, its result returned by value.
+        let m = unsafe { mallinfo2() };
+        Some(Heap {
+            in_use: m.uordblks as u64,
+            free: m.fordblks as u64,
+            mapped: m.hblkhd as u64,
+            chunks: Some(m.ordblks as u64),
+        })
+    }
+}
+
+/// Microseconds counted a microsecond a bucket to a second, the rest past
+/// it: a tail read exactly without a sample kept.
+struct Histogram {
+    counts: Vec<u64>,
+    over: u64,
+    max: u64,
+    n: u64,
+}
+
+impl Histogram {
+    fn new() -> Histogram {
+        Histogram {
+            counts: vec![0; 1_000_000],
+            over: 0,
+            max: 0,
+            n: 0,
+        }
+    }
+
+    fn add(&mut self, us: u64) {
+        self.n += 1;
+        self.max = self.max.max(us);
+        match self.counts.get_mut(us as usize) {
+            Some(c) => *c += 1,
+            None => self.over += 1,
+        }
+    }
+
+    fn at(&self, q: f64) -> u64 {
+        let want = ((self.n.saturating_sub(1)) as f64 * q) as u64;
+        let mut seen = 0;
+        for (us, c) in self.counts.iter().enumerate() {
+            seen += c;
+            if seen > want {
+                return us as u64;
+            }
+        }
+        self.max
+    }
+}
+
 /// K2b-7e-2b-3e-3c's M1, a measurement run on purpose (`--release`, inside a
-/// scope of its own): samples of the real `/proc` and `/sys/fs/cgroup` back
-/// to back for `SAMPLE_SECONDS` (60 by default), each group's read time and
-/// the whole sample's at p50, p99.9 and max, microseconds.
+/// scope of its own): samples of the real `/proc` and `/sys/fs/cgroup` for
+/// `SAMPLE_SECONDS` (60 by default), a millisecond apart, glibc's arenas
+/// probed at each; with `SAMPLE_FRAGMENT` set, the heap first fragmented —
+/// half a million blocks of 24 to 4,000 bytes, every other one freed. Each
+/// group's read time and the whole sample's at p50, p99, p99.9 and max,
+/// microseconds, and the arenas' free chunks.
 #[test]
 #[ignore = "a measurement, run on purpose with --release"]
 fn the_reads_cost() {
@@ -549,6 +845,27 @@ fn the_reads_cost() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(60);
+    // Every block allocated first, then every other one freed: holes the
+    // arenas keep between blocks still held (freed as they are made, each
+    // would be the next one's chunk again).
+    let kept: Vec<Vec<u8>> = if std::env::var_os("SAMPLE_FRAGMENT").is_some() {
+        let all: Vec<Vec<u8>> = (0..500_000usize)
+            .map(|i| vec![(i % 251) as u8; 24 + (i * 7_919) % 3_976])
+            .collect();
+        let mut kept = Vec::with_capacity(all.len() / 2 + 1);
+        let mut freed = Vec::with_capacity(all.len() / 2 + 1);
+        for (i, b) in all.into_iter().enumerate() {
+            if i % 2 == 0 {
+                kept.push(b)
+            } else {
+                freed.push(b)
+            }
+        }
+        drop(freed);
+        kept
+    } else {
+        Vec::new()
+    };
     let mut s = Sampler::new(
         Arc::new(RealClock::start(0).unwrap()),
         Arc::default(),
@@ -556,34 +873,45 @@ fn the_reads_cost() {
         Some(1),
         FLOOR,
         7,
-    );
+    )
+    .probing(Some(Stated::of(Arc::new(Glibc))));
     let clock = s.clock().clone();
-    let (mut whole, mut process, mut cgroup) = (Vec::new(), Vec::new(), Vec::new());
+    let mut groups = [
+        ("whole", Histogram::new()),
+        ("process", Histogram::new()),
+        ("cgroup", Histogram::new()),
+        ("probe", Histogram::new()),
+    ];
+    let mut chunks = 0;
     let until = clock.now() + seconds * 1_000_000;
+    let mut next = clock.now();
     while clock.now() < until {
+        while clock.now() < next {
+            std::thread::yield_now();
+        }
+        next += 1_000;
         let at = clock.now();
         let x = s.sample(SampleWhy::Baseline);
-        whole.push(clock.now() - at);
+        groups[0].1.add(clock.now() - at);
         if let Reading::Read(p) = &x.process {
-            process.push(p.took);
+            groups[1].1.add(p.took);
         }
         if let Reading::Read(c) = &x.cgroup {
-            cgroup.push(c.took);
+            groups[2].1.add(c.took);
         }
+        groups[3].1.add(x.allocator.took);
+        chunks = x.allocator.chunks.unwrap_or(0);
     }
-    for (name, v) in [
-        ("whole", &mut whole),
-        ("process", &mut process),
-        ("cgroup", &mut cgroup),
-    ] {
-        v.sort_unstable();
-        let at = |q: f64| v[((v.len() - 1) as f64 * q) as usize];
+    for (name, h) in &groups {
         println!(
-            "M1 {name}: n={} p50={} p99.9={} max={}",
-            v.len(),
-            at(0.5),
-            at(0.999),
-            v[v.len() - 1]
+            "M1 {name}: n={} p50={} p99={} p99.9={} max={} over_1s={}",
+            h.n,
+            h.at(0.5),
+            h.at(0.99),
+            h.at(0.999),
+            h.max,
+            h.over
         );
     }
+    println!("M1 free_chunks={chunks} kept_blocks={}", kept.len());
 }

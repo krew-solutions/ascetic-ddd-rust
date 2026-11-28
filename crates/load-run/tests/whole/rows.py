@@ -133,6 +133,12 @@ for prober in ("0", "1"):
     ROWS[f"M3-prober{prober}"] = dict(mode="now", n=1200, size=4096, body=0, cap=1024, timeout=3_000_000, zstd=0,
                                      most="3G", every=5_000, sources=4,
                                      env={"WHOLE_PROBER": prober, "WHOLE_PERIOD": "100000"})
+# K2b-7e-2b-3e-3c-2's S2: a launch-size row with glibc's probe at the baseline
+# and the finish, their walks' time and chunks.
+ROWS["S2-probe-small"] = dict(mode="held", n=250, size=MIB, body=0, cap=256, timeout=10_000_000, zstd=0, most="3G",
+                              env={"WHOLE_PROBE": "1"})
+ROWS["S2-probe"] = dict(mode="held", n=900, size=MIB, body=0, cap=1000, timeout=10_000_000, zstd=0, most="12G",
+                        env={"WHOLE_PROBE": "1"})
 for period in (1_000_000, 100_000):
     ROWS[f"M6-p{period // 1000}"] = dict(mode="held", n=250, size=MIB, body=0, cap=256, timeout=10_000_000, zstd=0,
                                         most="3G", env={"WHOLE_PERIOD": str(period)})
@@ -266,10 +272,13 @@ def lags(path):
     with open(path) as f:
         lines = [json.loads(l) for l in f]
     late, samples, took, most = [], [], [], {k: 0 for k in CGROUP}
+    first = None
     for l in lines[1:]:
         (kind, v), = l.items()
         if kind == "dispatch":
             late.append(int(v["at"]) - int(v["due"]))
+            if first is None:
+                first = late[-1]
         elif kind == "sample":
             samples.append(v)
             t = 0
@@ -285,7 +294,10 @@ def lags(path):
     took.sort()
     q = lambda xs, p: xs[int((len(xs) - 1) * p)] if xs else None
     last = samples[-1]["live"] if samples else {}
-    return {"late_p50": q(late, 0.5), "late_p99": q(late, 0.99), "late_max": late[-1] if late else None,
+    probe = {s["why"]: (int(s["allocator"]["took"]), s["allocator"].get("chunks"), s["allocator"]["state"])
+             for s in samples if s["why"] in ("baseline", "finish")}
+    return {"late_first": first, "probe": probe,
+            "late_p50": q(late, 0.5), "late_p99": q(late, 0.99), "late_max": late[-1] if late else None,
             "dispatches": len(late), "samples": len(samples), "took_p50": q(took, 0.5), "took_max": q(took, 1.0),
             "full": int(last.get("full", 0)), "waited": int(last.get("waited", 0)), "sampled_most": most}
 
