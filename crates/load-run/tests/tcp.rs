@@ -453,6 +453,16 @@ fn the_probe_connects_once_to_each_declared_pair_and_sends_nothing() {
 /// A loopback stand answering every request `200 {}`, the correlation ids it
 /// read kept.
 fn answering(seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> SocketAddr {
+    answering_gated(seen, None)
+}
+
+/// The same, a run's request (one carrying a correlation id) answered only
+/// once `gate` is open, or 1.5 s on: a step held in flight until a twin has
+/// seen it there.
+fn answering_gated(
+    seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    gate: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> SocketAddr {
     use std::io::Write;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -460,6 +470,7 @@ fn answering(seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> SocketAddr 
         for s in listener.incoming() {
             let Ok(mut s) = s else { return };
             let seen = seen.clone();
+            let gate = gate.clone();
             std::thread::spawn(move || {
                 let mut buf = Vec::new();
                 let mut chunk = [0u8; 4096];
@@ -477,6 +488,15 @@ fn answering(seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> SocketAddr 
                         .find_map(|l| l.strip_prefix("x-correlation-id:"))
                     {
                         seen.lock().unwrap().push(id.trim().to_owned());
+                        if let Some(gate) = &gate {
+                            use ascetic_ddd_load_run::clock::Clock as _;
+                            let clock = ascetic_ddd_load_run::clock::RealClock::start(0).unwrap();
+                            while !gate.load(std::sync::atomic::Ordering::Acquire)
+                                && clock.now() < 1_500_000
+                            {
+                                std::thread::yield_now();
+                            }
+                        }
                     }
                     buf.drain(..end + 4);
                     if s.write_all(b"HTTP/1.1 200 X\r\ncontent-length: 2\r\n\r\n{}")
@@ -607,7 +627,11 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
     use ascetic_ddd_load_run::source::Records;
     use ascetic_ddd_scheduler::journal::{Code, Reader};
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let addr = answering(seen.clone());
+    // The stand holds the step's answer until the watcher below has seen the
+    // step in flight: on the real clock, under load, a window of a
+    // millisecond is not seen otherwise.
+    let gate = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let addr = answering_gated(seen.clone(), Some(gate.clone()));
     let live = Live::for_caps(&[100]).unwrap();
     let (admitted, records) = chained(addr, &live);
     let jitter = admitted.header().profile.jitter;
@@ -632,7 +656,8 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
         (ready, at)
     });
     // The loop's counts watched while it runs (K2b-7e-2b-3e-2b): a step read
-    // and not ended, its attempt alive, seen at some turn.
+    // and not ended, its attempt alive, the instant the loop sleeps until —
+    // seen at one instant, which opens the stand's gate.
     let gauges = ready.gauges().clone();
     let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let watcher = {
@@ -644,6 +669,9 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
                     pending = pending.max(l.pending);
                     alive = alive.max(l.alive);
                     slept |= l.wakes.is_some();
+                    if l.pending >= 1 && l.alive >= 1 && l.wakes.is_some() {
+                        gate.store(true, std::sync::atomic::Ordering::Release);
+                    }
                 }
                 std::thread::yield_now();
             }
@@ -677,9 +705,15 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
     let last = samples.last().expect("the finish's sample");
     assert_eq!(last.why, SampleWhy::Finish);
     assert!(last.live.turn > 0, "{:?}", last.live);
+    // The loop's last turn sleeps not: the finish carries that turn's store.
     assert_eq!(
-        (last.live.pending, last.live.alive, last.live.past_deadline),
-        (0, 0, 0),
+        (
+            last.live.pending,
+            last.live.alive,
+            last.live.past_deadline,
+            last.live.wakes
+        ),
+        (0, 0, 0, None),
         "{:?}",
         last.live
     );
