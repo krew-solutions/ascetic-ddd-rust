@@ -24,7 +24,7 @@ use ascetic_ddd_load_run::source::{LineSource, Records};
 use ascetic_ddd_load_run::stamps::{Attempt, Harness};
 use ascetic_ddd_scheduler::journal;
 use ascetic_ddd_scheduler::machine::{Captured, Judgement, Seen};
-use ascetic_ddd_scheduler::sim::{self, run_reading};
+use ascetic_ddd_scheduler::sim::{self, run_judging, run_reading};
 use fixture::*;
 
 mod common;
@@ -204,6 +204,97 @@ fn the_shell_journals_what_sim_journals() {
         }
     }
     assert!(runs > 300, "{runs} runs");
+    eprintln!("{runs} runs, {lines} journal lines equal");
+}
+
+/// Each answer judged a drawn time after it arrives — none for a quarter of
+/// them, up to 2 ms for the rest —, the same for `sim` and the shell.
+fn judging(seed: u64, log: &str) -> impl Fn(u64, u32) -> u64 + Send + Sync + use<> {
+    let root = Key::root(Seed(seed)).child(log).child("judging");
+    move |line, attempt| {
+        let k = root.at(line).at(u64::from(attempt));
+        match k.child("none").unit().raw() % 4 {
+            0 => 0,
+            _ => 1 + k.child("by").unit().raw() % 2_000,
+        }
+    }
+}
+
+/// The shell's journal and `sim`'s, line for line, each answer judged
+/// `judging` µs after it arrives under the floor (ADR-0047 decision 23's
+/// step 3a).
+fn same_judging(
+    name: &str,
+    header: &Header,
+    records: &[Record],
+    read_ahead: u64,
+    s: Arc<Script>,
+    judging: Arc<dyn Fn(u64, u32) -> u64 + Send + Sync>,
+) -> usize {
+    let ran = run_judging(header.clone(), records, read_ahead, &|_| 0, &*judging, &*s).unwrap();
+    let carrier = Scripted { script: s, judging };
+    let shelled = shell(header, records, read_ahead, carrier)
+        .unwrap_or_else(|e| panic!("{name}/{read_ahead}: {e}"));
+    if let Some(i) = (0..ran.journal.len().max(shelled.journal.len()))
+        .find(|&i| ran.journal.get(i) != shelled.journal.get(i))
+    {
+        // The lines before it, both journals', to tell an order from a value.
+        let window = |j: &[journal::Line]| {
+            j.iter()
+                .enumerate()
+                .skip(i.saturating_sub(10))
+                .take(13)
+                .map(|(n, l)| format!("  {n}: {l:?}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        panic!(
+            "{name}/{read_ahead}: line {i} differs\nsim:\n{}\nthe shell:\n{}",
+            window(&ran.journal),
+            window(&shelled.journal)
+        );
+    }
+    assert_eq!(shelled.held, ran.left, "{name}/{read_ahead}: cells held");
+    ran.journal.len()
+}
+
+/// ADR-0047 decision 23's step 3a: `sim`'s floor is the shell's — every
+/// corpus log run with its answers judged a drawn time after they arrive,
+/// the two journals equal line for line; at no judging, `run_reading`'s.
+#[test]
+fn the_shell_journals_what_sim_journals_while_judging() {
+    let mut runs = 0;
+    let mut lines = 0;
+    for (name, records) in fixture::corpus::logs() {
+        let header = fixture::corpus::corpus_header();
+        let (report, _) = run_bounded(header.clone(), &records, &NoHost, 1_000);
+        if !report.violations.is_empty() {
+            continue;
+        }
+        for seed in [1, 2] {
+            let s: Arc<Script> = Arc::new(script(seed, &name));
+            let j = Arc::new(judging(seed, &name));
+            for read_ahead in [0, header.read_ahead] {
+                lines += same_judging(
+                    &format!("{name}/{seed}"),
+                    &header,
+                    &records,
+                    read_ahead,
+                    s.clone(),
+                    j.clone(),
+                );
+                runs += 1;
+            }
+        }
+    }
+    assert!(runs > 100, "{runs} runs");
+    // At no judging, the judging run is the reading run.
+    let (name, records) = fixture::corpus::logs().into_iter().next().unwrap();
+    let header = fixture::corpus::corpus_header();
+    let s = script(1, &name);
+    let read = run_reading(header.clone(), &records, 0, &|_| 0, &s).unwrap();
+    let judged = run_judging(header, &records, 0, &|_| 0, &|_, _| 0, &s).unwrap();
+    assert_eq!(read, judged);
     eprintln!("{runs} runs, {lines} journal lines equal");
 }
 
