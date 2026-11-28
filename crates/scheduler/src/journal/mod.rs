@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::machine::{self, Binding, Input, Judgement, Line as Number, Output};
 
+pub mod memory;
 pub mod sample;
 
 /// The version a reader accepts and a writer writes: exactly this one.
@@ -76,8 +77,12 @@ pub enum SampleWhy {
 /// The run's memory at one instant (version 11): the process's, its
 /// cgroup's, the host's pressure, the shell's live counts and the
 /// allocator's, each group read or not and why.
+///
+/// Its types alone deny no unknown field (K2b-7e-2b-3e-3a): a later
+/// version's sample, its fields only added, is read by [`memory::trace`];
+/// the strict reader still refuses one, its bytes not this version's
+/// canonical bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Sample {
     /// Why it was taken.
     pub why: SampleWhy,
@@ -130,7 +135,6 @@ pub enum Unread {
 /// The process's memory, bytes: its anchor the resident set; each other
 /// field none where the kernel gives none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Process {
     /// `VmRSS`.
     #[serde(with = "u64s")]
@@ -162,7 +166,6 @@ pub struct Process {
 /// other field none where the kernel gives none; the events and pressure
 /// of the group whose limit binds beside its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Cgroup {
     /// The processes in it.
     #[serde(with = "u64s_option")]
@@ -212,7 +215,6 @@ pub struct Cgroup {
 
 /// A cgroup's `memory.events`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Events {
     /// `high`.
     #[serde(with = "u64s")]
@@ -231,7 +233,6 @@ pub struct Events {
 /// A pressure file's memory stall: `some` and `full`, each its ten-second
 /// average in hundredths of a percent and its total in microseconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Pressure {
     /// `some avg10`, hundredths of a percent.
     pub some_avg10: u32,
@@ -247,7 +248,6 @@ pub struct Pressure {
 
 /// The group whose limit binds, above the process's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Binds {
     /// Its depth: 0 for the process's own.
     pub depth: u32,
@@ -260,7 +260,6 @@ pub struct Binds {
 /// The shell's live counts, as its loop stored them at its last turn: one
 /// instant's, never two turns' mixed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Live {
     /// The run's clock at that turn: stale and past `wakes`, a stuck loop.
     #[serde(with = "u64s")]
@@ -292,7 +291,6 @@ pub struct Live {
 
 /// The allocator's own figures, from a host-given probe.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Allocator {
     /// Whether a probe is stated, and how its read went.
     pub state: AllocatorState,
