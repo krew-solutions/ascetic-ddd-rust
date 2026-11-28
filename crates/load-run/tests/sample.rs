@@ -535,3 +535,55 @@ fn the_probe_is_read_at_the_baseline_and_the_finish() {
     }));
     assert_eq!(stated.bytes(), 0);
 }
+
+/// K2b-7e-2b-3e-3c's M1, a measurement run on purpose (`--release`, inside a
+/// scope of its own): samples of the real `/proc` and `/sys/fs/cgroup` back
+/// to back for `SAMPLE_SECONDS` (60 by default), each group's read time and
+/// the whole sample's at p50, p99.9 and max, microseconds.
+#[test]
+#[ignore = "a measurement, run on purpose with --release"]
+fn the_reads_cost() {
+    use ascetic_ddd_load_run::clock::Clock as _;
+    use ascetic_ddd_scheduler::journal::Reading;
+    let seconds: u64 = std::env::var("SAMPLE_SECONDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60);
+    let mut s = Sampler::new(
+        Arc::new(RealClock::start(0).unwrap()),
+        Arc::default(),
+        Roots::system(),
+        Some(1),
+        FLOOR,
+        7,
+    );
+    let clock = s.clock().clone();
+    let (mut whole, mut process, mut cgroup) = (Vec::new(), Vec::new(), Vec::new());
+    let until = clock.now() + seconds * 1_000_000;
+    while clock.now() < until {
+        let at = clock.now();
+        let x = s.sample(SampleWhy::Baseline);
+        whole.push(clock.now() - at);
+        if let Reading::Read(p) = &x.process {
+            process.push(p.took);
+        }
+        if let Reading::Read(c) = &x.cgroup {
+            cgroup.push(c.took);
+        }
+    }
+    for (name, v) in [
+        ("whole", &mut whole),
+        ("process", &mut process),
+        ("cgroup", &mut cgroup),
+    ] {
+        v.sort_unstable();
+        let at = |q: f64| v[((v.len() - 1) as f64 * q) as usize];
+        println!(
+            "M1 {name}: n={} p50={} p99.9={} max={}",
+            v.len(),
+            at(0.5),
+            at(0.999),
+            v[v.len() - 1]
+        );
+    }
+}

@@ -226,6 +226,51 @@ impl Stand for OneStand {
     }
 }
 
+/// The row's journal (K2b-7e-2b-3e-3c): `WHOLE_BEHIND` lines behind, 64
+/// unset; sampled every `WHOLE_PERIOD` µs — `0` not at all, unset the
+/// library's default.
+fn journal() -> Journal {
+    let behind = std::env::var("WHOLE_BEHIND")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(64);
+    let j = Journal::new(behind, 0);
+    match std::env::var("WHOLE_PERIOD")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        Some(0) => j.unsampled(),
+        Some(p) => j.sampling(p),
+        None => j,
+    }
+}
+
+/// A thread reading glibc's accounting every 100 ms while the run runs, as a
+/// probe at every sample would (K2b-7e-2b-3e-3c's M3): each read's
+/// microseconds, until `stop`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a measurement's prober paces itself apart from the shell's clock"
+)]
+fn prober(
+    clock: Arc<RealClock>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<Vec<u64>> {
+    use ascetic_ddd_load_run::clock::Clock as _;
+    std::thread::spawn(move || {
+        let mut took = Vec::new();
+        while !stop.load(Relaxed) {
+            let at = clock.now();
+            // SAFETY: a plain call into glibc, its result returned by value.
+            let m = unsafe { mallinfo2() };
+            std::hint::black_box(m);
+            took.push(clock.now() - at);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        took
+    })
+}
+
 fn var(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name}: set by tests/whole/rows.py"))
 }
@@ -334,7 +379,7 @@ fn row() {
         plan.clone(),
         read_ahead,
         carrier(),
-        Journal::new(64, 0),
+        journal(),
         Memory::declared(most),
         limit,
     )
@@ -345,7 +390,7 @@ fn row() {
         plan,
         read_ahead,
         carrier(),
-        Journal::new(64, 0),
+        journal(),
         Memory::declared(need),
         limit,
     )
@@ -372,7 +417,12 @@ fn row() {
     edges.push(edge("started"));
     // The runner may stop the process from here (K2b-7e-2b-3d-4c's stall).
     std::fs::write(dir.join("started"), b"").unwrap();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let probing = (std::env::var("WHOLE_PROBER").as_deref() == Ok("1"))
+        .then(|| prober(Arc::new(RealClock::start(0).unwrap()), stop.clone()));
     let ran = root.block_on(run(ready, replayed)).unwrap();
+    stop.store(true, Relaxed);
+    let probes = probing.map(|h| h.join().unwrap()).unwrap_or_default();
     edges.push(edge("ran"));
     drop(ran);
     drop(live);
@@ -381,6 +431,7 @@ fn row() {
         "need": need,
         "journal": journal.display().to_string(),
         "edges": edges,
+        "probes": probes,
     });
     println!("WHOLE {line}");
 }

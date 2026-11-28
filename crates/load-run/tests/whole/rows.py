@@ -117,6 +117,25 @@ ROWS["S3-late"] = dict(mode="never", n=400, size=0, body=1024, cap=512, timeout=
                        every=5_000, stop=1.0, stop_at=0.6)
 ROWS["S3-late-0"] = dict(mode="never", n=400, size=0, body=1024, cap=512, timeout=500_000, zstd=0, most="2G",
                          every=5_000)
+# K2b-7e-2b-3e-3c: M2, the writer's samples holding the machine — 1,200 reads
+# at 200 a second, the channel 1 and 64 lines behind, the sampler at its floor
+# and off; M3, a prober reading glibc's arenas every 100 ms beside four
+# sources, against none; M6, the sockets' memory as the samples see it at 1 s
+# and 100 ms against the 20 ms outside sampler, the answers held.
+# The control samples at an hour: its baseline and finish alone, the channel's
+# full sends still counted (the count lives with the sampler).
+for behind in (1, 64):
+    for period in (3_600_000_000, 100_000):
+        ROWS[f"M2-b{behind}-p{period // 1000}"] = dict(mode="now", n=1200, size=4096, body=0, cap=1024,
+                                                      timeout=3_000_000, zstd=0, most="3G", every=5_000,
+                                                      env={"WHOLE_BEHIND": str(behind), "WHOLE_PERIOD": str(period)})
+for prober in ("0", "1"):
+    ROWS[f"M3-prober{prober}"] = dict(mode="now", n=1200, size=4096, body=0, cap=1024, timeout=3_000_000, zstd=0,
+                                     most="3G", every=5_000, sources=4,
+                                     env={"WHOLE_PROBER": prober, "WHOLE_PERIOD": "100000"})
+for period in (1_000_000, 100_000):
+    ROWS[f"M6-p{period // 1000}"] = dict(mode="held", n=250, size=MIB, body=0, cap=256, timeout=10_000_000, zstd=0,
+                                        most="3G", env={"WHOLE_PERIOD": str(period)})
 # The server's matrix: answers held at a cap of 1,000, one source and four,
 # THP off and on, one arena and the default; every body sent at once.
 ROWS["S1-1"] = dict(mode="held", n=900, size=MIB, body=0, cap=1000, timeout=10_000_000, zstd=0, most="12G")
@@ -240,6 +259,37 @@ def journal_of(path, timeout):
     return memory, most_inflight, most_late, most_pending
 
 
+def lags(path):
+    """K2b-7e-2b-3e-3c: each dispatch's lateness against its due, the
+    samples' count and their groups' reads, the journal's channel full and
+    waited at the last sample, and each sampled cgroup field's most."""
+    with open(path) as f:
+        lines = [json.loads(l) for l in f]
+    late, samples, took, most = [], [], [], {k: 0 for k in CGROUP}
+    for l in lines[1:]:
+        (kind, v), = l.items()
+        if kind == "dispatch":
+            late.append(int(v["at"]) - int(v["due"]))
+        elif kind == "sample":
+            samples.append(v)
+            t = 0
+            for g in ("process", "cgroup"):
+                if "read" in v[g]:
+                    t += int(v[g]["read"]["took"])
+            took.append(t)
+            if "read" in v["cgroup"]:
+                for k in most:
+                    if k in v["cgroup"]["read"] and v["cgroup"]["read"][k] is not None:
+                        most[k] = max(most[k], int(v["cgroup"]["read"][k]))
+    late.sort()
+    took.sort()
+    q = lambda xs, p: xs[int((len(xs) - 1) * p)] if xs else None
+    last = samples[-1]["live"] if samples else {}
+    return {"late_p50": q(late, 0.5), "late_p99": q(late, 0.99), "late_max": late[-1] if late else None,
+            "dispatches": len(late), "samples": len(samples), "took_p50": q(took, 0.5), "took_max": q(took, 1.0),
+            "full": int(last.get("full", 0)), "waited": int(last.get("waited", 0)), "sampled_most": most}
+
+
 def sums(memory):
     """The heap-basis terms by phase, and named terms' counts and costs."""
     out = {p: 0 for p in ("fixed", "stages", "gates", "run", "pool")}
@@ -283,12 +333,16 @@ def row(binary, name):
                 sys.exit(f"{name}: {proc.returncode}\n{stdout[-3000:]}\n{stderr[-3000:]}")
             line = json.loads(got[0])
             memory, inflight, late, pending = journal_of(line["journal"], r["timeout"])
+            lag = lags(line["journal"])
+            probes = sorted(line.get("probes", []))
         finally:
             stand.terminate()
             stand.wait(timeout=10)
     phases, named = sums(memory)
     return {"row": name, **r, "need": line["need"], "edges": line["edges"], "phases": phases,
-            "named": named, "inflight": inflight, "late": late, "pending": pending, "cgroup": cgroup}
+            "named": named, "inflight": inflight, "late": late, "pending": pending, "cgroup": cgroup,
+            "lag": lag, "probes": {"n": len(probes), "p50": probes[len(probes) // 2] if probes else None,
+                                   "max": probes[-1] if probes else None}}
 
 
 def window(reading, edge):
@@ -378,6 +432,7 @@ def main():
         p = reading["phases"]
         fixed = p["fixed"]
         print(f"{name}: need {reading['need']}, in flight {reading['inflight']}, late {reading['late']}")
+        print(f"  lag {reading['lag']}, probes {reading['probes']}, outside {reading['cgroup']}")
         for edge, phase in (("stage 2", "stages"), ("stage 3", "gates"), ("ran", "run")):
             sum_ = fixed + p[phase] + (p["pool"] if phase == "run" else 0)
             got = window(reading, edge)

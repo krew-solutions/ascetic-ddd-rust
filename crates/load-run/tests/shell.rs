@@ -1792,3 +1792,130 @@ fn a_run_names_at_most_its_unsent_codes() {
     assert_eq!(ran.unsent_past, 8);
     assert_eq!(ran.unsent.values().sum::<u64>() + ran.unsent_past, n);
 }
+
+/// Holds the first attempt five milliseconds past its deadline, leaves the
+/// second a microsecond past its own, and the third reads the loop's counts
+/// the turn before it stored, then leaves (K2b-7e-2b-3e-3c).
+struct Watching {
+    gauges: Arc<std::sync::OnceLock<Arc<ascetic_ddd_load_run::sample::Gauges>>>,
+    seen: Arc<std::sync::Mutex<Vec<(u64, u64)>>>,
+    order: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Carrier<VirtualClock> for Watching {
+    fn sockets(&self) -> Option<u64> {
+        None
+    }
+
+    fn carries(&self, _: &Header) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn needs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::Needs, String> {
+        Ok(ascetic_ddd_load_run::carrier::Needs::Nothing)
+    }
+
+    fn source_costs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::SourceCosts, String> {
+        Ok(ascetic_ddd_load_run::carrier::SourceCosts::NOTHING)
+    }
+
+    fn attempts(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+    ) -> Result<ascetic_ddd_load_run::carrier::AttemptCosts, ascetic_ddd_load_run::carrier::Unstated>
+    {
+        Ok(ascetic_ddd_load_run::carrier::AttemptCosts::NOTHING)
+    }
+
+    fn gate_bytes(&self) -> ascetic_ddd_load_run::stand::GateBytes {
+        ascetic_ddd_load_run::stand::GateBytes::NONE
+    }
+
+    fn probe(
+        &self,
+        _: u32,
+        _: std::sync::Arc<VirtualClock>,
+        _: u64,
+    ) -> impl std::future::Future<Output = Vec<ascetic_ddd_load_run::carrier::Unprobed>> + Send + 'static
+    {
+        std::future::ready(Vec::new())
+    }
+
+    fn carry(&self, a: Attempt<VirtualClock>) -> impl Future<Output = ()> + Send + 'static {
+        let order = self
+            .order
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (gauges, seen) = (self.gauges.clone(), self.seen.clone());
+        async move {
+            let hold = if order == 0 { 5_000 } else { 1 };
+            if order >= 2
+                && let Some(l) = gauges.get().and_then(|g| g.try_load())
+            {
+                seen.lock().unwrap().push((l.past_deadline, l.alive));
+            }
+            let until = a.deadline() + hold;
+            a.clock().sleep_until(until).await;
+            a.unanswered();
+        }
+    }
+}
+
+/// K2b-7e-2b-3e-3c: the loop's count of the handles past their deadline,
+/// as its samples read it — at the turn that dispatches a third step, the
+/// first step's handle past its deadline and the second's before its own:
+/// one of two alive; none once every step ended.
+#[test]
+fn the_loop_counts_the_handles_past_their_deadline() {
+    let mut h = header();
+    h.operations.iter_mut().for_each(|o| o.timeout = 1_000);
+    let records = vec![
+        call("read", 1, 0, 0, 0),
+        call("read", 2, 0, 1_200, 0),
+        call("read", 3, 0, 1_500, 0),
+    ];
+    let carrier = Watching {
+        gauges: Arc::default(),
+        seen: Arc::default(),
+        order: Arc::default(),
+    };
+    let (gauges, seen) = (carrier.gauges.clone(), carrier.seen.clone());
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let ran = rt
+        .block_on(async {
+            let clock = Arc::new(VirtualClock::start(0));
+            let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 1_024);
+            let ready = ascetic_ddd_load_run::run::Ready::assumed(
+                admitted(
+                    ascetic_ddd_load_run::source::Plan::assumed(Arc::new(h), Default::default()),
+                    W,
+                    Arc::new(carrier),
+                    &runtimes,
+                    Journal::new(64, 0),
+                )
+                .unwrap(),
+                clock.clone(),
+                Lines::new(),
+                ascetic_ddd_command_log::fills::Namespace(1),
+            );
+            gauges.set(ready.gauges().clone()).unwrap();
+            clock
+                .within(run(ready, Records::new(records.into_iter())))
+                .await
+        })
+        .unwrap();
+    assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
+    assert_eq!(*seen.lock().unwrap(), vec![(1, 2)]);
+    let last = gauges.get().unwrap().try_load().unwrap();
+    assert_eq!((last.past_deadline, last.alive), (0, 0), "{last:?}");
+}

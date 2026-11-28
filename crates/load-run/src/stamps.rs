@@ -203,6 +203,13 @@ pub(crate) struct State {
     /// The alive handles' deadlines, counted: the oldest outliving its
     /// deadline by the route timeout is a source saturated (decision 19).
     deadlines: BTreeMap<u64, usize>,
+    /// The last instant the handles past their deadline were counted at:
+    /// never lower (K2b-7e-2b-3e-3c).
+    mark: u64,
+    /// The alive handles whose deadline is before `mark`: kept by the three
+    /// events that change it — a handle entering, one leaving, the mark
+    /// moving —, never summed again.
+    past: u64,
 }
 
 impl State {
@@ -216,13 +223,35 @@ impl State {
         self.fault.as_ref()
     }
 
-    /// The fault raised, or else how many attempt handles are alive and the
-    /// earliest deadline among them: the count is never read without the
-    /// fault (decision 18).
     /// The alive handles past their deadline at `now` — a deadline before it
-    /// — counted inside the lock the turn already holds (ADR-0047 decision
+    /// —, counted inside the lock the turn already holds (ADR-0047 decision
     /// 22, K2b-7e-2b-3e): the samples' `past_deadline`, not admission's
-    /// `late`.
+    /// `late`. Only the deadlines crossed since the last count are summed
+    /// (K2b-7e-2b-3e-3c: a sum of them all cost 225 µs a turn at an egress
+    /// address's ports): a turn's cost grows with the time since the last
+    /// one, never with the handles alive. An instant at or below the mark
+    /// moves nothing and counts at the mark.
+    pub(crate) fn past_at(&mut self, now: u64) -> u64 {
+        if now > self.mark {
+            let crossed = self
+                .deadlines
+                .range(self.mark..now)
+                .map(|(_, n)| u64::try_from(*n).unwrap_or(u64::MAX))
+                .fold(0, u64::saturating_add);
+            self.past = self.past.saturating_add(crossed);
+            self.mark = now;
+        }
+        debug_assert!(
+            self.past <= u64::try_from(self.alive).unwrap_or(u64::MAX),
+            "past their deadline {} of {} alive",
+            self.past,
+            self.alive
+        );
+        self.past
+    }
+
+    /// The same, summed whole: the count's definition, its tests' oracle.
+    #[cfg(test)]
     pub(crate) fn past(&self, now: u64) -> u64 {
         self.deadlines
             .range(..now)
@@ -230,6 +259,9 @@ impl State {
             .fold(0, u64::saturating_add)
     }
 
+    /// The fault raised, or else how many attempt handles are alive and the
+    /// earliest deadline among them: the count is never read without the
+    /// fault (decision 18).
     pub(crate) fn alive(&self) -> Result<(usize, Option<u64>), Harness> {
         match &self.fault {
             Some(f) => Err(f.clone()),
@@ -241,6 +273,10 @@ impl State {
         self.alive = self.alive.saturating_add(1);
         let n = self.deadlines.entry(deadline).or_insert(0);
         *n = n.saturating_add(1);
+        // Entered already past the mark: a censored attempt's handle.
+        if deadline < self.mark {
+            self.past = self.past.saturating_add(1);
+        }
     }
 
     /// An attempt's handle gone, raising its fault if it went unended, in one
@@ -255,6 +291,9 @@ impl State {
             *n = n.saturating_sub(1);
             if *n == 0 {
                 self.deadlines.remove(&deadline);
+            }
+            if deadline < self.mark {
+                self.past = self.past.saturating_sub(1);
             }
         }
     }
@@ -533,6 +572,8 @@ impl<C: Clock> Stamps<C> {
                 fault: None,
                 alive: 0,
                 deadlines: BTreeMap::new(),
+                mark: 0,
+                past: 0,
             }),
             notify: Notify::new(),
             tasks: Arc::new(Tasks::default()),
@@ -1080,33 +1121,205 @@ fn kept(record: &Record, judgement: Judgement) -> Result<Judgement, (&'static st
 mod tests {
     use super::{ATTEMPT, CONNECTION, Feeds, OFF, Path, Stamps};
 
+    /// A frontier's state with no handle: a test's.
+    fn fresh() -> super::State {
+        super::State {
+            frontier: super::Frontier::new(),
+            fault: None,
+            alive: 0,
+            deadlines: std::collections::BTreeMap::new(),
+            mark: 0,
+            past: 0,
+        }
+    }
+
+    /// An operation on the handles' deadlines, as the property draws it.
+    #[derive(Clone, Copy, Debug)]
+    enum Op {
+        /// A handle entering at the mark's or the instant's offset.
+        Enter { at_mark: bool, offset: i8 },
+        /// The `i`th handle alive leaving.
+        Leave(usize),
+        /// A turn `step` µs on.
+        Turn(u8),
+        /// A count at an instant `back` µs before the last.
+        Back(u8),
+    }
+
+    use proptest::strategy::Strategy as _;
+
+    proptest::proptest! {
+        /// K2b-7e-2b-3e-3c: the count kept behind the mark is the sum's at
+        /// the mark after every operation — handles entering around the mark
+        /// and the instant, several on one deadline, leaving, turns at one
+        /// instant and on, instants back —, a turn's the sum's at its
+        /// instant, never more than the handles alive.
+        #[test]
+        fn the_count_kept_is_the_sum_s(ops in proptest::collection::vec(
+            proptest::prop_oneof![
+                (proptest::bool::ANY, -3i8..=3)
+                    .prop_map(|(at_mark, offset)| Op::Enter { at_mark, offset }),
+                proptest::prelude::any::<usize>().prop_map(Op::Leave),
+                proptest::prop_oneof![
+                    proptest::strategy::Just(0u8),
+                    proptest::strategy::Just(1u8),
+                    2u8..6
+                ]
+                .prop_map(Op::Turn),
+                (0u8..4).prop_map(Op::Back),
+            ],
+            0..300,
+        )) {
+            let mut g = fresh();
+            let mut now = 10u64;
+            let mut live: Vec<u64> = Vec::new();
+            for op in ops {
+                match op {
+                    Op::Enter { at_mark, offset } => {
+                        let base = if at_mark { g.mark } else { now };
+                        let d = base.saturating_add_signed(i64::from(offset));
+                        g.enter(d);
+                        live.push(d);
+                    }
+                    Op::Leave(i) => {
+                        if !live.is_empty() {
+                            let d = live.swap_remove(i % live.len());
+                            g.leave(d, None);
+                        }
+                    }
+                    Op::Turn(step) => {
+                        now += u64::from(step);
+                        let got = g.past_at(now);
+                        proptest::prop_assert_eq!(got, g.past(now));
+                    }
+                    Op::Back(back) => {
+                        let at = now.saturating_sub(u64::from(back));
+                        let mark = g.mark;
+                        let got = g.past_at(at);
+                        proptest::prop_assert_eq!(g.mark, mark.max(at));
+                        proptest::prop_assert_eq!(got, g.past(g.mark));
+                    }
+                }
+                proptest::prop_assert_eq!(g.past, g.past(g.mark), "{:?}", op);
+                proptest::prop_assert!(g.past <= g.alive as u64);
+            }
+        }
+    }
+
+    /// K2b-7e-2b-3e-3c's M5′, a measurement run on purpose (`--release`): the
+    /// count behind the mark against the sum it replaced, at maps of
+    /// distinct deadlines up to an egress address's ports and past it —
+    /// (a) every deadline past, the turns crossing none, the sum beside as
+    /// the control; (b) deadlines a microsecond apart crossed by turns every
+    /// Δ µs, the cost a key and a turn's share of Δ; (c) a sawtooth, the
+    /// oldest leaving, a new one entering ahead, a turn. Prints nanoseconds.
+    #[test]
+    #[ignore = "a measurement, run on purpose with --release"]
+    fn the_past_deadline_count_s_cost() {
+        use crate::clock::{Clock, RealClock};
+        let clock = RealClock::start(0).unwrap();
+        let ns = |f: &mut dyn FnMut() -> u64, rounds: u64| {
+            let at = clock.now();
+            let mut sum = 0u64;
+            for _ in 0..rounds {
+                sum = sum.wrapping_add(f());
+            }
+            std::hint::black_box(sum);
+            (clock.now() - at) * 1_000 / rounds
+        };
+        for n in [1_024u64, 28_232, 262_144] {
+            // (a) Every deadline past; turns crossing none.
+            let mut g = fresh();
+            for d in 0..n {
+                g.enter(d);
+            }
+            assert_eq!(g.past_at(n), n);
+            let mut t = n;
+            let kept = ns(
+                &mut || {
+                    t += 1;
+                    g.past_at(std::hint::black_box(t))
+                },
+                1_000_000,
+            );
+            let mut t = n;
+            let summed = ns(
+                &mut || {
+                    t += 1;
+                    g.past(std::hint::black_box(t))
+                },
+                2_000_000 / n + 10,
+            );
+            println!("M5' (a) deadlines={n} kept_ns_a_turn={kept} summed_ns_a_turn={summed}");
+            // (b) Crossed by turns every Δ µs.
+            for delta in [1u64, 100, 10_000] {
+                let mut g = fresh();
+                for d in 0..n {
+                    g.enter(d);
+                }
+                let turns = n.div_ceil(delta);
+                let mut t = 0;
+                let a_turn = ns(
+                    &mut || {
+                        t += delta;
+                        g.past_at(std::hint::black_box(t))
+                    },
+                    turns,
+                );
+                println!(
+                    "M5' (b) deadlines={n} delta_us={delta} ns_a_turn={a_turn} ns_a_key={} share_of_delta={:.4}",
+                    a_turn / delta.min(n),
+                    a_turn as f64 / (delta as f64 * 1_000.0)
+                );
+            }
+            // (c) A sawtooth over n handles past their deadline.
+            let mut g = fresh();
+            for d in 0..n {
+                g.enter(d);
+            }
+            let mut t = n;
+            g.past_at(t);
+            let mut oldest = 0u64;
+            let round = ns(
+                &mut || {
+                    g.leave(oldest, None);
+                    oldest += 1;
+                    g.enter(t + n);
+                    t += 1;
+                    g.past_at(std::hint::black_box(t))
+                },
+                1_000_000,
+            );
+            println!("M5' (c) deadlines={n} ns_a_round={round}");
+        }
+    }
+
     /// K2b-7e-2b-3e-2b: the handles past their deadline are those whose
     /// deadline is before now — none at it —, each counted, two on one
-    /// deadline two.
+    /// deadline two; K2b-7e-2b-3e-3c: one entered below the mark counted at
+    /// once, one leaving uncounted, an instant back moving nothing.
     #[test]
     fn the_handles_past_their_deadline_are_those_before_now() {
-        use std::sync::Arc;
-
-        use crate::clock::RealClock;
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        rt.block_on(async {
-            let stamps = Stamps::new(
-                Arc::new(RealClock::start(0).unwrap()),
-                ascetic_ddd_command_log::fills::Namespace(0),
-            );
-            let (mut g, _) = stamps.lock();
-            g.enter(10);
-            g.enter(10);
-            g.enter(20);
-            assert_eq!(
-                [g.past(10), g.past(11), g.past(20), g.past(21)],
-                [0, 2, 2, 3]
-            );
-            g.leave(10, None);
-            assert_eq!(g.past(21), 2);
-        });
+        let mut g = fresh();
+        g.enter(10);
+        g.enter(10);
+        g.enter(20);
+        assert_eq!(
+            [g.past_at(10), g.past_at(11), g.past_at(20), g.past_at(21)],
+            [0, 2, 2, 3]
+        );
+        // Entered already past the mark: counted at once.
+        g.enter(5);
+        assert_eq!(g.past_at(21), 4);
+        g.leave(10, None);
+        assert_eq!(g.past_at(21), 3);
+        // An instant back moves nothing, and counts at the mark.
+        assert_eq!(g.past_at(10), 3);
+        assert_eq!(g.mark, 21);
+        // A deadline at the mark is not past it; the next instant's.
+        g.enter(21);
+        assert_eq!(g.past_at(21), 3);
+        assert_eq!(g.past_at(22), 4);
     }
 
     /// Decision 22: a task lets go of its handle as it ends — after a burst

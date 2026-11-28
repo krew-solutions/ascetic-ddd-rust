@@ -678,8 +678,8 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
     assert_eq!(last.why, SampleWhy::Finish);
     assert!(last.live.turn > 0, "{:?}", last.live);
     assert_eq!(
-        (last.live.pending, last.live.alive),
-        (0, 0),
+        (last.live.pending, last.live.alive, last.live.past_deadline),
+        (0, 0, 0),
         "{:?}",
         last.live
     );

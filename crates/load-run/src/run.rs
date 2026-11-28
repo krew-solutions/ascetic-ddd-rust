@@ -1552,13 +1552,14 @@ where
         // is read with them: an attempt raises its own before it leaves the
         // count (decision 18), so none alive is never read without it.
         let (now, work, floor, oldest, alive, past) = {
-            let (g, now) = stamps.lock();
+            let (mut g, now) = stamps.lock();
+            let past = g.past_at(now);
             let f = &g.frontier;
             let work = [f.next_pushed(), f.next_deadline()]
                 .into_iter()
                 .flatten()
                 .min();
-            (now, work, f.floor(), f.oldest_hold(), g.alive(), g.past(now))
+            (now, work, f.floor(), f.oldest_hold(), g.alive(), past)
         };
         let (alive, oldest_deadline) = alive?;
         // The turn's counts, one instant's, for the journal's sampler
