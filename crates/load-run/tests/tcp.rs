@@ -503,6 +503,25 @@ fn chained(
     >,
     Vec<ascetic_ddd_command_log::record::Record>,
 ) {
+    chained_with(
+        addr,
+        live,
+        Journal::new(37, 0).probing(std::sync::Arc::new(Probed)),
+    )
+}
+
+/// The same, its journal `journal`.
+fn chained_with(
+    addr: SocketAddr,
+    live: &ascetic_ddd_load_run::live::Live,
+    journal: Journal,
+) -> (
+    ascetic_ddd_load_run::run::Admitted<
+        ascetic_ddd_load_run::clock::RealClock,
+        ascetic_ddd_load_run::rest::RestCarrier<Declaring, TcpEgress>,
+    >,
+    Vec<ascetic_ddd_command_log::record::Record>,
+) {
     use ascetic_ddd_load_run::clock::RealClock;
     use ascetic_ddd_load_run::rest::{Config, RestCarrier};
     use ascetic_ddd_load_run::run::admitted as admit_test;
@@ -533,7 +552,7 @@ fn chained(
         fixture::W,
         std::sync::Arc::new(carrier),
         live.runtimes(),
-        Journal::new(37, 0).probing(std::sync::Arc::new(Probed)),
+        journal,
     )
     .unwrap();
     (admitted, vec![fixture::call("read", 1, 0, 0, 0)])
@@ -980,4 +999,136 @@ fn an_output_wider_than_its_thread_states_is_refused() {
         refused.err()
     );
     assert!(!opened.get(), "refused before it was opened");
+}
+
+/// The kill row's period: a quarter second, so that a run killed a few
+/// seconds in has samples on both sides of a kill.
+const KILL_PERIOD: u64 = 250_000;
+
+/// The kill row's child (K2b-7e-2b-3e-3b): a real run of the stages — a stand
+/// answering, a step every fifth of a second for twenty seconds, its journal
+/// a file sampled every [`KILL_PERIOD`] — run until its parent kills it.
+/// Nothing without its parent's journal path.
+#[test]
+#[ignore = "the kill row's child: run by its parent alone"]
+fn a_run_until_it_is_killed() {
+    use ascetic_ddd_command_log::fills::Namespace;
+    use ascetic_ddd_load_run::clock::RealClock;
+    use ascetic_ddd_load_run::live::Live;
+    use ascetic_ddd_load_run::run::run;
+    use ascetic_ddd_load_run::source::Records;
+    let Some(path) = std::env::var_os("KILL_ROW_JOURNAL") else {
+        return;
+    };
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let addr = answering(seen);
+    let live = Live::for_caps(&[100]).unwrap();
+    let (admitted, _) = chained_with(addr, &live, Journal::new(37, 0).sampling(KILL_PERIOD));
+    let records: Vec<_> = (0..100u32)
+        .map(|i| fixture::call("read", u64::from(i) + 1, 0, u64::from(i) * 200_000, 0))
+        .collect();
+    let root = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let stopwatch = std::sync::Arc::new(RealClock::start(2_000).unwrap());
+    let ready = root.block_on(async {
+        let measured = admitted.measure(stopwatch.clone()).await.unwrap();
+        let Ok(gated) = measured
+            .gates(Namespace(7), stopwatch.clone(), 1_000_000)
+            .await
+        else {
+            panic!("the stages refused");
+        };
+        gated
+            .start("kill-row".to_owned(), || std::fs::File::create(&path))
+            .unwrap()
+    });
+    let _ = root.block_on(run(ready, Records::new(records.into_iter())));
+}
+
+/// K2b-7e-2b-3e-3b, the kill row: a real run killed at once — `SIGKILL`, at
+/// three instants apart from its periods — leaves a journal whose trace has
+/// its baseline first, a due sample last no older than two periods before
+/// the kill, its machine lines up to the kill, no trailer; folded, it is
+/// void and unreadable.
+#[test]
+fn a_killed_run_s_journal_holds_its_samples_up_to_the_kill() {
+    use ascetic_ddd_load_run::clock::{Clock as _, RealClock};
+    use ascetic_ddd_scheduler::journal::memory::{Ended, trace};
+    use ascetic_ddd_scheduler::journal::{Reader, SampleWhy};
+    use ascetic_ddd_scheduler::verdict::{Log, Verdict, Void, fold};
+    let dir = tempfile::tempdir().unwrap();
+    let clock = RealClock::start(0).unwrap();
+    for (i, after) in [1_610_000u64, 2_130_000, 2_710_000].into_iter().enumerate() {
+        let path = dir.path().join(format!("killed-{i}.jsonl"));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_run_until_it_is_killed",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .env("KILL_ROW_JOURNAL", &path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        // The baseline written: the run's clock started, its stages passed.
+        let started = clock.now();
+        while std::fs::metadata(&path).map_or(true, |m| m.len() == 0)
+            || !std::fs::read(&path)
+                .unwrap()
+                .windows(9)
+                .any(|w| w == b"{\"sample\"")
+        {
+            assert!(
+                clock.now() - started < 60_000_000,
+                "no baseline in a minute"
+            );
+            assert!(child.try_wait().unwrap().is_none(), "the child ended first");
+            std::thread::yield_now();
+        }
+        let baseline = clock.now();
+        while clock.now() - baseline < after {
+            std::thread::yield_now();
+        }
+        let killed = wall_now();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let t = trace(std::io::Cursor::new(&bytes)).unwrap();
+        assert!(
+            matches!(t.ended, Ended::Open | Ended::Cut { .. }),
+            "{i}: {:?}",
+            t.ended
+        );
+        assert_eq!(
+            t.samples.first().map(|s| s.why),
+            Some(SampleWhy::Baseline),
+            "{i}"
+        );
+        let last = t.samples.last().unwrap();
+        assert_eq!(last.why, SampleWhy::Due, "{i}");
+        let old = killed - t.last_wall().unwrap();
+        assert!(
+            (0..=2 * i64::try_from(KILL_PERIOD).unwrap()).contains(&old),
+            "{i}: the last sample {old} µs before the kill"
+        );
+        assert!(t.last_at.is_some(), "{i}: no machine line");
+        let header = Reader::new(std::io::Cursor::new(&bytes))
+            .unwrap()
+            .header()
+            .clone();
+        let log = Log {
+            sha256: header.log.clone(),
+            records: 100,
+        };
+        let lines = || Reader::new(std::io::Cursor::new(&bytes)).unwrap();
+        let folded = fold(&header, &log, lines(), lines());
+        assert!(
+            matches!(folded.verdict, Verdict::Void(Void::Unreadable(_))),
+            "{i}: {:?}",
+            folded.verdict
+        );
+    }
 }
