@@ -2573,7 +2573,8 @@ fn admissions_are_pinned_one_line_a_key() {
     // same under it; a result moved with the machine is refused.
     assert_eq!(agree(&file), Ok(()));
     let mut bumped: serde_json::Value = serde_json::from_str(first).unwrap();
-    bumped["machine"] = 6.into();
+    let machine = bumped["machine"].as_u64().unwrap_or(LEGACY_MACHINE);
+    bumped["machine"] = (machine + 1).into();
     bumped["header"] = "0".repeat(64).into();
     let bumped = bumped.to_string();
     assert_ne!(key(&bumped), key(first));

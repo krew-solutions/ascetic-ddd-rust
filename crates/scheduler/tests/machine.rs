@@ -747,8 +747,16 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
         after: vec![each()],
         ..step(id("group", 1, "report", 0), 400)
     };
-    // Member lines 2 and 3 fail at 200 and 300, in both orders.
-    for (first, second, named) in [(200, 300, 2), (300, 200, 3)] {
+    // Member lines 2 and 3 fail at 200 and 300, in both orders; the holder
+    // read after both (no read-ahead: its barrier's first failure) and
+    // before them (a read-ahead past its instant: waiting, skipped as the
+    // first fails).
+    for (first, second, named, ahead) in [
+        (200, 300, 2, 0),
+        (300, 200, 3, 0),
+        (200, 300, 2, W),
+        (300, 200, 3, W),
+    ] {
         let records = [member(1, 0), member(2, 0), holder.clone()];
         let script = move |line: u64, _: u32, _: &Record| Attempt {
             after: None,
@@ -760,9 +768,13 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
                 Judgement::Unexpected
             },
         };
-        let ran = run(header(), &records, W, &script).unwrap();
+        let ran = run(header(), &records, ahead, &script).unwrap();
         let h = entry(&ran.entries, 4);
-        assert_eq!(h.end, End::Skipped(Skip::Member(named)), "{first} {second}");
+        assert_eq!(
+            h.end,
+            End::Skipped(Skip::Member(named)),
+            "{first} {second} {ahead}"
+        );
         assert_eq!(h.ended, h.read.max(first.min(second)), "{h:?}");
     }
     // Z (line 2), a member; X (line 3) after Z expected; D (line 4) after the
@@ -798,4 +810,66 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
         entry(&ran.entries, 3).end,
         End::Skipped(Skip::Dependency(2))
     );
+}
+
+/// K2b-7e-6b-1b: a skip is never before its own read. An observation's next
+/// poll capped at its deadline and taken late ends it unknown at the
+/// deadline; a dependent read since — by a step, or a barrier's holder — is
+/// skipped at its read, as the definition has it, not at its cause's end.
+#[test]
+fn a_skip_is_never_before_its_own_read() {
+    use ascetic_ddd_scheduler::sim::run_waking_late;
+    let not_yet = |line: u64, _: u32, _: &Record| Attempt {
+        after: None,
+        sent_after: 0,
+        answer_after: Some(10),
+        judgement: if line == 2 {
+            Judgement::Unexpected
+        } else {
+            Judgement::Expected(vec![])
+        },
+    };
+    // Polled at 1,000 and 2,000, its next capped at its deadline 2,500 and
+    // taken at 2,900.
+    let late = |w: u64| if w == 2_500 { 400 } else { 0 };
+    // The dependent planned within its cause's window, read at 2,700 by a
+    // reader lagging 2,600 µs.
+    let lag = |line: u64| if line == 3 { 2_600 } else { 0 };
+    let poll = polling(1, 0, 0, 1_000, 2_500);
+    let dependent = after(step(id("group", 1, "d", 0), 100), &poll.step, On::Expected);
+    let ran = run_waking_late(
+        header(),
+        &[poll.clone(), dependent],
+        0,
+        &lag,
+        &late,
+        &not_yet,
+    )
+    .unwrap();
+    let o = entry(&ran.entries, 2).clone();
+    assert_eq!((o.end.clone(), o.ended), (End::Unknown, 2_500), "{o:?}");
+    let d = entry(&ran.entries, 3).clone();
+    assert_eq!(d.end, End::Skipped(Skip::Dependency(2)));
+    assert_eq!((d.read, d.ended), (2_700, 2_700), "{d:?}");
+    // The same, the observation a barrier's member and the dependent its
+    // holder.
+    let member = Record {
+        step: id("device", 1, "m", 0),
+        ..poll
+    };
+    let holder = Record {
+        after: vec![Dep::Each {
+            kind: "device".into(),
+            scope: vec![7],
+            label: "m".into(),
+            n: 0,
+            on: On::Expected,
+            count: None,
+        }],
+        ..step(id("group", 1, "report", 0), 100)
+    };
+    let ran = run_waking_late(header(), &[member, holder], 0, &lag, &late, &not_yet).unwrap();
+    let h = entry(&ran.entries, 3).clone();
+    assert_eq!(h.end, End::Skipped(Skip::Member(2)));
+    assert_eq!((h.read, h.ended), (2_700, 2_700), "{h:?}");
 }

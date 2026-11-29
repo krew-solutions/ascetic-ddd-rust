@@ -33,7 +33,7 @@ pub const JOURNAL_VERSION: u32 = 11;
 /// (`golden/journal.jsonl`, [`sample`]), which holds every line and variant. A
 /// change to how any line is written changes the golden journal, and so this,
 /// in the same edit.
-pub const JOURNAL: &str = "625abefb014879ddabf9572a8be8d9e9452a6ebe8c1524f5c8691f9deb06739e";
+pub const JOURNAL: &str = "a399c61b51f70cad98226697994049e57de15319fc5dc32b5b44a2323de837ae";
 
 /// A journal's line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

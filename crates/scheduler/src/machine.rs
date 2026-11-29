@@ -396,7 +396,8 @@ pub enum Ignored {
 /// it (ADR-0047 K1e-3). A journal's header names it, so that a verdict is read
 /// against the machine that made it. Revision 5 (ADR-0047 decision 21): a
 /// poll's grid anchored at its line's planned instant, not its release.
-pub const MACHINE_REVISION: u32 = 5;
+/// Revision 6 (K2b-7e-6b-1b): a skip never before its own read.
+pub const MACHINE_REVISION: u32 = 6;
 
 /// How long past a deadline the machine waits for a handler that does not
 /// report: then the step ends unknown, and it is the harness's fault.
@@ -1234,10 +1235,14 @@ impl Machine {
                     self.ready_if_met(dependent, out);
                 }
                 Met::Never(t) => {
+                    // Never before its own read: a cause ended at its
+                    // deadline by a wake taken late may end before a
+                    // dependent read since (K2b-7e-6b-1b, `vectors/schedule.py`).
+                    let at = self.cells.get(&dependent).map_or(t, |d| t.max(d.read));
                     self.finish(
                         dependent,
                         End::Skipped(Skip::Dependency(line)),
-                        t,
+                        at,
                         None,
                         out,
                     );
@@ -1336,7 +1341,9 @@ impl Machine {
             self.ready_if_met(holder, out);
         }
         for (holder, first, t) in skipped {
-            self.finish(holder, End::Skipped(Skip::Member(first)), t, None, out);
+            // Never before its own read, as a step dependency's (K2b-7e-6b-1b).
+            let at = self.cells.get(&holder).map_or(t, |h| t.max(h.read));
+            self.finish(holder, End::Skipped(Skip::Member(first)), at, None, out);
         }
         for m in passed {
             self.free_if_done(m);
