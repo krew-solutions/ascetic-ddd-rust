@@ -935,6 +935,9 @@ fn a_rate_deviation_is_read_as_a_refusal() {
 /// not grow with it.
 #[test]
 fn a_sample_does_not_grow_a_line() {
+    // K2b-7e-6b-0: by value — the channel prices a slot by it (load-run's
+    // `sink.rs`), so a field that grows it shows here, not only relatively.
+    assert_eq!(size_of::<Line>(), 216);
     assert!(
         size_of::<Line>() <= size_of::<journal::Answer>() + 8,
         "a line of {} bytes, an answer's {}",

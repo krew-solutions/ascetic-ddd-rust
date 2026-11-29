@@ -725,3 +725,77 @@ fn a_late_wake_ends_its_step_as_it_stands() {
     let e = entry(&ran.entries, 2).clone();
     assert_eq!((e.end, e.attempts, e.ended), (End::Unknown, 1, 2_600));
 }
+
+/// K2b-7e-6b-0 (decision 23's step 3b, its review's B2): a skip's cause as
+/// the machine names it today, pinned before the answer becomes two inputs.
+/// A barrier's holder read after two members failed is skipped for the first
+/// failure processed, whichever member's ordinal is lower; a dependent of a
+/// barrier and of a step that the barrier's failing member fails first is
+/// skipped for the step — `notify`'s step waiters before its barrier.
+#[test]
+fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
+    let member = |n: u64, at: u64| step(id("device", n, "m", 0), at);
+    let each = || Dep::Each {
+        kind: "device".into(),
+        scope: vec![7],
+        label: "m".into(),
+        n: 0,
+        on: On::Expected,
+        count: None,
+    };
+    let holder = Record {
+        after: vec![each()],
+        ..step(id("group", 1, "report", 0), 400)
+    };
+    // Member lines 2 and 3 fail at 200 and 300, in both orders.
+    for (first, second, named) in [(200, 300, 2), (300, 200, 3)] {
+        let records = [member(1, 0), member(2, 0), holder.clone()];
+        let script = move |line: u64, _: u32, _: &Record| Attempt {
+            after: None,
+            sent_after: 0,
+            answer_after: Some(if line == 2 { first } else { second }),
+            judgement: if line == 4 {
+                Judgement::Expected(vec![])
+            } else {
+                Judgement::Unexpected
+            },
+        };
+        let ran = run(header(), &records, W, &script).unwrap();
+        let h = entry(&ran.entries, 4);
+        assert_eq!(h.end, End::Skipped(Skip::Member(named)), "{first} {second}");
+        assert_eq!(h.ended, h.read.max(first.min(second)), "{h:?}");
+    }
+    // Z (line 2), a member; X (line 3) after Z expected; D (line 4) after the
+    // barrier and X: all read before Z ends Unexpected at 100.
+    let z = member(1, 0);
+    let x = after(step(id("device", 2, "x", 0), 0), &z.step, On::Expected);
+    let d = Record {
+        after: vec![
+            each(),
+            Dep::Step {
+                step: x.step.clone(),
+                on: On::Expected,
+            },
+        ],
+        ..step(id("group", 1, "d", 0), 0)
+    };
+    let records = [z, x, d];
+    let script = |line: u64, _: u32, _: &Record| Attempt {
+        after: None,
+        sent_after: 0,
+        answer_after: Some(100),
+        judgement: if line == 2 {
+            Judgement::Unexpected
+        } else {
+            Judgement::Expected(vec![])
+        },
+    };
+    let ran = run(header(), &records, W, &script).unwrap();
+    let dd = entry(&ran.entries, 4);
+    assert_eq!(dd.end, End::Skipped(Skip::Dependency(3)), "{dd:?}");
+    assert_eq!(dd.ended, 100);
+    assert_eq!(
+        entry(&ran.entries, 3).end,
+        End::Skipped(Skip::Dependency(2))
+    );
+}
