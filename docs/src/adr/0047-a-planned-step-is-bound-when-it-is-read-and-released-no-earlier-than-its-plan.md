@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28) next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28, amended for its build 2026-11-29) decided and cut in seven, K2b-7e-6b-0 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1049,6 +1049,37 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   live saturation stop, and a connection checked in only after its judgement.
 - **Not decided here**: decision 21's κ; whether holds within J sum when they abut (a stand of Poisson arrivals, the
   holds journaled).
+- **Step 3b amended for its build** (2026-11-29, the owner's word on each change; under the gate: the main position, a
+  blind solver and a discriminator on Fable, three roles — Distributed Systems, Verifiability, Evolution — on Opus,
+  then a fresh review of the amended decision on Fable; § Alternatives Considered keeps what each refuted). **The
+  structure** is the step's own resend rule, generalised: a due is a fact from the arrival A, the action is at
+  `max(due, T)`, the difference the harness's dilation. The changes to the text above:
+  1. *The dependent*: its `ready` and `intended` stay arrival facts — the release rule unchanged — and it is
+     dispatched at `max(released, T)`, its dilation `Dispatch.at − Dispatch.due`, which the fold already charges to
+     the harness; not "the pace reads T: a dependent's ready".
+  2. *The dilation as `ready` less the latest dependency's arrival* is dropped: it over-excuses (at = 1000, arrivals
+     at 100 and T = 400: no displacement, a term of 300).
+  3. *An early reply's `Sent`* is its own input at A, not carried on `Arrived`.
+  4. *The dilation added along `critical`* is deferred to a defined measure (Owed).
+  5. *No `arrived` line*: `Answer.arrived` carries A; no verdict needs the fact at a prefix (a stopped run voids, a
+     journal without a trailer is unreadable).
+  6. *"A dependent handed at T past its raw at A moves V"* is decision 21's third round's input: the pace has no user
+     yet.
+  7. *A skip's provenance*: its cause checked as one of its failed dependencies ended before it, its instant
+     recomputed — not the cause recomputed: the machine's traversal names it, and no class depends on which.
+  8. *The independent executor*: an independent step's lines equal at a judging delay and at none (P1), the
+     definition `schedule.py` with judging delays, a grid with calls at their deadline, short timeouts and a stand
+     answering not-yet by time — not "late by at most J between the two", which is undefined for censored ends.
+  9. *A known false Root kept*, owed: a poll whose first dispatch the harness delayed past J, ending by its wake at
+     its deadline.
+  The inputs: `Arrived` at A for an in-time answer only, cancelling the backstop; `Ended` at T carrying `arrived`,
+  taken from `Judging` or, as a censor or a closing report, from the flight; ranks Line, Sent, Arrived, Ended, Wake.
+  The frontier keeps no floor, its judging set for `Held`; a late answer holds nothing. The cut, K2b-7e-6b: **6b-0**
+  measurements and twins; **6b-1a** the pins keyed by the machine revision, verdicts agreeing across machines;
+  **6b-1b** a skip at the later of its cause's end and its own read, machine revision 6; **6b-2** the two inputs;
+  **6b-3** journal 12, fold 9, the recheck's table 12; **6b-4** the floor gone — frontier, `sim`, the shell, the
+  definition, the grid, TLA, in one commit; **6b-5** what is left; **6b-6**, optional, a release at the instant
+  decided.
 
 ## Consequences
 
@@ -1247,6 +1278,16 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   (the floor stands whichever thread judges; the discriminator), **an object's `Equals` by a linear find** (quadratic:
   minutes at 4 MiB; Performance), **a frozen judge** (a copy of `judge.rs` that drifts; equal readers give an equal
   judgement; Verifiability).
+- **Decision 23's step 3b, for its build** (2026-11-29): the decided **`ready` at T and its dilation term**
+  (over-excuses; think counted from the harness's judgement; the solver, the discriminator), the solver's **release at
+  T, `released = max(intended, now)`** (sound, but "V unmoved" false under decision 21's raw, a zero-judging re-pin
+  for no verdict: a later optional slice; the discriminator), **a single input at T with the backstop kept** (a
+  judgement past `deadline + GRACE` faults a step answered in time; the discriminator), **an `arrived` journal line**
+  (no verdict needs it at a prefix; Distributed Systems, Evolution), **an `Ended` taken only in `Judging`** (drops
+  every censor; the review), **a skip's cause recomputed by the least `ended`** (a waiting dependent's skip is decided
+  when a failure is known, at T; the machine's barrier names by its own traversal; the review), **a late answer in
+  the judging set** (`Saturated` fires first; the review), **pins keyed without the machine revision** (a machine bump
+  moves every digest under an unmovable key; Evolution).
 - **Decision 23, the judging floor** (2026-11-27): the main position's **answer pushed at its judged instant** (an
   in-time answer read late at the machine's own check: a false Unknown; the solver, the discriminator) and **its
   admission check, judging at the cap within J** (admission states, it does not certify: decision 21's second round);
@@ -3938,6 +3979,16 @@ only and measures move to the 12-core box.
     decision 23's step 3b first (the floor, the second round's first cause, removed), then decision 21's third
     round on that premise — the shift's bound and its stop with the prospective σ̂, the deadline's credit, the fold
     recomputing plan dues, decision 21's sentence refusing κ = 0 on the real clock rewritten —, then K2b-9b-3 onward.
+- **K2b-7e-6b's owed** (2026-11-29, decision 23's step 3b as amended):
+  - **Chain accumulation**: on the pair's grid with a stand answering not-yet by time, a step a Root at a judging
+    delay and not at none, its `critical` chain's summed harness lateness (`Dispatch.at − due` a link) past J, every
+    link within J; a nonzero count makes the accumulation due, with its own round.
+  - **A known false Root**: a poll whose first dispatch the harness delayed past J, ending by its wake at its deadline
+    (`wake_late` needs the wake before the deadline).
+  - **Same-source serialisation**, step 4's: on the REST carrier, two answers on one source within one judging, the
+    second's arrival against the stand's write instant.
+  - **The bands**: `ATTEMPT`'s and `LIVE_CELL`'s at 6b-2's types and at 6b-4's; a constant that moves goes with the
+    journal-bumping slice.
 - **K2b-7e-2b-3e-3c-2's owed, before K2b-7e-2c** (2026-11-29):
   - **O1**: a sample's reads under `memory.high` reclaim. A p99 over 1 ms refutes the uncapped back-off.
   - **O3**: M2 at a launch's line rate, 64 lines behind. A full send attributable to samples refutes the writer's
@@ -4307,6 +4358,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-11-29: decision 23's step 3b amended for its build under the gate, the owner confirming each of its nine
+  changes (§ Decision 23, step 3b amended): the dependent dispatched at `max(released, T)`, no `arrived` line, a skip's
+  cause checked and its instant recomputed, the independent executor restated, a known false Root owed; cut in seven.
 - 2026-11-29: decision 23's step 3 named K2b-7e-6, in two; K2b-7e-6a built (§ Measured): `sim`'s judging under
   today's floor, the shell's journal and `sim`'s equal under judging delays.
 - 2026-11-29: K2b-7e-2b-3e-3c-2 decided under the gate and built (§ Measured): the period and the reads' thread kept,
