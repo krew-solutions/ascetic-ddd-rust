@@ -2439,8 +2439,9 @@ fn admission_s_evidence_folds_as_the_definition_does() {
 
 /// An admission's pinned line (K2b-7e-2b-3d-3b-4a): a consistent one's keyed
 /// by the journal's version alone — its rules frozen with it —, a tampered
-/// one's by the version and the fold's revision; the header it judged by its
-/// digest, the verdict and the code.
+/// one's by the version and the fold's revision, each by its header's machine
+/// revision too (K2b-7e-6b-1a); the header it judged by its digest, the
+/// verdict and the code.
 fn pin(a: &Admitted) -> String {
     use sha2::Digest as _;
     let header = a.bytes.split(|b| *b == b'\n').next().unwrap();
@@ -2452,27 +2453,76 @@ fn pin(a: &Admitted) -> String {
         Verdict::Void(Void::Incoherent { line: 0, why }) => Some(*why),
         _ => None,
     };
-    serde_json::json!({
+    let mut line = serde_json::json!({
         "journal": JOURNAL_VERSION,
         "fold": (!a.consistent).then_some(FOLD_REVISION),
         "case": a.name,
         "header": digest,
         "verdict": verdict_name(&a.folded.verdict),
         "why": why,
-    })
-    .to_string()
+    });
+    // The header's machine revision, a pin's key beside its journal
+    // (K2b-7e-6b-1a): a machine's bump moves every header's digest, so it
+    // moves the key too — written only past 5, the lines pinned before it
+    // machine 5's.
+    let machine = machine_of(header);
+    if machine != LEGACY_MACHINE {
+        line["machine"] = machine.into();
+    }
+    line.to_string()
+}
+
+/// The machine revision the pins written before it named none of: theirs.
+const LEGACY_MACHINE: u64 = 5;
+
+/// The machine revision a journal's header names.
+fn machine_of(header: &[u8]) -> u64 {
+    serde_json::from_slice::<serde_json::Value>(header)
+        .ok()
+        .and_then(|v| v["header"]["machine"].as_u64())
+        .unwrap_or(LEGACY_MACHINE)
 }
 
 const ADMISSIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden/admissions.jsonl");
 
 /// A pinned line's key: its version, its revision where it has one, its case.
-fn key(line: &str) -> (String, String, String) {
+fn key(line: &str) -> (String, String, String, String) {
     let v: serde_json::Value = serde_json::from_str(line).unwrap();
     (
         v["journal"].to_string(),
         v["fold"].to_string(),
+        v["machine"].as_u64().unwrap_or(LEGACY_MACHINE).to_string(),
         v["case"].to_string(),
     )
+}
+
+/// Every case's verdict and why the same across the machine revisions that
+/// pinned it (K2b-7e-6b-1a): a machine's bump re-pins its cases under new
+/// keys, and no rule may move with it unseen.
+fn agree(file: &str) -> Result<(), String> {
+    let mut seen: std::collections::BTreeMap<(String, String, String), (String, String)> =
+        std::collections::BTreeMap::new();
+    for line in file.lines() {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let case = (
+            v["journal"].to_string(),
+            v["fold"].to_string(),
+            v["case"].to_string(),
+        );
+        let result = (v["verdict"].to_string(), v["why"].to_string());
+        match seen.get(&case) {
+            Some(r) if *r != result => {
+                return Err(format!(
+                    "{case:?}: {r:?} under one machine, {result:?} under another"
+                ));
+            }
+            Some(_) => {}
+            None => {
+                seen.insert(case, result);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether `file` pins each of `lines`, one line a key; why not.
@@ -2519,6 +2569,22 @@ fn admissions_are_pinned_one_line_a_key() {
         pinned(&format!("{first}\n"), std::slice::from_ref(first)),
         Ok(())
     );
+    // K2b-7e-6b-1a: a machine's bump is another key, its case's result the
+    // same under it; a result moved with the machine is refused.
+    assert_eq!(agree(&file), Ok(()));
+    let mut bumped: serde_json::Value = serde_json::from_str(first).unwrap();
+    bumped["machine"] = 6.into();
+    bumped["header"] = "0".repeat(64).into();
+    let bumped = bumped.to_string();
+    assert_ne!(key(&bumped), key(first));
+    assert_eq!(pinned(&format!("{first}\n{bumped}\n"), &[]), Ok(()));
+    assert_eq!(agree(&format!("{first}\n{bumped}\n")), Ok(()));
+    let mut changed: serde_json::Value = serde_json::from_str(&bumped).unwrap();
+    changed["verdict"] = "fail".into();
+    assert!(agree(&format!("{first}\n{changed}\n")).is_err());
+    // The machine a header names, as its pin is keyed: 5 where it names none.
+    assert_eq!(machine_of(br#"{"header":{"machine":6}}"#), 6);
+    assert_eq!(machine_of(br#"{"header":{}}"#), LEGACY_MACHINE);
 }
 
 /// Appends the admissions' lines not pinned yet, refusing to change one
