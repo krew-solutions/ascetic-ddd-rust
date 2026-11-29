@@ -52,12 +52,22 @@ pub struct Seen {
     pub censored: bool,
     /// A late answer's bracket (ADR-0047 decision 17, journal version 5):
     /// the last instant the shell knew it had not come, and its attempt's
-    /// deadline.
-    pub found: Option<Found>,
+    /// deadline. Out of line, as `unsent` is: rare, and every input in flight
+    /// would carry its bytes inline (K2b-7e-6b-2b).
+    pub found: Option<Box<Found>>,
     /// A never-sent attempt's closing report, pushed after its censor
     /// (decision 19, journal version 7): no answer, its path.
-    pub unsent: Option<Unsent>,
+    pub unsent: Option<Box<Unsent>>,
 }
+
+// What an input in flight weighs (ADR-0047 K2b-7e-6b-2b): a queue's slot is
+// sized by its largest input, and an attempt holds up to three at once — its
+// send, its arrival, its judgement. A field that grows these grows every
+// slot; the facts an answer rarely carries go out of line instead.
+const _: () = assert!(size_of::<Input>() <= 112);
+const _: () = assert!(size_of::<Seen>() <= 64);
+const _: () = assert!(size_of::<Found>() <= 32);
+const _: () = assert!(size_of::<Unsent>() <= 88);
 
 /// A never-sent attempt's path to its censor (ADR-0047 decision 19): what
 /// tells the stand's refusal from the harness's lateness, read once its

@@ -849,6 +849,8 @@ impl<C: Clock> Attempt<C> {
     pub fn left(mut self, unsent: Unsent) {
         let (line, attempt) = (self.line, self.attempt);
         self.done = true;
+        // Boxed before the lock every source's stamping waits on.
+        let unsent = Box::new(unsent);
         let refused = {
             let (mut g, now) = self.stamps.lock();
             g.frontier.left(now, line, attempt, unsent).err()
@@ -927,11 +929,11 @@ impl<C: Clock> Attempt<C> {
             // A late answer carries where it was not (decision 17): nothing
             // but its hold's lateness decides it.
             if hold.late() {
-                seen.found = Some(Found {
+                seen.found = Some(Box::new(Found {
                     absent: self.absent,
                     deadline: self.deadline,
                     handed: self.ready,
-                });
+                }));
             }
             self.stamps.push(|f, _| f.ended(hold, judgement, seen));
         }

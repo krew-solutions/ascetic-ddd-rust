@@ -1529,12 +1529,12 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
                 code: seen.code.as_ref().map(Code::from),
                 after: seen.after,
                 censored: seen.censored,
-                found: seen.found.map(|f| Found {
+                found: seen.found.as_deref().map(|f| Found {
                     absent: f.absent,
                     deadline: f.deadline,
                     handed: f.handed,
                 }),
-                unsent: seen.unsent.as_ref().map(Unsent::from),
+                unsent: seen.unsent.as_deref().map(Unsent::from),
             }))
         }
         // An arrival has no line of its own: its instant goes on its

@@ -1831,6 +1831,8 @@ where
 /// the machine's buffer: whether anything came.
 async fn settle<C: Clock>(t: u64, stamps: &Stamps<C>, queue: &mut Ordered) -> bool {
     stamps.clock().settled(t).await;
+    // The lock's guard is this statement's temporary, let go before the
+    // inputs go into the machine's buffer.
     let drained = stamps.lock().0.frontier.drain(t, true);
     let any = !drained.is_empty();
     for (at, input) in drained {

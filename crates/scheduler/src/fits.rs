@@ -5,8 +5,9 @@
 //! in.
 //!
 //! A step a machine holds weighs [`ENDED_CELL`] once it ended, [`LIVE_CELL`]
-//! while it has not — its cell, its wake, its inputs in flight, its share of
-//! a burst's outputs, its record aside —; a barrier key [`BARRIER`] and its
+//! while it has not — its cell, its wake, its attempt's three inputs in
+//! flight (a send, an arrival, a judgement), its share of a burst's outputs,
+//! its record aside —; a barrier key [`BARRIER`] and its
 //! bytes. Its record, and what the machine copies of it, are priced by the
 //! plan's committed shapes (decision 22, K2b-7e-2b): the records of the steps
 //! not ended as they hold decoded ([`shape::bound`]); the producers their
@@ -16,7 +17,10 @@
 //! captures. The costs are upper bounds `tests/costs.rs` measures and pins:
 //! some 30 % above the worst it measured, each count just past a power of two
 //! where a container grows with it, a block moved counted at its old and new
-//! sizes at once.
+//! sizes at once. `LIVE_CELL`'s rule is executed: the worst of the rows that
+//! measure a live step is computed, the constant at least 1.2 times its
+//! residue and its row at least 0.75 of what is counted — 1.3 the target a
+//! re-pin aims at (ADR-0047 K2b-7e-6b-2b).
 
 use std::mem::size_of;
 
@@ -32,8 +36,8 @@ use crate::machine::{Binding, Line};
 /// of the cells' map included, its keys and captures aside.
 pub const ENDED_CELL: u64 = 1_216;
 /// The bytes a step not ended holds at most beside its record: its cell, its
-/// wake, its inputs in flight, its share of the outputs of a burst released
-/// at one instant.
+/// wake, its attempt's three inputs in flight — a send, an arrival, a
+/// judgement —, its share of the outputs of a burst released at one instant.
 pub const LIVE_CELL: u64 = 2_944;
 /// The bytes a barrier key holds at most beside its own bytes: its summary
 /// and its map node.

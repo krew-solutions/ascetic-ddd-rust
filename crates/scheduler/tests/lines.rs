@@ -225,10 +225,10 @@ fn each_row_holds_its_price_at_its_worst() {
         );
         let seen = Seen {
             code: Some(widest_code()),
-            unsent: Some(Unsent {
+            unsent: Some(Box::new(Unsent {
                 code: widest_code(),
                 ..sim::drawn_unsent(holder_line, 1, 0)
-            }),
+            })),
             ..Seen::default()
         };
         step(

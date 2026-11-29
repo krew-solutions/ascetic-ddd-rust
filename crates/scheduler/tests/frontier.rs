@@ -8,6 +8,12 @@ use ascetic_ddd_scheduler::frontier::{Frontier, Hold};
 use ascetic_ddd_scheduler::machine::{Input, Judgement, Seen};
 use proptest::prelude::*;
 
+/// What a drain released, in its order: collected here, at the test's
+/// boundary (K2b-7e-6b-2b).
+fn drain(f: &mut Frontier, now: u64, settled: bool) -> Vec<(u64, Input)> {
+    f.drain(now, settled).into_iter().collect()
+}
+
 fn unknown_at(out: &[(u64, Input)], line: u64, attempt: u32) -> Vec<u64> {
     out.iter()
         .filter(|(_, i)| {
@@ -51,9 +57,9 @@ fn an_answer_at_its_deadline_is_taken() {
     let h = f.arrived(100, 2, 1).unwrap();
     // While it is judged, nothing at or past it is released, and it is not
     // censored however long the judging takes.
-    assert!(f.drain(500, false).iter().all(|(t, _)| *t < 100));
+    assert!(drain(&mut f, 500, false).iter().all(|(t, _)| *t < 100));
     f.ended(h, expected(), Seen::default()).unwrap();
-    let out = f.drain(501, false);
+    let out = drain(&mut f, 501, false);
     assert_eq!(ended(&out, 2, 1), vec![(100, expected())]);
 }
 
@@ -65,7 +71,7 @@ fn an_answer_past_its_deadline_follows_its_censor() {
     let h = f.arrived(101, 2, 1).unwrap();
     assert!(h.late());
     f.ended(h, expected(), Seen::default()).unwrap();
-    let out = f.drain(200, false);
+    let out = drain(&mut f, 200, false);
     assert_eq!(
         ended(&out, 2, 1),
         vec![(100, Judgement::Unknown), (101, expected())]
@@ -77,7 +83,7 @@ fn a_send_at_its_deadline_is_not_pushed() {
     let mut f = Frontier::new();
     f.open(0, 2, 1, 100);
     f.sent(100, 2, 1).unwrap();
-    let out = f.drain(200, false);
+    let out = drain(&mut f, 200, false);
     assert!(sent(&out, 2).is_empty());
     assert_eq!(unknown_at(&out, 2, 1), vec![100]);
 }
@@ -85,7 +91,7 @@ fn a_send_at_its_deadline_is_not_pushed() {
 #[test]
 fn a_deadline_already_released_is_censored_at_once() {
     let mut f = Frontier::new();
-    f.drain(300, false);
+    drain(&mut f, 300, false);
     // Released through 299: an attempt whose deadline lies within it.
     let censor = f.open(0, 2, 1, 250).expect("censored at once");
     assert_eq!(censor.0, 250);
@@ -109,7 +115,7 @@ fn an_early_reply_is_sent_first() {
     let h = f.arrived(40, 2, 1).unwrap();
     f.ended(h, Judgement::Unexpected, Seen::default()).unwrap();
     f.sent(50, 2, 1).unwrap();
-    let out = f.drain(60, false);
+    let out = drain(&mut f, 60, false);
     assert_eq!(sent(&out, 2), vec![40]);
     assert_eq!(ended(&out, 2, 1), vec![(40, Judgement::Unexpected)]);
     // Its Sent, its arrival, its end (K2b-7e-6b-2): the inputs themselves,
@@ -130,17 +136,17 @@ fn an_early_reply_is_sent_first() {
 fn nothing_is_released_unsettled_at_t0() {
     let mut f = Frontier::new();
     f.open(0, 2, 1, 0);
-    assert!(f.drain(0, false).is_empty());
+    assert!(drain(&mut f, 0, false).is_empty());
     assert_eq!(f.released(), None);
     // Settled, the instant itself.
-    assert_eq!(unknown_at(&f.drain(0, true), 2, 1), vec![0]);
+    assert_eq!(unknown_at(&drain(&mut f, 0, true), 2, 1), vec![0]);
 }
 
 #[test]
 fn a_push_below_what_was_released_is_refused() {
     let mut f = Frontier::new();
     f.open(0, 2, 1, 1_000);
-    f.drain(500, false);
+    drain(&mut f, 500, false);
     assert!(f.sent(400, 2, 1).is_err());
     assert!(f.sent(499, 2, 1).is_ok());
 }
@@ -234,7 +240,7 @@ proptest! {
                 }
                 Op::Drain(settled) => {
                     let floor = f.floor();
-                    let drained = f.drain(now, settled);
+                    let drained = drain(&mut f, now, settled);
                     let mut within = (0u64, 0u64, 0u8);
                     for (t, input) in &drained {
                         // Nothing at or past a live floor, nothing past now.
@@ -260,7 +266,7 @@ proptest! {
             prop_assert!(f.ended(h, Judgement::Unexpected, Seen::default()).is_ok());
         }
         now += 1_000;
-        out.extend(f.drain(now, true));
+        out.extend(drain(&mut f, now, true));
         for a in &attempts {
             let ends = ended(&out, a.line, 1);
             let unknowns = unknown_at(&out, a.line, 1);
@@ -306,7 +312,7 @@ fn a_send_carries_the_path_its_attempt_reported() {
     f.open(5, 2, 1, 1_000);
     f.handed(7, 2, 1);
     f.sent(30, 2, 1).unwrap();
-    assert_eq!(path(&f.drain(40, false)), (7, 7));
+    assert_eq!(path(&drain(&mut f, 40, false)), (7, 7));
     // An early reply: the `Sent` the frontier makes carries the path too.
     let mut f = Frontier::new();
     f.open(5, 2, 1, 1_000);
@@ -314,17 +320,16 @@ fn a_send_carries_the_path_its_attempt_reported() {
     f.connected(9, 2, 1);
     let h = f.arrived(20, 2, 1).unwrap();
     f.ended(h, Judgement::Unexpected, Seen::default()).unwrap();
-    assert_eq!(path(&f.drain(30, false)), (7, 9));
+    assert_eq!(path(&drain(&mut f, 30, false)), (7, 9));
     // Never reported: the dispatch's instant.
     let mut f = Frontier::new();
     f.open(5, 2, 1, 1_000);
     f.sent(30, 2, 1).unwrap();
-    assert_eq!(path(&f.drain(40, false)), (5, 5));
+    assert_eq!(path(&drain(&mut f, 40, false)), (5, 5));
     // A censor is marked as one.
     let mut f = Frontier::new();
     f.open(5, 2, 1, 50);
-    let censored = f
-        .drain(100, false)
+    let censored = drain(&mut f, 100, false)
         .iter()
         .any(|(_, i)| matches!(i, Input::Ended { seen, .. } if seen.censored));
     assert!(censored);
@@ -367,7 +372,7 @@ fn a_closing_report_follows_its_censor() {
     let mut f = Frontier::new();
     f.open(0, 2, 1, 1_000);
     assert_eq!(
-        f.left(1_000, 2, 1, unsent()),
+        f.left(1_000, 2, 1, Box::new(unsent())),
         Err(Left::Early {
             at: 1_000,
             deadline: 1_000
@@ -376,17 +381,17 @@ fn a_closing_report_follows_its_censor() {
     // Past it, the drain not there: the censor first, then the report.
     let mut f = Frontier::new();
     f.open(0, 2, 1, 1_000);
-    f.left(1_001, 2, 1, unsent()).unwrap();
-    let out = f.drain(2_000, true);
+    f.left(1_001, 2, 1, Box::new(unsent())).unwrap();
+    let out = drain(&mut f, 2_000, true);
     assert_eq!(censors(&out), vec![1_000]);
     assert_eq!(report(&out), vec![1_001]);
     // Past a censor already drained: the report alone.
     let mut f = Frontier::new();
     f.open(0, 2, 1, 1_000);
-    let censored = f.drain(1_000, true);
+    let censored = drain(&mut f, 1_000, true);
     assert_eq!(censors(&censored), vec![1_000]);
-    f.left(1_001, 2, 1, unsent()).unwrap();
-    let out = f.drain(2_000, true);
+    f.left(1_001, 2, 1, Box::new(unsent())).unwrap();
+    let out = drain(&mut f, 2_000, true);
     assert!(censors(&out).is_empty());
     assert_eq!(report(&out), vec![1_001]);
 }

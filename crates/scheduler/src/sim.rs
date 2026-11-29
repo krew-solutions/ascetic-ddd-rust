@@ -349,7 +349,7 @@ impl Timeline {
                     attempt,
                     unsent,
                 } => frontier
-                    .left(at, line, attempt, unsent)
+                    .left(at, line, attempt, Box::new(unsent))
                     .map_err(|e| LogError::Malformed {
                         line: 0,
                         reason: e.to_string(),
@@ -374,7 +374,7 @@ impl Timeline {
                     });
                     let seen = Seen {
                         after,
-                        found,
+                        found: found.map(Box::new),
                         ..Seen::default()
                     };
                     match judging(line, attempt) {

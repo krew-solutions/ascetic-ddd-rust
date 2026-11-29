@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::machine::{Input, Judgement, Line, Seen, Unsent};
-use crate::order::Ordered;
+use crate::order::{Ordered, Released};
 
 /// An answer being read and judged: its attempt, the instant it arrived, and
 /// whether its attempt was censored first.
@@ -347,7 +347,13 @@ impl Frontier {
     /// after its censor — censored first if the drain has not reached its
     /// deadline — never at or before the deadline, where it would be taken
     /// for the attempt's answer.
-    pub fn left(&mut self, now: u64, line: Line, attempt: u32, unsent: Unsent) -> Result<(), Left> {
+    pub fn left(
+        &mut self,
+        now: u64,
+        line: Line,
+        attempt: u32,
+        unsent: Box<Unsent>,
+    ) -> Result<(), Left> {
         if let Some(o) = self.open.get(&(line, attempt)) {
             let deadline = o.deadline;
             if now <= deadline {
@@ -377,8 +383,9 @@ impl Frontier {
 
     /// What may be taken: everything pushed through the least of `now − 1` —
     /// `now` when `settled` — and the oldest floor less one, after censoring
-    /// every attempt with no answer whose deadline lies within it.
-    pub fn drain(&mut self, now: u64, settled: bool) -> Vec<(u64, Input)> {
+    /// every attempt with no answer whose deadline lies within it; in order,
+    /// moved out of the frontier.
+    pub fn drain(&mut self, now: u64, settled: bool) -> Released {
         let bound = if settled {
             Some(now)
         } else {
@@ -390,7 +397,7 @@ impl Frontier {
             (None, Some(_)) => None,
         };
         let Some(through) = through else {
-            return Vec::new();
+            return Released::default();
         };
         while let Some(&(deadline, line, attempt)) = self.deadlines.first() {
             if deadline > through {
@@ -401,10 +408,10 @@ impl Frontier {
             // Within what is about to be released: never below it.
             self.pushed.push(deadline, unknown(line, attempt, deadline));
         }
-        let mut out = Vec::new();
-        while let Some(x) = self.pushed.pop(through) {
-            out.push(x);
-        }
+        // Moved out, not copied (ADR-0047 K2b-7e-6b-2b): a burst's inputs
+        // are held once, and the lock its callers hold it under is not held
+        // for a copy.
+        let out = self.pushed.release(through);
         self.released = Some(self.released.map_or(through, |r| r.max(through)));
         out
     }
