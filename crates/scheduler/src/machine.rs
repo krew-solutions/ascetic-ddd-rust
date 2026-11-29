@@ -194,6 +194,15 @@ pub enum Input {
         /// (ADR-0047 decision 18).
         lag: u64,
     },
+    /// An attempt's answer arrived in time, its judgement to come: its
+    /// backstop cancelled, so that a judgement outlasting the deadline and its
+    /// grace is no report missing (ADR-0047 decision 23, K2b-7e-6b-2).
+    Arrived {
+        /// The step's line.
+        line: Line,
+        /// The attempt, from 1.
+        attempt: u32,
+    },
     /// An attempt ended.
     Ended {
         /// The step's line.
@@ -204,6 +213,11 @@ pub enum Input {
         judgement: Judgement,
         /// What came back beside it.
         seen: Seen,
+        /// When its answer arrived (decision 23): the instant its in-time
+        /// check, its end, a poll's grid and a resend's due read. No later
+        /// than the input's stamp, which is the judgement's; a censor's and a
+        /// closing report's is their stamp.
+        arrived: u64,
     },
     /// Time passed.
     Wake,
@@ -216,17 +230,20 @@ impl Input {
         match self {
             Input::Line { .. } => 0,
             Input::Sent { .. } => 1,
-            Input::Ended { .. } => 2,
-            Input::Wake => 3,
+            // An arrival before its judgement at one instant (K2b-7e-6b-2).
+            Input::Arrived { .. } => 2,
+            Input::Ended { .. } => 3,
+            Input::Wake => 4,
         }
     }
 
     /// The line it is about; a wake is about none.
     pub fn line(&self) -> Line {
         match self {
-            Input::Line { line, .. } | Input::Sent { line, .. } | Input::Ended { line, .. } => {
-                *line
-            }
+            Input::Line { line, .. }
+            | Input::Sent { line, .. }
+            | Input::Arrived { line, .. }
+            | Input::Ended { line, .. } => *line,
             Input::Wake => 0,
         }
     }
@@ -411,6 +428,9 @@ enum Phase {
     Due,
     /// An attempt out; `outstanding` while it has not ended.
     Flight { attempt: u32, outstanding: bool },
+    /// An attempt's answer arrived in time, its judgement to come
+    /// (K2b-7e-6b-2): no backstop runs.
+    Judging { attempt: u32 },
     /// Ended.
     Done,
 }
@@ -576,12 +596,14 @@ impl Machine {
         match input {
             Input::Line { line, record } => self.read(line, record, &mut out)?,
             Input::Sent { line, attempt, .. } => self.sent(line, attempt, &mut out),
+            Input::Arrived { line, attempt } => self.arrived(line, attempt),
             Input::Ended {
                 line,
                 attempt,
                 judgement,
                 seen,
-            } => self.ended(line, attempt, judgement, seen.after, &mut out),
+                arrived,
+            } => self.ended(line, attempt, judgement, &seen, arrived, &mut out)?,
             Input::Wake => {}
         }
         self.due(&mut out);
@@ -879,6 +901,8 @@ impl Machine {
             }
             c.wake = None;
             match c.phase.clone() {
+                // Being judged: no wake runs (its backstop cancelled).
+                Phase::Judging { .. } => {}
                 Phase::Due => self.dispatch(line, 1, t, out),
                 Phase::Flight {
                     attempt,
@@ -992,15 +1016,50 @@ impl Machine {
         self.notify(line, out);
     }
 
+    /// An attempt's answer arrived at the step's instant: if in time, its
+    /// judgement to come and its backstop cancelled (K2b-7e-6b-2). Anything
+    /// else — a cell gone, an attempt not out — is left as it is: the
+    /// frontier sends an arrival only for an attempt out and in time.
+    fn arrived(&mut self, line: Line, attempt: u32) {
+        let now = self.now;
+        let Some(c) = self.cells.get_mut(&line) else {
+            return;
+        };
+        let out =
+            matches!(c.phase, Phase::Flight { attempt: a, outstanding: true } if a == attempt);
+        if c.end.is_none() && c.attempts == attempt && now <= c.deadline && out {
+            c.phase = Phase::Judging { attempt };
+            // Its backstop gone from the wakes too, as an end's is: kept
+            // there it would wait out the deadline and its grace, a step's
+            // worth held past its end.
+            if let Some(t) = c.wake.take() {
+                self.wakes.remove(&(t, line));
+            }
+        }
+    }
+
     fn ended(
         &mut self,
         line: Line,
         attempt: u32,
         judgement: Judgement,
-        after: Option<u64>,
+        seen: &Seen,
+        arrived: u64,
         out: &mut Vec<Output>,
-    ) {
-        let now = self.now;
+    ) -> Result<(), LogError> {
+        let after = seen.after;
+        if arrived > self.now {
+            return Err(LogError::Malformed {
+                line,
+                reason: format!(
+                    "attempt {attempt} arrived at {arrived}, after its judgement at {}: the harness's",
+                    self.now
+                ),
+            });
+        }
+        // The answer's instants (decision 23): what it says of the system, at
+        // its arrival; the machine's own work, at the step's stamp.
+        let now = arrived;
         let Some(c) = self.cells.get_mut(&line) else {
             // Its cell freed: its step ended long ago.
             out.push(Output::Ignored {
@@ -1008,10 +1067,11 @@ impl Machine {
                 attempt,
                 why: Ignored::Ended,
             });
-            return;
+            return Ok(());
         };
+        let judging = matches!(c.phase, Phase::Judging { attempt: a } if a == attempt);
         // A late answer, or one of an attempt no longer out, changes nothing.
-        if c.end.is_some() || c.attempts != attempt || now > c.deadline {
+        if c.end.is_some() || c.attempts != attempt || (!judging && now > c.deadline) {
             let why = if c.end.is_some() {
                 Ignored::Ended
             } else if c.attempts != attempt {
@@ -1020,7 +1080,27 @@ impl Machine {
                 Ignored::Late
             };
             out.push(Output::Ignored { line, attempt, why });
-            return;
+            return Ok(());
+        }
+        // An answer in time ends an attempt only after its arrival; a censor
+        // and a closing report end it from its flight, still outstanding.
+        // Else the harness sent a judgement it never said arrived, or a second
+        // end of an attempt already judged (ADR-0047 decision 23, B1).
+        let report = seen.censored || seen.unsent.is_some();
+        let flying = matches!(
+            c.phase,
+            Phase::Flight {
+                outstanding: true,
+                ..
+            }
+        );
+        if !judging && !(report && flying) {
+            return Err(LogError::Malformed {
+                line,
+                reason: format!(
+                    "attempt {attempt} ended in time with no arrival, or once more: the harness's"
+                ),
+            });
         }
         // A poll's interval, if it is one: an observation probing by REST.
         let every = match c.record.as_ref().map(|r| &r.action) {
@@ -1030,7 +1110,7 @@ impl Machine {
         let poll = every.is_some();
         let safety = self.safety(line);
         let Some(c) = self.cells.get_mut(&line) else {
-            return;
+            return Ok(());
         };
         match judgement {
             Judgement::Expected(captures) => {
@@ -1068,16 +1148,17 @@ impl Machine {
                 self.wake(line, next.min(deadline));
             }
             Judgement::NotTaken if safety != Safety::Never => {
-                self.resend(line, attempt, after, End::Unexpected, out);
+                self.resend(line, attempt, after, End::Unexpected, now, out);
             }
             Judgement::Unknown if safety == Safety::Idempotent => {
-                self.resend(line, attempt, after, End::Unknown, out);
+                self.resend(line, attempt, after, End::Unknown, now, out);
             }
             Judgement::Unexpected | Judgement::NotTaken => {
                 self.finish(line, End::Unexpected, now, None, out);
             }
             Judgement::Unknown => self.finish(line, End::Unknown, now, None, out),
         }
+        Ok(())
     }
 
     /// A harness resend (decision 15): at the later of the answer's
@@ -1089,9 +1170,12 @@ impl Machine {
         attempt: u32,
         after: Option<u64>,
         otherwise: End,
+        arrived: u64,
         out: &mut Vec<Output>,
     ) {
-        let now = self.now;
+        // Its due and its licence from the answer's arrival; a due already
+        // past is taken by this step's own `due` (decision 23).
+        let now = arrived;
         let profile = &self.header.profile;
         let at = now.saturating_add(after.unwrap_or(0).max(profile.resend));
         let jitter = profile.jitter;

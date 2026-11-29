@@ -112,8 +112,18 @@ fn an_early_reply_is_sent_first() {
     let out = f.drain(60, false);
     assert_eq!(sent(&out, 2), vec![40]);
     assert_eq!(ended(&out, 2, 1), vec![(40, Judgement::Unexpected)]);
-    let kinds: Vec<u8> = out.iter().map(|(_, i)| i.kind()).collect();
-    assert_eq!(kinds, vec![1, 2]);
+    // Its Sent, its arrival, its end (K2b-7e-6b-2): the inputs themselves,
+    // not their ranks, which a swap keeps in order.
+    let inputs: Vec<&str> = out
+        .iter()
+        .map(|(_, i)| match i {
+            Input::Sent { .. } => "sent",
+            Input::Arrived { .. } => "arrived",
+            Input::Ended { .. } => "ended",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(inputs, vec!["sent", "arrived", "ended"]);
 }
 
 #[test]

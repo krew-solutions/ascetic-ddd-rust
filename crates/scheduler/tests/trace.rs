@@ -216,6 +216,7 @@ fn input_json(at: u64, input: &Input, records: &[Record]) -> Json {
             attempt,
             judgement,
             seen,
+            ..
         } => {
             let r = &records[(*line - 2) as usize];
             let j = match judgement {
@@ -231,7 +232,7 @@ fn input_json(at: u64, input: &Input, records: &[Record]) -> Json {
                 "after": seen.after.unwrap_or(0),
             })
         }
-        Input::Wake => unreachable!("wakes are not recorded"),
+        Input::Arrived { .. } | Input::Wake => unreachable!("wakes and arrivals are not recorded"),
     }
 }
 
@@ -263,6 +264,11 @@ fn trace_text(h: &Header, records: &[Record], read_ahead: u64, ran: &Run) -> Str
     // shell's evidence, an input the machine ignores; the model's
     // `TraceScheduler` takes no input of a step already ended.
     for (at, input) in &ran.inputs {
+        // An arrival is the model's from K2b-7e-6b-4, its `Arrive` action:
+        // until then a trace carries none, as it carries no wake.
+        if matches!(input, Input::Arrived { .. }) {
+            continue;
+        }
         if matches!(input, Input::Ended { seen, .. } if seen.unsent.is_some()) {
             continue;
         }

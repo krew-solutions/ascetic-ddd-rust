@@ -1494,6 +1494,7 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
             attempt,
             judgement,
             seen,
+            arrived: _,
         } => {
             let ignored = outputs.iter().find_map(|o| match o {
                 Output::Ignored {
@@ -1536,7 +1537,9 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
                 unsent: seen.unsent.as_ref().map(Unsent::from),
             }))
         }
-        Input::Wake => None,
+        // An arrival has no line of its own: its instant goes on its
+        // answer's line, from journal 12 (K2b-7e-6b-3).
+        Input::Arrived { .. } | Input::Wake => None,
     }
 }
 

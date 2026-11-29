@@ -711,7 +711,17 @@ fn an_answer_taken_nowhere_is_marked_with_why() {
     }
     let mut m = Machine::new(Arc::new(header), fixture::W).unwrap();
     let mut lines = Vec::new();
+    // An answer arrives at its judgement's instant (decision 23): its
+    // arrival first, which the machine takes only for an attempt out and in
+    // time.
     let mut step = |m: &mut Machine, at: u64, input: Input| {
+        if let Input::Ended { line, attempt, .. } = &input {
+            let arrived = Input::Arrived {
+                line: *line,
+                attempt: *attempt,
+            };
+            m.step(at, arrived).unwrap();
+        }
         let out = m.step(at, input.clone()).unwrap();
         lines.extend(journal::events(at, &input, &out));
         out
@@ -732,17 +742,18 @@ fn an_answer_taken_nowhere_is_marked_with_why() {
             _ => None,
         })
     };
-    let ended = |line: u64, attempt: u32, judgement: Judgement| Input::Ended {
+    let ended = |at: u64, line: u64, attempt: u32, judgement: Judgement| Input::Ended {
         line,
         attempt,
         judgement,
         seen: Seen::default(),
+        arrived: at,
     };
     let out = step(&mut m, 0, Input::Line { line: 2, record: r });
     assert!(dispatched(&out, 1).is_some());
     // The first attempt unknown before its deadline: an idempotent call is
     // resent.
-    let mut out = step(&mut m, 1, ended(2, 1, Judgement::Unknown));
+    let mut out = step(&mut m, 1, ended(1, 2, 1, Judgement::Unknown));
     let mut at = 1;
     let second = loop {
         if let Some(d) = dispatched(&out, 2) {
@@ -751,13 +762,22 @@ fn an_answer_taken_nowhere_is_marked_with_why() {
         at = wake(&out).expect("a read resent after an unknown attempt");
         out = step(&mut m, at, Input::Wake);
     };
-    step(&mut m, at, ended(2, 1, Judgement::Expected(vec![])));
-    step(&mut m, second + 1, ended(2, 2, Judgement::Expected(vec![])));
+    step(&mut m, at, ended(at, 2, 1, Judgement::Expected(vec![])));
+    step(
+        &mut m,
+        second + 1,
+        ended(second + 1, 2, 2, Judgement::Expected(vec![])),
+    );
     step(&mut m, second.saturating_add(GRACE), Input::Wake);
     step(
         &mut m,
         second.saturating_add(GRACE) + 1,
-        ended(2, 2, Judgement::Unexpected),
+        ended(
+            second.saturating_add(GRACE) + 1,
+            2,
+            2,
+            Judgement::Unexpected,
+        ),
     );
     let answers: Vec<(u32, Option<Ignored>)> = lines
         .iter()
@@ -846,8 +866,18 @@ fn an_answer_journals_what_came_back() {
             attempt: 1,
             judgement: Judgement::Unexpected,
             seen,
+            arrived: 5,
         };
-        let out = fresh().step(5, input.clone()).unwrap();
+        let mut m = fresh();
+        m.step(
+            5,
+            Input::Arrived {
+                line: 2,
+                attempt: 1,
+            },
+        )
+        .unwrap();
+        let out = m.step(5, input.clone()).unwrap();
         let answer = journal::events(5, &input, &out)
             .into_iter()
             .find_map(|l| match l {

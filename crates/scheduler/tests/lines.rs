@@ -234,11 +234,21 @@ fn each_row_holds_its_price_at_its_worst() {
         step(
             &mut m,
             4,
+            Input::Arrived {
+                line: holder_line,
+                attempt: 1,
+            },
+            &mut lines,
+        );
+        step(
+            &mut m,
+            4,
             Input::Ended {
                 line: holder_line,
                 attempt: 1,
                 judgement: Judgement::Expected(captured(&holder, b"\"v\"")),
                 seen,
+                arrived: 4,
             },
             &mut lines,
         );

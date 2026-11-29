@@ -533,6 +533,8 @@ fn journal_of(
     let ran_taken: Vec<_> = ran
         .inputs
         .iter()
+        // An arrival is journaled on its answer from journal 12 (K2b-7e-6b-3).
+        .filter(|(_, input)| !matches!(input, Input::Arrived { .. }))
         .map(|(at, input)| match input {
             Input::Line { line, .. } => (*at, *line, 0, None),
             Input::Sent { line, attempt, .. } => (*at, *line, *attempt, None),
@@ -552,7 +554,7 @@ fn journal_of(
                     Judgement::Unknown => Judged::Unknown,
                 }),
             ),
-            Input::Wake => unreachable!("a run keeps no wake"),
+            Input::Arrived { .. } | Input::Wake => unreachable!("a run keeps no wake"),
         })
         .collect();
     assert_eq!(taken, ran_taken, "{name}: inputs");

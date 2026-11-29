@@ -133,7 +133,7 @@ pub struct Frontier {
 }
 
 /// The frontier's censor at a deadline: marked as such, not an answer.
-fn unknown(line: Line, attempt: u32) -> Input {
+fn unknown(line: Line, attempt: u32, at: u64) -> Input {
     Input::Ended {
         line,
         attempt,
@@ -142,6 +142,8 @@ fn unknown(line: Line, attempt: u32) -> Input {
             censored: true,
             ..Seen::default()
         },
+        // A censor's instant its own: no answer arrived.
+        arrived: at,
     }
 }
 
@@ -203,7 +205,7 @@ impl Frontier {
         deadline: u64,
     ) -> Option<(u64, Input)> {
         if self.released.is_some_and(|r| deadline <= r) {
-            return Some((deadline, unknown(line, attempt)));
+            return Some((deadline, unknown(line, attempt, deadline)));
         }
         self.open.insert(
             (line, attempt),
@@ -280,13 +282,16 @@ impl Frontier {
             Some(o) if now <= o.deadline && !o.arrived => {
                 o.arrived = true;
                 self.deadlines.remove(&(o.deadline, line, attempt));
+                // In time: its arrival the machine's to know, at its instant
+                // (ADR-0047 decision 23, K2b-7e-6b-2).
+                self.push(now, Input::Arrived { line, attempt })?;
                 false
             }
             Some(o) if !o.arrived => {
                 let deadline = o.deadline;
                 self.deadlines.remove(&(deadline, line, attempt));
                 self.open.remove(&(line, attempt));
-                self.push(deadline, unknown(line, attempt))?;
+                self.push(deadline, unknown(line, attempt, deadline))?;
                 true
             }
             // A second answer, or one of an attempt censored and forgotten.
@@ -333,6 +338,7 @@ impl Frontier {
                 attempt,
                 judgement,
                 seen,
+                arrived: at,
             },
         )
     }
@@ -349,7 +355,7 @@ impl Frontier {
             }
             self.deadlines.remove(&(deadline, line, attempt));
             self.open.remove(&(line, attempt));
-            self.push(deadline, unknown(line, attempt))
+            self.push(deadline, unknown(line, attempt, deadline))
                 .map_err(Left::Below)?;
         }
         self.push(
@@ -362,6 +368,8 @@ impl Frontier {
                     unsent: Some(unsent),
                     ..Seen::default()
                 },
+                // A closing report's instant its own.
+                arrived: now,
             },
         )
         .map_err(Left::Below)
@@ -391,7 +399,7 @@ impl Frontier {
             self.deadlines.pop_first();
             self.open.remove(&(line, attempt));
             // Within what is about to be released: never below it.
-            self.pushed.push(deadline, unknown(line, attempt));
+            self.pushed.push(deadline, unknown(line, attempt, deadline));
         }
         let mut out = Vec::new();
         while let Some(x) = self.pushed.pop(through) {

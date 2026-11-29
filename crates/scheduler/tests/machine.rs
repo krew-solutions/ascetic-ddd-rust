@@ -465,6 +465,13 @@ fn inputs_of_one_instant_are_taken_in_one_order() {
                 attempt: 1,
                 judgement: Judgement::Unknown,
                 seen: Seen::default(),
+                arrived: 10,
+            },
+            // K2b-7e-6b-2: an arrival between its attempt's Sent and its
+            // end, whatever order they came in.
+            Input::Arrived {
+                line: 3,
+                attempt: 1,
             },
             Input::Sent {
                 line: 3,
@@ -495,8 +502,21 @@ fn inputs_of_one_instant_are_taken_in_one_order() {
         }
         popped
     };
-    let canonical = inputs(&[0, 1, 2, 3]);
-    for order in [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]] {
+    let canonical = inputs(&[0, 1, 2, 3, 4]);
+    // The inputs themselves, not their ranks: a rank swapped keeps the
+    // ranks' order.
+    let line_3: Vec<&str> = canonical
+        .iter()
+        .filter(|(_, i)| i.line() == 3)
+        .map(|(_, i)| match i {
+            Input::Sent { .. } => "sent",
+            Input::Arrived { .. } => "arrived",
+            Input::Ended { .. } => "ended",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(line_3, vec!["sent", "arrived", "ended"]);
+    for order in [[4, 3, 2, 1, 0], [1, 4, 3, 0, 2], [2, 0, 4, 3, 1]] {
         assert_eq!(inputs(&order), canonical);
     }
     assert_eq!(canonical.first().map(|x| x.0), Some(5));
@@ -518,6 +538,14 @@ fn a_line_read_late_is_released_when_read() {
             ..
         }
     )));
+    m.step(
+        105,
+        Input::Arrived {
+            line: 2,
+            attempt: 1,
+        },
+    )
+    .unwrap();
     let out = m
         .step(
             105,
@@ -526,6 +554,7 @@ fn a_line_read_late_is_released_when_read() {
                 attempt: 1,
                 judgement: Judgement::Expected(vec![]),
                 seen: Seen::default(),
+                arrived: 105,
             },
         )
         .unwrap();
@@ -872,4 +901,317 @@ fn a_skip_is_never_before_its_own_read() {
     let h = entry(&ran.entries, 3).clone();
     assert_eq!(h.end, End::Skipped(Skip::Member(2)));
     assert_eq!((h.read, h.ended), (2_700, 2_700), "{h:?}");
+}
+
+/// K2b-7e-6b-2 (decision 23's step 3b as amended): an answer as two inputs —
+/// its arrival A, its judgement T — each of its readers at its instant, the
+/// machine fed by hand, each edge straddled by A and T.
+mod two_inputs {
+    use super::*;
+    use ascetic_ddd_scheduler::machine::Ignored;
+
+    fn machine(h: Header) -> Machine {
+        let mut m = Machine::new(Arc::new(h), W).unwrap();
+        m.step(0, Input::Wake).unwrap();
+        m
+    }
+
+    fn deadline(out: &[Output], attempt: u32) -> u64 {
+        out.iter()
+            .find_map(|o| match o {
+                Output::Dispatch {
+                    attempt: a,
+                    deadline,
+                    ..
+                } if *a == attempt => Some(*deadline),
+                _ => None,
+            })
+            .expect("dispatched")
+    }
+
+    fn due(out: &[Output], attempt: u32) -> Option<u64> {
+        out.iter().find_map(|o| match o {
+            Output::Dispatch {
+                attempt: a, due, ..
+            } if *a == attempt => Some(*due),
+            _ => None,
+        })
+    }
+
+    fn ended(out: &[Output], line: u64) -> Option<Entry> {
+        out.iter().find_map(|o| match o {
+            Output::Ended(e) if e.line == line => Some((**e).clone()),
+            _ => None,
+        })
+    }
+
+    fn arrived(line: u64, attempt: u32) -> Input {
+        Input::Arrived { line, attempt }
+    }
+
+    fn judged(
+        line: u64,
+        attempt: u32,
+        judgement: Judgement,
+        after: Option<u64>,
+        arrived: u64,
+    ) -> Input {
+        Input::Ended {
+            line,
+            attempt,
+            judgement,
+            seen: Seen {
+                after,
+                ..Seen::default()
+            },
+            arrived,
+        }
+    }
+
+    fn line(r: Record, line: u64) -> Input {
+        Input::Line {
+            line,
+            record: Arc::new(r),
+        }
+    }
+
+    /// In time by its arrival though judged past its deadline and its grace:
+    /// taken, ended at its arrival, no backstop's fault meanwhile.
+    #[test]
+    fn an_answer_in_time_ends_at_its_arrival_whenever_judged() {
+        let mut m = machine(header());
+        let out = m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        let d = deadline(&out, 1);
+        let a = d - 10;
+        m.step(a, arrived(2, 1)).unwrap();
+        let out = m.step(d + GRACE + 5, Input::Wake).unwrap();
+        assert!(ended(&out, 2).is_none(), "the backstop fired: {out:?}");
+        let out = m
+            .step(
+                d + GRACE + 10,
+                judged(2, 1, Judgement::Expected(vec![]), None, a),
+            )
+            .unwrap();
+        let e = ended(&out, 2).expect("ended");
+        assert_eq!((e.end, e.ended, e.fault), (End::Expected, a, false));
+    }
+
+    /// An arrival takes its backstop out of the wakes: the machine asks at
+    /// once for the next wake it has, another step's, not for the backstop
+    /// that would wake it for nothing.
+    #[test]
+    fn an_arrival_asks_for_the_next_wake_not_its_backstop() {
+        let mut m = machine(header());
+        let out = m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        let first = deadline(&out, 1) + GRACE;
+        assert!(out.contains(&Output::WakeAt(first)), "{out:?}");
+        let out = m.step(10, line(call("read", 2, 0, 0, 0), 3)).unwrap();
+        let second = deadline(&out, 1) + GRACE;
+        assert!(second > first);
+        let out = m.step(20, arrived(2, 1)).unwrap();
+        assert!(out.contains(&Output::WakeAt(second)), "{out:?}");
+    }
+
+    /// An answer past its deadline sends no arrival: ignored as late; one in
+    /// time judged with no arrival is the harness's fault.
+    #[test]
+    fn a_late_answer_is_ignored_and_one_with_no_arrival_refused() {
+        let mut m = machine(header());
+        let out = m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        let d = deadline(&out, 1);
+        let out = m
+            .step(
+                d + 5,
+                judged(2, 1, Judgement::Expected(vec![]), None, d + 5),
+            )
+            .unwrap();
+        assert!(out.iter().any(|o| matches!(
+            o,
+            Output::Ignored {
+                line: 2,
+                attempt: 1,
+                why: Ignored::Late
+            }
+        )));
+        let mut m = machine(header());
+        m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        assert!(
+            m.step(5, judged(2, 1, Judgement::Expected(vec![]), None, 5))
+                .is_err()
+        );
+    }
+
+    /// An answer arriving after its judgement is the harness's fault.
+    #[test]
+    fn an_arrival_after_its_judgement_is_refused() {
+        let mut m = machine(header());
+        m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        m.step(10, arrived(2, 1)).unwrap();
+        assert!(
+            m.step(20, judged(2, 1, Judgement::Expected(vec![]), None, 21))
+                .is_err()
+        );
+    }
+
+    /// A second end of an attempt already judged, its resend pending, is the
+    /// harness's fault too: one answer an attempt.
+    #[test]
+    fn a_second_end_of_a_judged_attempt_is_refused() {
+        let mut m = machine(header_with(Safety::Idempotent));
+        m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        m.step(10, arrived(2, 1)).unwrap();
+        let out = m
+            .step(20, judged(2, 1, Judgement::Unknown, None, 10))
+            .unwrap();
+        assert!(ended(&out, 2).is_none(), "resent, not ended: {out:?}");
+        assert!(
+            m.step(30, judged(2, 1, Judgement::Expected(vec![]), None, 30))
+                .is_err()
+        );
+    }
+
+    /// A dependent of a cause judged after its arrival: ready and released at
+    /// the arrival — the release rule unchanged —, dispatched at the
+    /// judgement with its due the release, its lateness the harness's
+    /// (decision 23 as amended, change 1).
+    #[test]
+    fn a_dependent_is_released_at_its_cause_s_arrival_and_dispatched_at_its_judgement() {
+        let c = call("read", 1, 0, 0, 0);
+        let x = after(call("read", 2, 0, 0, 0), &c.step, On::Expected);
+        let mut m = machine(header());
+        m.step(0, line(c, 2)).unwrap();
+        let out = m.step(0, line(x, 3)).unwrap();
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Output::Dispatch { line: 3, .. }))
+        );
+        m.step(100, arrived(2, 1)).unwrap();
+        let out = m
+            .step(300, judged(2, 1, Judgement::Expected(vec![]), None, 100))
+            .unwrap();
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Output::Dispatch {
+                    line: 3,
+                    attempt: 1,
+                    due: 100,
+                    ..
+                }
+            )),
+            "{out:?}"
+        );
+        m.step(400, arrived(3, 1)).unwrap();
+        let out = m
+            .step(400, judged(3, 1, Judgement::Expected(vec![]), None, 400))
+            .unwrap();
+        let e = ended(&out, 3).expect("the dependent ended");
+        assert_eq!(
+            (e.intended, e.released, e.dispatched, e.ended),
+            (100, 100, Some(300), 400)
+        );
+    }
+
+    /// A poll's grid from its arrival: not yet at 150, judged at 330 — the
+    /// point at 200 is due, dispatched at 330 with its due.
+    #[test]
+    fn a_poll_s_grid_is_read_from_its_arrival() {
+        let mut m = machine(header());
+        let out = m.step(0, line(polling(1, 0, 0, 100, 1_000), 2)).unwrap();
+        assert_eq!(due(&out, 1), Some(0));
+        m.step(150, arrived(2, 1)).unwrap();
+        let out = m
+            .step(330, judged(2, 1, Judgement::Unexpected, None, 150))
+            .unwrap();
+        assert_eq!(due(&out, 2), Some(200), "{out:?}");
+    }
+
+    /// A poll's Retry-After from its arrival: not yet at 850 asking 100,
+    /// judged at 920 — its next at 950, before its deadline at 1,000; from
+    /// the judgement it would be capped at the deadline and end unknown.
+    #[test]
+    fn a_poll_s_retry_after_is_from_its_arrival() {
+        let mut m = machine(header());
+        m.step(0, line(polling(1, 0, 0, 100, 1_000), 2)).unwrap();
+        m.step(850, arrived(2, 1)).unwrap();
+        let out = m
+            .step(920, judged(2, 1, Judgement::Unexpected, Some(100), 850))
+            .unwrap();
+        assert_eq!(due(&out, 2), None);
+        let out = m.step(950, Input::Wake).unwrap();
+        assert_eq!(due(&out, 2), Some(950), "{out:?}");
+    }
+
+    /// A resend's licence from its arrival: unknown 50 µs inside the licence
+    /// by its arrival, judged 10 µs past it — resent at its due.
+    #[test]
+    fn a_resend_s_licence_is_from_its_arrival() {
+        let mut m = machine(header_with(Safety::Idempotent));
+        let out = m.step(0, line(call("read", 1, 0, 0, 0), 2)).unwrap();
+        let d = deadline(&out, 1);
+        let a = d - RESEND - 50;
+        let t = a + 60;
+        m.step(a, arrived(2, 1)).unwrap();
+        let out = m
+            .step(t, judged(2, 1, Judgement::Unknown, None, a))
+            .unwrap();
+        assert!(ended(&out, 2).is_none(), "refused its licence: {out:?}");
+        let out = m.step(a + RESEND, Input::Wake).unwrap();
+        assert_eq!(due(&out, 2), Some(a + RESEND), "{out:?}");
+    }
+
+    /// A line read between a cause's arrival and its judgement is skipped at
+    /// its read, the cause ended at its arrival.
+    #[test]
+    fn a_line_read_while_its_cause_is_judged_is_skipped_at_its_read() {
+        let c = call("read", 1, 0, 0, 0);
+        let x = after(call("read", 2, 0, 0, 0), &c.step, On::Expected);
+        let mut m = machine(header());
+        m.step(0, line(c, 2)).unwrap();
+        m.step(100, arrived(2, 1)).unwrap();
+        m.step(150, line(x, 3)).unwrap();
+        let out = m
+            .step(300, judged(2, 1, Judgement::Unexpected, None, 100))
+            .unwrap();
+        let cause = ended(&out, 2).expect("the cause ended");
+        assert_eq!((cause.end, cause.ended), (End::Unexpected, 100));
+        let e = ended(&out, 3).expect("its dependent skipped");
+        assert_eq!(e.end, End::Skipped(Skip::Dependency(2)));
+        assert_eq!((e.read, e.ended), (150, 150));
+    }
+
+    /// A barrier's holder named by the first failure processed, though the
+    /// other member's answer arrived earlier and was judged later.
+    #[test]
+    fn a_holder_is_skipped_for_the_first_failure_processed() {
+        let member = |n: u64| step(id("device", n, "m", 0), 0);
+        let each = Dep::Each {
+            kind: "device".into(),
+            scope: vec![7],
+            label: "m".into(),
+            n: 0,
+            on: On::Expected,
+            count: None,
+        };
+        let holder = Record {
+            after: vec![each],
+            ..step(id("group", 1, "report", 0), 0)
+        };
+        let mut m = machine(header());
+        m.step(0, line(member(1), 2)).unwrap();
+        m.step(0, line(member(2), 3)).unwrap();
+        m.step(0, line(holder, 4)).unwrap();
+        m.step(100, arrived(2, 1)).unwrap();
+        m.step(200, arrived(3, 1)).unwrap();
+        let out = m
+            .step(200, judged(3, 1, Judgement::Unexpected, None, 200))
+            .unwrap();
+        let h = ended(&out, 4).expect("the holder skipped");
+        assert_eq!(h.end, End::Skipped(Skip::Member(3)));
+        assert_eq!(h.ended, 200);
+        let out = m
+            .step(300, judged(2, 1, Judgement::Unexpected, None, 100))
+            .unwrap();
+        assert_eq!(ended(&out, 2).map(|e| e.ended), Some(100));
+    }
 }
