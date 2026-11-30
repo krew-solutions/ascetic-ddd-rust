@@ -2334,6 +2334,9 @@ struct Admitted {
     log: Log,
     folded: Folded,
     consistent: bool,
+    /// Made by a writer — load-run's admission —, not by a fixture: pinned by
+    /// its shape from journal 12 (K2b-7e-6b-2c-2).
+    writer: bool,
 }
 
 /// Every consistent base and every tamper of the recheck's census, each
@@ -2356,6 +2359,7 @@ fn admissions() -> Vec<Admitted> {
             bytes,
             log: log.clone(),
             consistent: true,
+            writer: false,
         });
     }
     // The headers load-run's admission journals, pinned there (K2b-7e-2b-3d-3b-4b).
@@ -2391,6 +2395,7 @@ fn admissions() -> Vec<Admitted> {
             bytes: bytes.to_vec(),
             log,
             consistent: true,
+            writer: true,
         });
     }
     for (name, b, tamper, _) in admission::census() {
@@ -2403,6 +2408,7 @@ fn admissions() -> Vec<Admitted> {
             bytes,
             log: log.clone(),
             consistent: false,
+            writer: false,
         });
     }
     out
@@ -2437,27 +2443,123 @@ fn admission_s_evidence_folds_as_the_definition_does() {
     }
 }
 
-/// An admission's pinned line (K2b-7e-2b-3d-3b-4a): a consistent one's keyed
-/// by the journal's version alone — its rules frozen with it —, a tampered
-/// one's by the version and the fold's revision, each by its header's machine
-/// revision too (K2b-7e-6b-1a); the header it judged by its digest, the
-/// verdict and the code.
-fn pin(a: &Admitted) -> String {
+/// The journal version from which a pin carries its input's class: a
+/// writer's header by its shape, every line by its value less its machine
+/// (ADR-0047 K2b-7e-6b-2c-2).
+const SHAPED: u64 = 12;
+
+/// The SHA-256 of `bytes`, in hex.
+fn sha(bytes: &[u8]) -> String {
     use sha2::Digest as _;
-    let header = a.bytes.split(|b| *b == b'\n').next().unwrap();
-    let digest: String = sha2::Sha256::digest(header)
+    sha2::Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect();
+        .collect()
+}
+
+/// A journal's first line: its header as its writer wrote it.
+fn first_line(bytes: &[u8]) -> &[u8] {
+    bytes.split(|b| *b == b'\n').next().unwrap()
+}
+
+/// A journal's header, as its reader takes it.
+fn header_of(bytes: &[u8]) -> journal::Header {
+    Reader::new(Cursor::new(bytes.to_vec()))
+        .unwrap()
+        .header()
+        .clone()
+}
+
+/// The digest of `header` as the journal's writer writes it.
+fn written(header: &journal::Header) -> String {
+    sha(first_line(&write(header, &[])))
+}
+
+/// A writer's header less its prices (ADR-0047 K2b-7e-6b-2c-2): every model
+/// field 0 — `event`'s none and some alike —, each term's cost, rest and
+/// bytes, the fit's budget, pool, need and slack. Destructured whole: a field
+/// added to any of them is classified before it compiles. What stays is what
+/// the folds read as structure — the parts, their sources, phases, counts,
+/// holders, staters and bases, the unheld parts, the sources' rows, the memory
+/// stated and its limit, what was assumed, the catch-up, the machine.
+fn shape(header: &journal::Header) -> journal::Header {
+    let mut header = header.clone();
+    if let Some(admission) = &mut header.admission {
+        let journal::Admission {
+            sources: _,
+            descriptors: _,
+            assumed: _,
+            memory,
+        } = admission;
+        let journal::MemoryFit {
+            stated: _,
+            origin: _,
+            limit: _,
+            model,
+            terms,
+            unheld: _,
+            budget,
+            pool,
+            need,
+            slack,
+        } = memory;
+        let journal::Model {
+            ended_cell,
+            live_cell,
+            barrier,
+            record,
+            decoder,
+            attempt,
+            runtime,
+            event,
+            term,
+            row,
+            part,
+        } = model;
+        for price in [
+            ended_cell, live_cell, barrier, record, decoder, attempt, runtime, term, row, part,
+            budget, pool, need, slack,
+        ] {
+            *price = 0;
+        }
+        *event = Some(0);
+        for t in terms {
+            let journal::MemoryTerm {
+                part: _,
+                source: _,
+                phase: _,
+                count: _,
+                cost,
+                rest,
+                bytes,
+                held: _,
+                stated: _,
+                basis: _,
+            } = t;
+            (*cost, *rest, *bytes) = (0, 0, 0);
+        }
+    }
+    header
+}
+
+/// An admission's pinned line at journal `version` (K2b-7e-2b-3d-3b-4a): a
+/// consistent one's keyed by the journal's version alone — its rules frozen
+/// with it —, a tampered one's by the version and the fold's revision, each by
+/// its header's machine revision too (K2b-7e-6b-1a); the verdict and the code,
+/// and the input it judged by its digest. From journal 12 (K2b-7e-6b-2c-2) a
+/// fixture's input is its header, a writer's its shape — a price is the
+/// writer's statement, no rule's —, and each line carries `bare`, its value's
+/// digest with the machine at 0, which agrees across machines.
+fn pin_at(a: &Admitted, version: u32) -> String {
+    let header = first_line(&a.bytes);
     let why = match &a.folded.verdict {
         Verdict::Void(Void::Incoherent { line: 0, why }) => Some(*why),
         _ => None,
     };
     let mut line = serde_json::json!({
-        "journal": JOURNAL_VERSION,
+        "journal": version,
         "fold": (!a.consistent).then_some(FOLD_REVISION),
         "case": a.name,
-        "header": digest,
         "verdict": verdict_name(&a.folded.verdict),
         "why": why,
     });
@@ -2469,7 +2571,30 @@ fn pin(a: &Admitted) -> String {
     if machine != LEGACY_MACHINE {
         line["machine"] = machine.into();
     }
+    if u64::from(version) < SHAPED {
+        line["header"] = sha(header).into();
+    } else {
+        let typed = header_of(&a.bytes);
+        let value = if a.writer {
+            let value = shape(&typed);
+            line["shape"] = written(&value).into();
+            value
+        } else {
+            line["header"] = sha(header).into();
+            typed
+        };
+        line["bare"] = written(&journal::Header {
+            machine: 0,
+            ..value
+        })
+        .into();
+    }
     line.to_string()
+}
+
+/// An admission's pinned line at the journal's version.
+fn pin(a: &Admitted) -> String {
+    pin_at(a, JOURNAL_VERSION)
 }
 
 /// The machine revision the pins written before it named none of: theirs.
@@ -2498,10 +2623,14 @@ fn key(line: &str) -> (String, String, String, String) {
 
 /// Every case's verdict and why the same across the machine revisions that
 /// pinned it (K2b-7e-6b-1a): a machine's bump re-pins its cases under new
-/// keys, and no rule may move with it unseen.
+/// keys, and no rule may move with it unseen. From journal 12 its value less
+/// its machine, `bare`, the same too (K2b-7e-6b-2c-2): a consistent case's
+/// verdict and why are a pass and none whatever moved, so the result alone
+/// sees no input move beside a machine's bump.
 fn agree(file: &str) -> Result<(), String> {
-    let mut seen: std::collections::BTreeMap<(String, String, String), (String, String)> =
-        std::collections::BTreeMap::new();
+    type Case = (String, String, String);
+    type Seen = ((String, String), Option<String>);
+    let mut seen: std::collections::BTreeMap<Case, Seen> = std::collections::BTreeMap::new();
     for line in file.lines() {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         let case = (
@@ -2510,33 +2639,96 @@ fn agree(file: &str) -> Result<(), String> {
             v["case"].to_string(),
         );
         let result = (v["verdict"].to_string(), v["why"].to_string());
-        match seen.get(&case) {
-            Some(r) if *r != result => {
+        let bare = v.get("bare").map(ToString::to_string);
+        match seen.get_mut(&case) {
+            None => {
+                seen.insert(case, (result, bare));
+            }
+            Some((r, _)) if *r != result => {
                 return Err(format!(
                     "{case:?}: {r:?} under one machine, {result:?} under another"
                 ));
             }
-            Some(_) => {}
-            None => {
-                seen.insert(case, result);
+            Some((_, Some(b))) if bare.as_ref().is_some_and(|x| x != b) => {
+                return Err(format!(
+                    "{case:?}: its value less its machine {b} under one machine, {bare:?} under another"
+                ));
+            }
+            Some((_, b)) => {
+                if b.is_none() {
+                    *b = bare;
+                }
             }
         }
     }
     Ok(())
 }
 
-/// Whether `file` pins each of `lines`, one line a key; why not.
+/// A pinned line's form at its version (K2b-7e-6b-2c-2): up to journal 11
+/// its header's digest alone; from 12 its value's — a fixture's header or a
+/// writer's shape, exactly one — and `bare`. A line of no form would leave
+/// `agree` nothing to hold.
+fn form(v: &serde_json::Value) -> Result<(), String> {
+    let has = |k: &str| v.get(k).is_some();
+    let shaped = v["journal"].as_u64().is_some_and(|j| j >= SHAPED);
+    let formed = if shaped {
+        has("bare") && has("header") != has("shape")
+    } else {
+        has("header") && !has("shape") && !has("bare")
+    };
+    if formed {
+        Ok(())
+    } else {
+        Err(format!("a line not of its version's form: {v}"))
+    }
+}
+
+/// Whether `file` pins each of `lines`, one line a key, each of its version's
+/// form, a line compared as a value — its keys' order no part of it —, and,
+/// under the keys `lines` are made under, nothing else (K2b-7e-6b-2c-2): a
+/// line there no longer made is a case retired or renamed, which moves the
+/// key. Why not.
 fn pinned(file: &str, lines: &[String]) -> Result<(), String> {
+    let value =
+        |l: &str| serde_json::from_str::<serde_json::Value>(l).map_err(|e| format!("{e}: {l}"));
     let mut keys = std::collections::BTreeSet::new();
+    let mut held = Vec::new();
     for line in file.lines() {
+        let v = value(line)?;
+        form(&v)?;
         if !keys.insert(key(line)) {
             return Err(format!("a key pinned twice: {line}"));
         }
+        held.push((line, v));
     }
-    match lines.iter().find(|line| !file.lines().any(|l| l == *line)) {
-        Some(line) => Err(format!(
+    let made = lines
+        .iter()
+        .map(|l| value(l))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some((line, _)) = lines
+        .iter()
+        .zip(&made)
+        .find(|(_, v)| !held.iter().any(|(_, h)| h == *v))
+    {
+        return Err(format!(
             "not pinned: {line}; a result moved under its key moves the key (JOURNAL_VERSION, \
-             FOLD_REVISION), then append with the ignored `regenerate_admissions`"
+             FOLD_REVISION, MACHINE_REVISION), then append with the ignored `regenerate_admissions`"
+        ));
+    }
+    let current: std::collections::BTreeSet<_> = lines
+        .iter()
+        .map(|l| {
+            let (journal, fold, machine, _) = key(l);
+            (journal, fold, machine)
+        })
+        .collect();
+    match held.iter().find(|(l, v)| {
+        let (journal, fold, machine, _) = key(l);
+        current.contains(&(journal, fold, machine)) && !made.contains(v)
+    }) {
+        Some((line, _)) => Err(format!(
+            "pinned under a key the admissions are made under, and not made: {line}; a case \
+             retired or renamed moves the key"
         )),
         None => Ok(()),
     }
@@ -2557,6 +2749,30 @@ fn admissions_are_pinned_one_line_a_key() {
     let lines: Vec<String> = admissions().iter().map(pin).collect();
     let file = std::fs::read_to_string(ADMISSIONS).unwrap();
     assert_eq!(pinned(&file, &lines), Ok(()));
+    // K2b-7e-6b-2c-2: under the keys the admissions are made under the file
+    // holds what is made and nothing else — a line of a case no longer made is
+    // refused, one under another key is not —, a line compared as a value.
+    let mut retired: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
+    retired["case"] = "admission: a case no longer made".into();
+    assert!(pinned(&format!("{file}{retired}\n"), &lines).is_err());
+    retired["journal"] = 9.into();
+    assert_eq!(pinned(&format!("{file}{retired}\n"), &lines), Ok(()));
+    let reordered = {
+        let v: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
+        let fields: Vec<String> = v
+            .as_object()
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|(k, x)| format!("{}:{x}", serde_json::Value::String(k.clone())))
+            .collect();
+        format!("{{{}}}", fields.join(","))
+    };
+    assert_ne!(reordered, lines[0]);
+    assert_eq!(
+        pinned(&format!("{reordered}\n"), std::slice::from_ref(&lines[0])),
+        Ok(())
+    );
     // The rule itself: a moved result re-pinned beside its old line under the
     // same key, and one not pinned, each refused.
     let first = &lines[0];
@@ -2588,6 +2804,400 @@ fn admissions_are_pinned_one_line_a_key() {
     assert_eq!(machine_of(br#"{"header":{}}"#), LEGACY_MACHINE);
 }
 
+/// K2b-7e-6b-2c-2: from journal 12 a fixture's line carries its header's
+/// digest, a writer's its shape's, each its value less its machine; up to 11
+/// the header's alone. A line of another form is refused.
+#[test]
+fn from_journal_12_a_writer_is_pinned_by_its_shape() {
+    let all = admissions();
+    assert_eq!(all.iter().filter(|a| a.writer).count(), 4);
+    for a in &all {
+        let at12: serde_json::Value = serde_json::from_str(&pin_at(a, 12)).unwrap();
+        assert_eq!(
+            (
+                at12.get("shape").is_some(),
+                at12.get("header").is_some(),
+                at12.get("bare").is_some()
+            ),
+            (a.writer, !a.writer, true),
+            "{}",
+            a.name
+        );
+        assert_eq!(form(&at12), Ok(()));
+        let at11: serde_json::Value = serde_json::from_str(&pin_at(a, 11)).unwrap();
+        assert_eq!(
+            (
+                at11.get("header").is_some(),
+                at11.get("shape").is_some(),
+                at11.get("bare").is_some()
+            ),
+            (true, false, false),
+            "{}",
+            a.name
+        );
+        assert_eq!(form(&at11), Ok(()));
+    }
+    let writer = all.iter().find(|a| a.writer).unwrap();
+    let line: serde_json::Value = serde_json::from_str(&pin_at(writer, 12)).unwrap();
+    let mut without_bare = line.clone();
+    without_bare.as_object_mut().unwrap().remove("bare");
+    let mut both = line.clone();
+    both["header"] = line["shape"].clone();
+    let mut neither = line.clone();
+    neither.as_object_mut().unwrap().remove("shape");
+    let mut bare_at_11: serde_json::Value = serde_json::from_str(&pin_at(writer, 11)).unwrap();
+    bare_at_11["bare"] = line["bare"].clone();
+    for broken in [without_bare, both, neither, bare_at_11] {
+        assert!(pinned(&format!("{broken}\n"), &[]).is_err(), "{broken}");
+    }
+}
+
+/// A thing moved in a header; whether it applied to it.
+type Edit = fn(&mut journal::Header) -> bool;
+
+/// What the folds read as structure in a header's evidence, each moved alone
+/// (K2b-7e-6b-2c-2).
+fn structure() -> Vec<(&'static str, Edit)> {
+    fn memory(h: &mut journal::Header) -> &mut journal::MemoryFit {
+        &mut h.admission.as_mut().unwrap().memory
+    }
+    vec![
+        ("a term's count", |h| {
+            memory(h).terms[0].count += 1;
+            true
+        }),
+        ("two terms swapped", |h| {
+            memory(h).terms.swap(0, 1);
+            true
+        }),
+        ("a term's source", |h| {
+            let t = &mut memory(h).terms[0];
+            t.source = Some(t.source.map_or(0, |s| s + 1));
+            true
+        }),
+        ("a term's phase", |h| {
+            let t = &mut memory(h).terms[0];
+            t.phase = if t.phase == journal::Phase::Fixed {
+                journal::Phase::Run
+            } else {
+                journal::Phase::Fixed
+            };
+            true
+        }),
+        ("a term's holder", |h| {
+            let t = &mut memory(h).terms[0];
+            t.held = if t.held == journal::Held::Built {
+                journal::Held::Once
+            } else {
+                journal::Held::Built
+            };
+            true
+        }),
+        ("a term's stater", |h| {
+            let t = &mut memory(h).terms[0];
+            t.stated = if t.stated == journal::StatedBy::Library {
+                journal::StatedBy::Host
+            } else {
+                journal::StatedBy::Library
+            };
+            true
+        }),
+        ("a term's basis", |h| {
+            let t = &mut memory(h).terms[0];
+            t.basis = if t.basis == journal::Basis::Heap {
+                journal::Basis::Outside
+            } else {
+                journal::Basis::Heap
+            };
+            true
+        }),
+        ("an unheld part", |h| {
+            memory(h).unheld.push(journal::Part::Reader);
+            true
+        }),
+        ("a source's row", |h| {
+            match h.admission.as_mut().unwrap().sources.first_mut() {
+                Some(row) => {
+                    row.cap += 1;
+                    true
+                }
+                None => false,
+            }
+        }),
+        ("the memory stated", |h| {
+            memory(h).stated += 1;
+            true
+        }),
+        ("the limit", |h| {
+            let limit = &mut memory(h).limit;
+            limit.origin = if limit.origin == journal::LimitOrigin::Read {
+                journal::LimitOrigin::Assumed
+            } else {
+                journal::LimitOrigin::Read
+            };
+            true
+        }),
+        ("what was assumed", |h| {
+            let assumed = &mut h.admission.as_mut().unwrap().assumed;
+            assumed.plan = !assumed.plan;
+            true
+        }),
+        ("the catch-up", |h| {
+            h.catch_up += 1;
+            true
+        }),
+        ("the machine", |h| {
+            h.machine += 1;
+            true
+        }),
+    ]
+}
+
+/// K2b-7e-6b-2c-2: a writer's shape is its header less its prices — every
+/// price of each of load-run's four headers moved, its shape is the same and
+/// its digest is not; any one thing the folds read as structure moved, the
+/// shape moves, each applying to some header.
+#[test]
+fn a_shape_is_its_header_less_its_prices() {
+    let writers: Vec<journal::Header> = admissions()
+        .iter()
+        .filter(|a| a.writer)
+        .map(|a| header_of(&a.bytes))
+        .collect();
+    let mut applied = std::collections::BTreeSet::new();
+    for h in &writers {
+        let base = written(&shape(h));
+        let mut priced = h.clone();
+        {
+            let m = &mut priced.admission.as_mut().unwrap().memory;
+            let model = &mut m.model;
+            for price in [
+                &mut model.ended_cell,
+                &mut model.live_cell,
+                &mut model.barrier,
+                &mut model.record,
+                &mut model.decoder,
+                &mut model.attempt,
+                &mut model.runtime,
+                &mut model.term,
+                &mut model.row,
+                &mut model.part,
+            ] {
+                *price += 1;
+            }
+            model.event = match model.event {
+                Some(_) => None,
+                None => Some(16),
+            };
+            for t in &mut m.terms {
+                (t.cost, t.rest, t.bytes) = (t.cost + 1, t.rest + 1, t.bytes + 1);
+            }
+            (m.budget, m.pool, m.need, m.slack) =
+                (m.budget + 1, m.pool + 1, m.need + 1, m.slack + 1);
+        }
+        assert_eq!(written(&shape(&priced)), base);
+        assert_ne!(written(&priced), written(h));
+        for (what, edit) in structure() {
+            let mut moved = h.clone();
+            if edit(&mut moved) {
+                assert_ne!(written(&shape(&moved)), base, "{what}");
+                applied.insert(what);
+            }
+        }
+    }
+    for (what, _) in structure() {
+        assert!(
+            applied.contains(what),
+            "{what}: applied to no writer's header"
+        );
+    }
+}
+
+/// K2b-7e-6b-2c-2: `bare` is a line's value less its machine — one header
+/// under two machines, one `bare` and two digests, the lines agreeing; one
+/// thing more moved with the machine, another `bare`, the lines refused. For
+/// a fixture's header and a writer's.
+#[test]
+fn bare_is_the_value_less_its_machine() {
+    let all = admissions();
+    for a in [
+        all.iter().find(|a| !a.writer).unwrap(),
+        all.iter().find(|a| a.writer).unwrap(),
+    ] {
+        let at = |edit: &dyn Fn(&mut journal::Header)| -> serde_json::Value {
+            let mut h = header_of(&a.bytes);
+            edit(&mut h);
+            let moved = Admitted {
+                name: a.name.clone(),
+                bytes: write(&h, &[]),
+                log: a.log.clone(),
+                folded: a.folded.clone(),
+                consistent: a.consistent,
+                writer: a.writer,
+            };
+            serde_json::from_str(&pin_at(&moved, 12)).unwrap()
+        };
+        let six = at(&|h| h.machine = 6);
+        let seven = at(&|h| h.machine = 7);
+        let more = at(&|h| {
+            h.machine = 7;
+            h.catch_up += 1;
+        });
+        let value = if a.writer { "shape" } else { "header" };
+        assert_eq!(six["bare"], seven["bare"], "{}", a.name);
+        assert_ne!(six[value], seven[value], "{}", a.name);
+        assert_ne!(six["bare"], more["bare"], "{}", a.name);
+        assert_eq!(agree(&format!("{six}\n{seven}\n")), Ok(()));
+        assert!(agree(&format!("{six}\n{more}\n")).is_err());
+    }
+}
+
+/// The memory a re-priced fixture states: above any need its draws reach.
+const STATED: u64 = 1 << 50;
+
+/// The largest a price is drawn: past every price the library builds — a
+/// decoder's 2.6 MB, a judging bound's 6.9 MB (K2b-7e-6b-2c-2).
+const DRAWN: u64 = 1 << 28;
+
+fn splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// A number of `seed`'s draw, its own for `k`, in [1, 2^28).
+fn drawn(seed: u64, k: u64) -> u64 {
+    splitmix(seed ^ splitmix(k)) % (DRAWN - 1) + 1
+}
+
+/// The model of `seed`'s draw: every field a number of its own.
+fn drawn_model(seed: u64) -> journal::Model {
+    let at = |k| drawn(seed, k);
+    let ended = at(1);
+    journal::Model {
+        ended_cell: ended,
+        live_cell: ended + at(2),
+        barrier: at(3),
+        record: at(4),
+        decoder: at(5),
+        attempt: at(6),
+        runtime: at(7),
+        event: Some(at(8)),
+        term: at(9),
+        row: at(10),
+        part: at(11),
+    }
+}
+
+/// The prices of `seed`'s draw: every cost and rest the fixture does not tie
+/// to the model, a number of its own.
+fn drawn_price(seed: u64) -> impl Fn(journal::Part, Option<u32>, u64, u64) -> (u64, u64) {
+    move |part, source, _, _| {
+        let k = 1_000 + 4 * (64 * part as u64 + source.map_or(63, u64::from));
+        (drawn(seed, k), drawn(seed, k + 1))
+    }
+}
+
+/// A header alone of evidence `a` at catch-up `k`, and its log.
+fn admission_journal(k: u32, a: journal::Admission) -> (Vec<u8>, Log) {
+    let log = log_of(&header_j(), &[]);
+    let mut h = journal_header(&header_j(), &log);
+    h.catch_up = k;
+    h.admission = Some(a);
+    (write(&h, &[]), log)
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// K2b-7e-6b-2c-2, the shape's symmetry: consistent evidence re-priced —
+    /// every price drawn to 2^28 — passes the fold, as it passed at the
+    /// fixture's prices; the evidence carries the drawn model, the draw not
+    /// discarded.
+    #[test]
+    fn consistent_evidence_re_priced_passes(seed in proptest::prelude::any::<u64>(), which in 0usize..64) {
+        let bases = admission::bases();
+        let (name, b) = &bases[which % bases.len()];
+        let (model, price) = (drawn_model(seed), drawn_price(seed));
+        let (k, a) = admission::repriced(b, JOURNAL_VERSION, model, &price, STATED);
+        proptest::prop_assert_eq!(a.memory.model, model);
+        let (bytes, log) = admission_journal(k, a);
+        proptest::prop_assert_eq!(fold_bytes(&bytes, &log).verdict, Verdict::Pass, "{}", name);
+    }
+}
+
+/// The same symmetry by definition: re-priced consistent evidence passes
+/// `verdict.py` as it passes the fold (K2b-7e-6b-2c-2).
+#[test]
+fn the_definition_passes_evidence_re_priced() {
+    let cases: Vec<serde_json::Value> = admission::bases()
+        .iter()
+        .zip(1u64..)
+        .map(|((name, b), seed)| {
+            let (model, price) = (drawn_model(seed), drawn_price(seed));
+            let (k, a) = admission::repriced(b, JOURNAL_VERSION, model, &price, STATED);
+            let (bytes, log) = admission_journal(k, a);
+            let folded = fold_bytes(&bytes, &log);
+            assert_eq!(folded.verdict, Verdict::Pass, "{name}");
+            case(&format!("re-priced: {name}"), &bytes, &log, &folded)
+        })
+        .collect();
+    by_definition(&cases);
+}
+
+/// The JSON paths where `a` and `b` differ.
+fn paths(
+    a: &serde_json::Value,
+    b: &serde_json::Value,
+    at: &str,
+) -> std::collections::BTreeSet<String> {
+    use serde_json::Value;
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => x
+            .keys()
+            .chain(y.keys())
+            .flat_map(|k| {
+                paths(
+                    x.get(k).unwrap_or(&Value::Null),
+                    y.get(k).unwrap_or(&Value::Null),
+                    &format!("{at}.{k}"),
+                )
+            })
+            .collect(),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .flat_map(|(i, (p, q))| paths(p, q, &format!("{at}.{i}")))
+            .collect(),
+        _ if a == b => std::collections::BTreeSet::new(),
+        _ => std::collections::BTreeSet::from([at.to_owned()]),
+    }
+}
+
+/// K2b-7e-6b-2c-2: the mask and the draws that execute its symmetry are one
+/// set — two draws apart in every number they draw, the headers differ
+/// exactly where the shape masks, and their shapes are one. A price added to
+/// the evidence and masked but never drawn, or drawn and never masked, is
+/// red here.
+#[test]
+fn the_shape_masks_exactly_what_the_draws_move() {
+    let b = admission::base();
+    let header = |seed| {
+        let (model, price) = (drawn_model(seed), drawn_price(seed));
+        let (k, a) = admission::repriced(&b, JOURNAL_VERSION, model, &price, STATED);
+        header_of(&admission_journal(k, a).0)
+    };
+    let (one, two) = (header(1), header(2));
+    let json = |h: &journal::Header| serde_json::to_value(h).unwrap();
+    let drawn = paths(&json(&one), &json(&two), "");
+    let masked = paths(&json(&two), &json(&shape(&two)), "");
+    assert!(!drawn.is_empty());
+    assert_eq!(drawn, masked);
+    assert_eq!(written(&shape(&one)), written(&shape(&two)));
+}
+
 /// Appends the admissions' lines not pinned yet, refusing to change one
 /// pinned under its key. Run only on purpose.
 #[test]
@@ -2601,7 +3211,11 @@ fn regenerate_admissions() {
     for a in admissions() {
         let line = pin(&a);
         match file.lines().find(|l| key(l) == key(&line)) {
-            Some(l) => assert_eq!(l, line, "a pinned line changed under its key"),
+            Some(l) => assert_eq!(
+                serde_json::from_str::<serde_json::Value>(l).unwrap(),
+                serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+                "a pinned line changed under its key"
+            ),
             None => {
                 file.push_str(&line);
                 file.push('\n');

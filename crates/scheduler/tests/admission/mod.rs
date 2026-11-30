@@ -94,25 +94,62 @@ pub fn consistent(b: &Base) -> (u32, Admission) {
 /// The evidence `b` makes at `version`: version 11's with the host's probe
 /// (K2b-7e-2b-3e-2c), a read of 4 KiB stated.
 pub fn consistent_at(b: &Base, version: u32) -> (u32, Admission) {
-    let m = MODEL;
+    priced(b, version, MODEL, &|_, _, cost, rest| (cost, rest), None)
+}
+
+/// What a price's draw maps a term's cost and rest to: its part, its source,
+/// the fixture's own two.
+pub type Price<'a> = &'a dyn Fn(Part, Option<u32>, u64, u64) -> (u64, u64);
+
+/// The evidence `b` makes at `version`, re-priced (ADR-0047 K2b-7e-6b-2c-2):
+/// the model `m`, every cost and rest the model does not fix mapped by
+/// `price`, and the memory stated at `stated` — the sums settled under it,
+/// its slack what is left — so that every number a price moves is drawn and
+/// nothing else is: what a writer's shape masks.
+pub fn repriced(b: &Base, version: u32, m: Model, price: Price, stated: u64) -> (u32, Admission) {
+    priced(b, version, m, price, Some(stated))
+}
+
+fn priced(b: &Base, version: u32, m: Model, price: Price, stated: Option<u64>) -> (u32, Admission) {
     let late = 9;
+    // A term whose cost and rest are the fixture's own, drawn; one whose cost
+    // the model fixes, its rest drawn.
+    let drawn = |part, source, count, cost, rest| {
+        let (cost, rest) = price(part, source, cost, rest);
+        term(part, source, count, cost, rest)
+    };
+    let fixed = |part, source, count, cost, rest| {
+        let (_, rest) = price(part, source, cost, rest);
+        term(part, source, count, cost, rest)
+    };
     let mut terms = vec![
-        term(Part::Reader, None, 6, 1_000, 500),
+        drawn(Part::Reader, None, 6, 1_000, 500),
         term(Part::Decoder, None, 1, m.decoder, 0),
     ];
     let mut rows = Vec::new();
     for (s, cap) in (0u32..).zip(&b.rows) {
         let source = Some(s);
         let c = cap.unwrap_or(0);
+        // A probe's connection and its io cost the source's own (the
+        // recheck's rule).
+        let connections = drawn(Part::Connections, source, c, 4_096, 0);
+        let io = drawn(Part::Io, source, c, 100, 0);
+        let (connection, io_cost) = (connections.cost, io.cost);
         terms.extend([
-            term(Part::Runtime, source, c + 2, 12, m.runtime),
-            term(Part::CarrierSource, source, 1, 10, 0),
-            term(Part::Keeping, source, 1, 20, 0),
-            term(Part::Connections, source, c, 4_096, 0),
-            term(Part::Io, source, c, 100, 0),
-            term(Part::Answers, source, c, 65_536, 0),
-            term(Part::Probes, source, c, 4_096, 0),
-            term(Part::ProbesIo, source, c, 100, 0),
+            term(
+                Part::Runtime,
+                source,
+                c + 2,
+                m.event.unwrap_or(0),
+                m.runtime,
+            ),
+            drawn(Part::CarrierSource, source, 1, 10, 0),
+            drawn(Part::Keeping, source, 1, 20, 0),
+            connections,
+            io,
+            drawn(Part::Answers, source, c, 65_536, 0),
+            fixed(Part::Probes, source, c, connection, 0),
+            fixed(Part::ProbesIo, source, c, io_cost, 0),
         ]);
         if let Some(cap) = cap {
             rows.push(SourceFit {
@@ -124,25 +161,25 @@ pub fn consistent_at(b: &Base, version: u32) -> (u32, Admission) {
         }
     }
     terms.extend([
-        term(Part::Journal, None, 66, 300, 1_000),
-        term(Part::JournalOut, None, 1, 123, 0),
-        term(Part::Judging, None, 1, b.judging, 0),
-        term(Part::GateStages, None, 1, b.gate_stages, 0),
-        term(Part::GateRun, None, 1, 50, 0),
-        term(Part::Cells, None, 40, m.ended_cell, 0),
-        term(Part::Pending, None, 7, m.live_cell - m.ended_cell, 0),
-        term(Part::Barriers, None, 2, m.barrier, 40),
-        term(Part::Records, None, late, m.record, 77),
-        term(Part::BoundTo, None, 1, 0, 10),
-        term(Part::Kept, None, 1, 0, 11),
-        term(Part::Binding, None, 1, 0, 12),
-        term(Part::ShellAttempts, None, late, m.attempt, 5),
-        term(Part::CarrierAttempts, None, late, 7, 9),
-        term(Part::Decorations, None, late, 3, 0),
+        drawn(Part::Journal, None, 66, 300, 1_000),
+        drawn(Part::JournalOut, None, 1, 123, 0),
+        drawn(Part::Judging, None, 1, b.judging, 0),
+        drawn(Part::GateStages, None, 1, b.gate_stages, 0),
+        drawn(Part::GateRun, None, 1, 50, 0),
+        fixed(Part::Cells, None, 40, m.ended_cell, 0),
+        fixed(Part::Pending, None, 7, m.live_cell - m.ended_cell, 0),
+        fixed(Part::Barriers, None, 2, m.barrier, 40),
+        fixed(Part::Records, None, late, m.record, 77),
+        drawn(Part::BoundTo, None, 1, 0, 10),
+        drawn(Part::Kept, None, 1, 0, 11),
+        drawn(Part::Binding, None, 1, 0, 12),
+        fixed(Part::ShellAttempts, None, late, m.attempt, 5),
+        drawn(Part::CarrierAttempts, None, late, 7, 9),
+        drawn(Part::Decorations, None, late, 3, 0),
     ]);
     // Version 11's probe, a host's read of 4 KiB stated (K2b-7e-2b-3e-2c).
     if version >= 11 {
-        terms.push(term(Part::Probe, None, 1, 4_096, 0));
+        terms.push(drawn(Part::Probe, None, 1, 4_096, 0));
     }
     // The evidence: two copies, each its terms (this one with them), a row a
     // source and the unheld parts.
@@ -168,7 +205,10 @@ pub fn consistent_at(b: &Base, version: u32) -> (u32, Admission) {
         need: 0,
         slack: 0,
     };
-    settle(&mut memory, b.kappa, 1_000);
+    match stated {
+        None => settle(&mut memory, b.kappa, 1_000),
+        Some(stated) => settle_stated(&mut memory, b.kappa, stated),
+    }
     let admission = Admission {
         sources: rows,
         descriptors: None,
@@ -218,6 +258,27 @@ pub fn settle(m: &mut MemoryFit, kappa: u32, slack: u64) {
     });
     m.limit.high = Some(Bound {
         bytes: m.stated + 10,
+        depth: 2,
+    });
+}
+
+/// The sums of `m`'s terms made again under a memory stated at `stated`: what
+/// [`settle`] makes, the slack what the statement leaves above the need, the
+/// limit above the statement.
+pub fn settle_stated(m: &mut MemoryFit, kappa: u32, stated: u64) {
+    settle(m, kappa, 0);
+    let slack = stated
+        .checked_sub(m.need)
+        .expect("a statement above the need");
+    m.stated = stated;
+    m.slack = slack;
+    m.budget += slack;
+    m.limit.max = Some(Bound {
+        bytes: stated + 5_000,
+        depth: 0,
+    });
+    m.limit.high = Some(Bound {
+        bytes: stated + 10,
         depth: 2,
     });
 }
