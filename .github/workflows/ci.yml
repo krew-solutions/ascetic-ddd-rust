@@ -44,6 +44,11 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # `all` walks the pinned results' history down to its floor
+          # (`make append-only`, ADR-0047 K2b-7e-6b-2c-1): a shallow
+          # checkout has no floor, and the walk refuses it.
+          fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install 1.100.0 --profile minimal \
@@ -66,18 +71,6 @@ jobs:
             -c "CREATE DATABASE ascetic_test OWNER ascetic_test TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE '$ctype'"
       - name: make all
         run: make all
-
-  append-only:
-    name: the pinned results appended to, never edited
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The base to compare against: a pull request's target, or the
-          # commit a push to main followed.
-          fetch-depth: 0
-      - name: make append-only
-        run: make append-only BASE=${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
 
   traces:
     name: traces recorded again by the live tests, checked against the models

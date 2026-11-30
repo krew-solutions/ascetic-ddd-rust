@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28, amended for its build 2026-11-29) decided and cut in seven, K2b-7e-6b-0 to K2b-7e-6b-2 built — M-e: the bound refuted at a burst sent and answered at one instant —, K2b-7e-6b-2b (inputs that cost what they carry, the live price's rule executed) decided and built, K2b-7e-6b-3 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28, amended for its build 2026-11-29) decided and cut in seven, K2b-7e-6b-0 to K2b-7e-6b-2 built — M-e: the bound refuted at a burst sent and answered at one instant —, K2b-7e-6b-2b (inputs that cost what they carry, the live price's rule executed) decided and built, K2b-7e-6b-2c (a price's move costs no version; the pins' rule enforced where edits happen) decided and cut in three, K2b-7e-6b-2c-1 built, K2b-7e-6b-2c-2, K2b-7e-6b-2c-3 and K2b-7e-6b-3 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1378,6 +1378,19 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   **the plan's instant as every raw due** (the system's latency a shift on every step).
 - **One SHA-256 a pass and a hashing thread**, **a partitioned machine for telemetry**, **ABBA and snapshots**,
   **TLA+ trace validation of the shell**: later, each on its own trigger (§ Owed).
+- **K2b-7e-6b-2c's refuted** (§ Measured): **the model in the pins' key**, § Owed's own candidate — `Model` is not the
+  header's prices (the journal's samples, a source's carrier, the judging bound are in no field of it, and 0dd5ee1
+  moved one), and 6c00b43 moved the model with structure; **a journal version a price** — 51 files a bump
+  (000a9e9), one version holding a price a build, and from K5 a permanent entry in the reader's list; **the full
+  digest in the key, held by `agree`** (the main position) — a consistent case's result is constant: in 6c00b43 and
+  c509465, rule changes inside a version, no (journal, fold, case) result moved, so both would have been appended,
+  and V9's process mutant passes it; **HEAD in `make all`, CI against a push's base** (the first form of the
+  enforcement) — it refuses its own repair and every revert, is vacuous at a branch's first push while `main` lacks
+  the file, and a byte prefix deadlocks two appenders at a merge; **no exception at all** (the narrow solver) — a
+  published bypass then leaves only a forced push; **a would-merge check over the remote's branches** — a verdict that
+  depends on the fetch and on others' branches; **`merge=union`** — no merge on the branch supports it, and it
+  applies silently to revert, cherry-pick and rebase; **the floor at the commit that lands the walk** — a commit
+  cannot name its own hash.
 
 ## Executors
 
@@ -1469,6 +1482,7 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
 | K2b-7e-6b-1b | K2b | `scheduler`'s `tests/machine.rs`: an observation's next poll capped at its deadline and taken late ends it unknown at the deadline, a dependent read since — by a step and as a barrier's holder — skipped at its read; K2b-7e-6b-0's barrier twin now read after both failures as well as before, the barrier's first failure named either way; `tests/reference.rs`: the corpus's journals and classes under machine 6 — the classes' digest machine 5's, and under the rule with the revision held at 5 the journals' digest machine 5's too: no corpus run moves; the golden, the 31 golden runs, load-run's four headers and the admission pins re-made under machine 6, every line differing by the machine's number and a digest alone, every case's result its machine-5 line's | a step's skip at its cause's end; a holder's skip at its member's end; the barrier's last failure named (first survived: the twin read its holder before the failures, its first failure unread — read after them now); the barrier before the step waiters; the revision not raised |
 | K2b-7e-6b-2 | K2b | `scheduler`'s `tests/machine.rs` (`two_inputs`), the machine fed by hand, an answer's arrival A before its judgement T across each edge: an answer in time by its arrival judged past its deadline and its grace taken and ended at its arrival, no backstop meanwhile; an arrival asking at once for the next wake the machine has, not its backstop; an answer past its deadline ignored as late, one in time with no arrival refused, one arriving after its judgement refused, a second end of an attempt already judged refused; a dependent released at its cause's arrival and dispatched at its judgement, its due its release; a poll's grid point and its `Retry-After` from its arrival; a resend's licence from its arrival; a line read between a cause's arrival and its judgement skipped at its read; a barrier's holder skipped for the first failure processed (B2), at that failure's end; Sent, Arrived and Ended of one instant taken in that order whatever order they came in, the inputs compared, not their ranks; `tests/frontier.rs`: an early reply's Sent, arrival and end in that order; `tests/heap.rs`: what the machine holds of a plan's length; `tests/reference.rs`, `tests/verdict.rs` and the pins: the corpus's journals and classes, the golden and every pin unchanged under the floor | the in-time check, an answer's end, the poll's grid, its `Retry-After` and the resend each read at the judgement; the backstop kept (survived the end's twin — its fire is a no-op in `Judging` —, red on the next-wake twin); the backstop left in the wakes; no arrival refused; a censor refused from its flight; a second end taken; an arrival after its judgement taken; the release at the judgement; the arrival ranked after its end, in the machine and at the frontier (survived: the twins compared ranks, which a swap keeps in order — the inputs now); no arrival pushed |
 | K2b-7e-6b-2b | K2b | `scheduler`'s `tests/ordered.rs`: a release takes exactly what popping to its watermark takes, in order, the rest as it was and a push after it ordered alike — due inputs from none to past the few popped one at a time, a rest beside them, ties of stamp, line and kind, watermarks from 0 to `u64::MAX` —, and at `u64::MAX` everything; `tests/drain_costs.rs`, a binary of its own: a drain with nothing due allocates nothing, a release of 1 or 32 due over 10,000 held one allocation, a burst of 3 × 32,769 inputs drained in one allocation and moved, not copied — within a tenth of the queue it fills over the larger side —; `tests/costs.rs`: a burst sent and answered at one instant — host calls, REST reads, 4 KiB updates — and a fan-out; `LIVE_CELL` held on the worst live row, computed — held equal to pending —, its name and the eleven live rows pinned: at least 1.2 times its residue a step, the row at least 0.75 of what is counted, 0.65 while journal 11 keeps 2,944; `peak <= needed` on every row; compile-time bounds on `Input` (112 B), `Seen` (64), `Found` (32), `Unsent` (88) and the buffer's slot (144); `tests/frontier.rs`'s properties on the moved drain | the split at the watermark; its halves swapped; nothing released at the last instant; emptiness read from the rest only; no few popped; every input popped; each of the three guards dropped; each size's bound one less; every row a live one; the live price under its margin (`LIVE_CELL` 2,100); the journal bumped, the price not |
+| K2b-7e-6b-2c-1 | K2b | `scheduler`'s `tests/append_only.rs`, each case in a repository of its own: the working tree against HEAD — a line appended passes; a line edited, removed or moved, an end removed, a line appended without its end, an empty line, the file removed fail —; every commit since the floor — a line edited and restored by the next commit fails, a rewrite before the floor passes —; a merge against each parent — two appenders interleaved pass in either order, either parent's line dropped fails, the one equal to its first parent too —; the file removed or moved fails, its new path absent at the floor; the floor a commit HEAD descends from holding the file — none, an unknown one, one before the file, one off HEAD's line fail —; a revert of a slice's appended lines fails, the code reverted and its lines kept passes; the walk wired — `all` runs `append-only`, its recipe the floor's file and the pins, the floor 40 hex digits named in this ADR, CI's `all` with the history, the `append-only` workflow on every branch's push; `make append-only` on the library's own history | a subset in place of a subsequence; the ends alone, no walk; the first parent alone; the walk limited to the file's path; the working tree unchecked; a file absent at the child kept; a file absent at the floor walked; a floor HEAD does not descend from; an unknown floor read as the first commit (first survived: every scratch repository's first commit lacked the file — a twin with it there now); the lines' form unchecked; `all` without the walk; CI's `all` without the history; the workflow on `main` alone; the floor unrecorded |
 | K2b-7e-2b-3c-1 | K2b | `load-run`'s `tests/fit.rs`, against a shadow of the decision's sentence in u128 over arbitrary parts, catch-ups 0 to 999: the need the largest of the stages', the gates' and the run's phases with the fixed parts, the pool at the catch-up's rate; at the need admitted with no slack, a byte less refused naming it; every part (`Part::ALL`, matched without `_`) moving the need as the shadow does; the binding term the binding phase's; stage 2 binding a socketless run; a part saturated, a sum past any count, a runtime of no stated events refused; the pool refused as the pool's | the phases summed; the pool outside the largest phase; the reader the run's; the catch-up dropped; a saturated part admitted; a sum saturating; the pool's failure the memory's; the binding term any phase's; held with no gate |
 | K2b-7e-2b-3b | K2b | `load-run`'s `tests/costs.rs`: a connection whose egress's `Io` holds 32 KiB of its own within `CONNECTION` and the egress's statement, above 90 %; REST pricing an attempt's decorations at the bound its decorator states, none undecorated, unstated where its decorator cannot state; a stand's gates' client relayed; `tests/frame.rs`: four decorations of 8 KiB copied into the request within their price, above 95 %; `tests/rest.rs`: a decoration past its decorator's bound a `rest.decorator` fault, the run stopped; `carrier.rs`' own: an attempt's price its parts' sum, its decorations each attempt's | the egress's heap unstated; a decoration past its bound passed; the bound's bytes unchecked; the gates' client not the stand's; decorations at one copy; decorations unpriced |
 | K2b-7e-2b-3a-3 | K2b | `load-run`'s `tests/rest.rs`: two sources whose steps at once total twice the cap, each within it, admitted, one past it on each refused naming source 0; `tests/costs.rs`: the shell's share of an attempt whose header a writer's captured value of `VALUE` bytes fills, within `run::attempt_share` and above 90 %; `command-log`'s `tests/validate.rs`: over the corpus at jitters 0 and 250, each count of the late shape at least the pending shape's | needs the plan's whole pending; the shell's copy of a hole unpriced; the copy without its value; a read's late steps not summed; the records left out of the machine's sum |
@@ -2452,6 +2466,71 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K2b-7e-6b-2c — a price's move costs no version; the pins' rule enforced where edits happen** (2026-11-30, decided
+under the gate: a blind solver, the main position and a discriminator on Fable, two roles on Fable — Evolution,
+Verifiability —, then a narrow round on the enforcement, solver and discriminator on Fable; § Alternatives Considered
+keeps what each refuted). K2b-7e-6b-2b's Evolution F2: a price's move changes load-run's four admitted headers under
+keys only a rule's change may move, so each move of `LIVE_CELL` would cost a journal version. Decided:
+- **A price is the writer's statement, not a rule** (decision 14 read so): the folds read a header's own model, never
+  the library's constants, and a price is a property of the build — `run::EVENT` is 12, 16 or none by target, a term's,
+  a row's and a part's sizes are `size_of`s —, one version holding several models. A price's move costs no journal
+  version, no machine revision, no pin key.
+- **A pin's value treats each dimension of its input one way** (the discriminator's synthesis): frozen in the value —
+  structure, and a fixture's bytes: a fixture-made case keeps the full digest of its header —; quotiented out — only
+  for a symmetry the fold is executed to be invariant under: a writer-made case, load-run's four, is pinned by its
+  shape, the header through the journal's own writer with every model field (`event`'s none and some alike), each
+  term's cost, rest and bytes and the fit's budget, pool, need and slack set to 0, by exhaustive destructuring —; in
+  the key, with agreement across it — only for a numbered, deliberate act, the machine revision (K2b-7e-6b-1a), `agree`
+  holding one digest of the value with the machine set to 0 a (journal, fold, case). Written from journal 12 only: no
+  line pinned changes. The shape certifies fold-visible structure, not prices only: the value's executors are the
+  typed tests and load-run's byte goldens; the mask is tied both ways to the draws that execute the symmetry, which
+  reach 2^28 and every price the library builds.
+- **The pin check two-sided under the current key**: under the generated lines' keys the file holds exactly the
+  generated lines, so a case deleted from the census or the goldens is red.
+- **Append-only walks the history from a tracked floor** (the narrow round): every commit since the floor against each
+  of its parents, the history walked whole, and the working tree against HEAD — a parent's lines an order-preserving
+  subsequence of the child's —, the floor a commit HEAD descends from holding the file; `make all` runs it, CI's `all`
+  with the history, and a workflow of its own on every branch's push. Moving the floor is the one exception: a reviewed
+  commit this record names.
+- **Accepted by name**: an honest mistake committed under a key costs a key move; retiring or renaming a case costs a
+  key move; a slice that appended under the current key is undone forward, by a key move, never by reverting its lines;
+  a slice that moved a key is reverted by its code, its lines kept, a re-land byte-identical or under the next key; two
+  branches pinning one key — the later is abandoned and redone under the next key, its number burnt; an unpushed commit
+  is amended after `git reset --soft HEAD~1`. K2b-7e-2b-3d-3b-4c's allowance to make the pins again before `main` is
+  revoked: it was used three times — 6c00b43, 0dd5ee1, c509465, each a moved input re-pinned under its key, two of them
+  rule changes inside a version — while the gate never ran, the file not on `main` and CI on `main` alone.
+- **The live price's expiry stays**: `JOURNAL_VERSION == 11 && LIVE_CELL == 2_944`, the journal bump its only
+  executor; the constant re-derived at journal 12, after the mechanism, the condition deleted there.
+- **Measured for it** (the laptop, debug): the heaviest `Ended` — a burst of 32,769 answered Unexpected with 64-byte
+  codes — 1,855 B a live step, exactly 64 more than its codeless twin for host calls and REST reads alike; late answers
+  move no peak, the censor having ended their steps. So K2b-7e-6b-3 re-derives at 1.3 × 1,855 ≈ 2,412, 2,432; the
+  executed band is [1.2 r, the 0.75 floor], 1.3 the re-pin's recipe, not a rule — § Owed's "refuted past 1,822 B" was
+  the recipe's threshold. The pool at an answer burst (load-run's costs, the scripted carrier, the whole process
+  against `fits` and `ATTEMPT` a read): 60 % (64 % at the dispatch burst) after K2b-7e-6b-2b, 65 % (74 %) at
+  K2b-7e-6b-2 — the pool held; K2b-7e-6b-2's break was the `Pending` term alone. sim's phases against the shell's
+  overlap: the outputs phase's residue less sim's timeline (449 B a step, two events) 1,267 B a host call, three queue
+  slots at their measured fill (268 B each) and the shell's share (1,249 B) beside it — 3,384 B against `LIVE_CELL`
+  2,432 and `ATTEMPT`, 85 %, the machine's part 88 % of `LIVE_CELL`; a computed bound, the costs running one
+  current-thread runtime that cannot see the overlap. The masked numbers a plan derives, each mis-wired alone in
+  `run.rs::planned` or `fits::counts`: the late attempts' parts at the pending shape — the shell's share and the
+  carrier's —, the shell's share none and keeping none were red under no test, the goldens carrying 0 there; the
+  reader's rest dropped was red under a byte pin alone; the journal's rest and the late parts were red under typed
+  tests. K2b-7e-6b-2c-2 gives each of the five a typed assertion on a plan where it is not 0.
+- Cut in three: **K2b-7e-6b-2c-1** the walk; **K2b-7e-6b-2c-2** the pin's value, the two-sided check and the symmetry's
+  executors, dormant until journal 12 and tested now; **K2b-7e-6b-2c-3** the coded rows; then K2b-7e-6b-3.
+
+**K2b-7e-6b-2c-1 — the pins' file walked from its floor** (2026-11-30): `vectors/append_only.py FLOOR FILE…` replaces
+the comparison with a base. Every commit past the floor to HEAD is read against each of its parents, the history
+walked whole — a merge equal to one parent is the one that dropped the other's lines, which a walk limited to the
+file's path skips —, and the working tree against HEAD: a parent's lines, each with its end, an order-preserving
+subsequence of the child's, a file at a parent never absent at the child, every line ended and none empty. The floor is
+c509465989669797cc87dbb8167f267e748a3a9d (`vectors/append_only.floor`), the last of the three in-place re-makes: from
+the file's first commit the walk is red at exactly 6c00b43, 0dd5ee1 and c509465, from the floor green — 14 links,
+0.26 s. `make all` runs `append-only`; CI's `all` checks out the history; `.github/workflows/append-only.yml` walks on
+every branch's push and every pull request, CI's job against a base gone. Mutants: fourteen, each red, one after its
+twin was added — an unknown floor read as the first commit survived while every scratch repository's first commit
+lacked the file.
 
 **K2b-7e-6b-2b — inputs that cost what they carry, and the live price's rule executed** (2026-11-30, M-e's remedy,
 under the gate: the main position, a blind solver and a discriminator on Fable, four roles on Fable — Performance,
@@ -4086,19 +4165,13 @@ only and measures move to the 12-core box.
     (`wake_late` needs the wake before the deadline).
   - **Same-source serialisation**, step 4's: on the REST carrier, two answers on one source within one judging, the
     second's arrival against the stand's write instant.
-  - **`LIVE_CELL` re-derived, with journal 12** (K2b-7e-6b-2b, § Measured): by the rule on the computed worst live row —
-    1,791 B now, so some 2,368 B — in K2b-7e-6b-3, load-run's four admitted headers and their pins appended under
-    journal 12, the floor back at 0.75, which journal 12 forces. Before it:
-    - **a key for a price move**, or its refusal stated (Evolution): the header's model in the admission pins' key,
-      written only when it differs, as K2b-7e-6b-1a did for the machine — else each move of the constant, within some
-      ±10 % of the worst residue, costs a journal version;
-    - **the heaviest `Ended`** (Performance): rows of answers with a 64-byte problem code at one instant and of a
-      late-answer burst; refuted if the worst residue passes 1,822 B;
-    - **the pool at the shell's answer burst** (Performance): a load-run costs state answering at 0, the process
-      against `LIVE_CELL` + `ATTEMPT` a step, at 870d72b and after K2b-7e-6b-2b;
-    - **sim's phases against the shell's overlap** (Distributed Systems): sim frees a burst's outputs before it moves
-      an input, the shell does not; the outputs phase's residue less sim's timeline, plus three slots, plus the shell's
-      share, against the new `LIVE_CELL` + `ATTEMPT`.
+  - **`LIVE_CELL` re-derived at journal 12, after K2b-7e-6b-2c-2** (K2b-7e-6b-2b, K2b-7e-6b-2c, § Measured): by the
+    recipe on the computed worst live row — 1,855 B a step with K2b-7e-6b-2c-3's coded rows, so 2,432 B —, load-run's
+    four admitted headers regenerated and their shapes appended under journal 12, the floor back at 0.75, which journal
+    12 forces. The four questions owed before it answered by K2b-7e-6b-2c: a key for a price move — none, the shape;
+    the heaviest `Ended` — 1,855 B, its rows K2b-7e-6b-2c-3's; the pool at the shell's answer burst — 60 %; sim's
+    phases against the shell's overlap — 85 %, computed, the overlap measured live with K2b-7e-2c's first run on a
+    runtime of more than one thread.
   - **The bands again at K2b-7e-6b-4's types.**
   - **A timed-out burst's censors** (the release's round): the censor loop runs in the drain, under the lock — 32,769
     attempts timed out at one deadline hold it 27.6 ms (46.6 at 870d72b); no claim of a bounded hold covers it.
@@ -4106,6 +4179,21 @@ only and measures move to the 12-core box.
     the 32/64 pair below 32 due as the noise control.
   - **The revert path**: reverting the drain change alone brings 2,506 B a step back at 43,691 steps, past the margin; a
     revert takes `Box<Seen>` with it, or is not made.
+- **K2b-7e-6b-2c's owed** (2026-11-30):
+  - **The floor from the merge target**: once `main` holds the pins, CI reads the floor from the merge target's copy,
+    so a branch cannot move its own (the narrow round's S1); until then a floor's move is seen at the owner's merge.
+  - **The workflow seen red**: one run of `append-only.yml` on a scratch branch with a line edited, observed red; the
+    trigger has no executor but its runs.
+  - **K5's headers kept**: from K5 each bump keeps the outgoing version's writer-made headers as files, so that a reader
+    listing versions folds them; until then a retired key's line is a tombstone no code checks, its header's bytes in
+    git history.
+  - **One platform**: `admission_s_headers_are_pinned` holds x86_64 Linux's bytes (`run::EVENT` 12); the shape is
+    target-independent, the goldens are not.
+  - **K2b-7e-6b-4's header**: its machine bump moves no header field but the machine's, the agreement's digest its
+    executor; a field that moves takes the journal.
+  - **The fixture's identity at journal 12** (Evolution E6): the 72 fixture-made headers carry the command log's trailer
+    digest, so a change to the command log's header moves all 72 under unchanged keys; at journal 12 they take a fixed
+    identity, as load-run's do.
 - **K2b-7e-2b-3e-3c-2's owed, before K2b-7e-2c** (2026-11-29):
   - **O1**: a sample's reads under `memory.high` reclaim. A p99 over 1 ms refutes the uncapped back-off.
   - **O3**: M2 at a launch's line rate, 64 lines behind. A full send attributable to samples refutes the writer's
@@ -4475,6 +4563,10 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-11-30: K2b-7e-6b-2c decided under the gate and cut in three, K2b-7e-6b-2c-1 built (§ Measured): a price's
+  move costs no version — a writer-made header pinned by its shape from journal 12 —, and the pins' append-only rule
+  walked over every commit since a floor, in `make all` and on every branch's push; K2b-7e-2b-3d-3b-4c's allowance to
+  make the pins again before `main` revoked. § Owed's `LIVE_CELL` item answered: 2,432 at journal 12.
 - 2026-11-30: K2b-7e-6b-2b decided and built (§ Measured): the inputs cost what they carry — a late answer's and a
   closing report's facts out of line, the drain's prefix moved, not copied — and `LIVE_CELL`'s rule executed on the
   computed worst row; a burst sent and answered at one instant, 109 % of the bound at K2b-7e-6b-2, at 68 %. No pin moves.

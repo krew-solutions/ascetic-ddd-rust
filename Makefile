@@ -9,7 +9,8 @@
 #   make doc         rustdoc of the workspace, warnings denied: a broken link fails
 #   make test        the workspace tests that run as `cargo test` runs them
 #   make test-pg     the tests ignored for want of PostgreSQL, run against one
-#   make all         everything CI runs on a push: check, clippy, doc, test, test-pg
+#   make all         everything CI runs on a push: check, clippy, doc, test, test-pg,
+#                    host-features, vectors, append-only
 #   make test-vault  the tests ignored for want of a Vault dev server
 #   make test-kafka  the tests ignored for want of Kafka
 #   make stand       every tier a full stand serves: all, test-vault, test-kafka
@@ -74,7 +75,7 @@ endef
 
 .PHONY: all stand check clippy doc test test-pg host-features vectors append-only test-vault test-kafka proofs proofs-groups traces fmt help
 
-all: check clippy doc test test-pg host-features vectors ## everything CI runs on a push: a PostgreSQL beside it
+all: check clippy doc test test-pg host-features vectors append-only ## everything CI runs on a push: a PostgreSQL beside it
 
 stand: all test-vault test-kafka ## every tier a full stand serves: PostgreSQL, Vault and Kafka
 
@@ -118,10 +119,8 @@ vectors: ## byte forms checked outside the crates, python3's standard library on
 	$(CARGO) run -q -p ascetic-ddd-command-log --example zstd_golden | zstd -dc | cmp - crates/command-log/golden/c1.jsonl
 	zstd -dc crates/command-log/golden/c1.jsonl.zst | cmp - crates/command-log/golden/c1.jsonl
 
-BASE ?= origin/main
-
-append-only: ## the pinned results' files appended to, never edited, against git revision BASE (origin/main by default): CI runs it against the branch's base
-	python3 -I crates/scheduler/vectors/append_only.py $(BASE) crates/scheduler/golden/admissions.jsonl
+append-only: ## the pinned results' files appended to, never edited: every commit since the floor (crates/scheduler/vectors/append_only.floor) against each of its parents, and the working tree against HEAD; it needs the history down to the floor
+	python3 -I crates/scheduler/vectors/append_only.py "$$(cat crates/scheduler/vectors/append_only.floor)" crates/scheduler/golden/admissions.jsonl
 
 test-vault: ## the tests ignored for want of a Vault dev server, at ASCETIC_DDD_TEST_VAULT_ADDR
 	$(call run_ignored,$(NEEDS_VAULT))
