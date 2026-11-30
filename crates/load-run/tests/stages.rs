@@ -583,6 +583,17 @@ fn a_run_reading_past_its_admitted_reader_is_refused() {
 /// (K2b-7e-2b-3d-3b-4b): its records ahead and its decoder counted, carried
 /// by a carrier of no sockets.
 fn replayed_header() -> Vec<u8> {
+    replayed(|_, _| ())
+}
+
+/// The header admission journals of a replayed plan, `check` given the
+/// fitted run and its reader as priced by itself first.
+fn replayed(
+    check: impl FnOnce(
+        &ascetic_ddd_load_run::run::Fitted<VirtualClock, Gated>,
+        ascetic_ddd_scheduler::fits::Priced,
+    ),
+) -> Vec<u8> {
     use ascetic_ddd_command_log::live::{Commitment, commit_file};
     use ascetic_ddd_command_log::validate::NoHost;
     use ascetic_ddd_load_run::live::Limit;
@@ -618,20 +629,46 @@ fn replayed_header() -> Vec<u8> {
         .unwrap();
     let clock = rt.block_on(async { Arc::new(VirtualClock::start(0)) });
     let memory = 1u64 << 40;
-    pinned::header(
-        fit(
-            plan,
-            W,
-            Arc::new(Gated {
-                clock,
-                gates: vec![],
-            }),
-            Journal::new(64, 0),
-            Memory::declared(memory),
-            Limit::assumed(Some((memory, 0)), None),
-        )
-        .unwrap(),
+    let reader = plan.reader().unwrap().priced(&plan.peaks().record);
+    let fitted = fit(
+        plan,
+        W,
+        Arc::new(Gated {
+            clock,
+            gates: vec![],
+        }),
+        Journal::new(64, 0),
+        Memory::declared(memory),
+        Limit::assumed(Some((memory, 0)), None),
     )
+    .unwrap();
+    check(&fitted, reader);
+    pinned::header(fitted)
+}
+
+/// K2b-7e-6b-2c-3: a replayed plan's reader priced by its reader — its
+/// records ahead, each at the record's bound, and its rest, the reading's
+/// heap, its channel and its thread. The scheduler pins a writer's header by
+/// its shape, which masks it: its rest dropped was red under the golden's
+/// bytes alone (K2b-7e-6b-2c's measurement).
+#[test]
+fn a_replayed_plan_s_reader_is_priced_by_its_reader() {
+    use ascetic_ddd_load_run::memory::Part;
+    use ascetic_ddd_load_run::source::THREAD;
+    replayed(|fitted, reader| {
+        let terms: Vec<_> = fitted
+            .fit()
+            .terms
+            .iter()
+            .filter(|t| t.part == Part::Reader)
+            .collect();
+        assert_eq!(terms.len(), 1);
+        assert!(reader.rest > THREAD, "{reader:?}");
+        assert_eq!(
+            (terms[0].count, terms[0].cost, terms[0].rest),
+            (reader.count, reader.cost, reader.rest)
+        );
+    });
 }
 
 /// K2b-7e-2b-3d-3b-4b: a replayed plan's header, pinned.

@@ -694,6 +694,137 @@ fn each_part_s_count_is_its_enforcer_s() {
     assert_eq!(one(Part::Decorations).0, 7);
 }
 
+/// K2b-7e-6b-2c-3 of ADR-0047: what a plan derives for the late attempts, an
+/// answer's keeping and what the held keep, each from its own shape — on a
+/// plan where each is not 0 and the late shape is not the pending one. The
+/// scheduler pins a writer's header by its shape, which masks these numbers,
+/// and the golden headers carry 0 there: mis-wired, they were red under no
+/// test (K2b-7e-6b-2c's measurement).
+#[test]
+fn the_late_attempts_and_the_kept_are_priced_from_their_own_shapes() {
+    use ascetic_ddd_command_log::shape::{Seqs, Shape};
+    use ascetic_ddd_command_log::validate::Kept;
+    use ascetic_ddd_load_run::memory::Term;
+    use ascetic_ddd_load_run::run::{ATTEMPT, attempt_parts, ending};
+    /// The carrier's own of an attempt, priced by its holes and body.
+    const OWN: AttemptCosts = AttemptCosts {
+        each: 40,
+        body: 3,
+        hole: 5,
+        hole_bytes: 7,
+        ..AttemptCosts::NOTHING
+    };
+    struct Costly(Capped);
+    impl<C: Clock> Carrier<C> for Costly {
+        fn sockets(&self) -> Option<u64> {
+            Carrier::<C>::sockets(&self.0)
+        }
+        fn carries(&self, h: &Header) -> Result<(), String> {
+            Carrier::<C>::carries(&self.0, h)
+        }
+        fn needs(&self, p: &Peaks, s: u32) -> Result<Needs, String> {
+            Carrier::<C>::needs(&self.0, p, s)
+        }
+        fn source_costs(&self, p: &Peaks, s: u32) -> Result<SourceCosts, String> {
+            Carrier::<C>::source_costs(&self.0, p, s)
+        }
+        fn attempts(&self, _: &Peaks) -> Result<AttemptCosts, Unstated> {
+            Ok(OWN)
+        }
+        fn gate_bytes(&self) -> GateBytes {
+            Carrier::<C>::gate_bytes(&self.0)
+        }
+        fn probe(
+            &self,
+            s: u32,
+            clock: Arc<C>,
+            deadline: u64,
+        ) -> impl std::future::Future<Output = Vec<Unprobed>> + Send + 'static {
+            Carrier::<C>::probe(&self.0, s, clock, deadline)
+        }
+        fn carry(&self, a: Attempt<C>) -> impl std::future::Future<Output = ()> + Send + 'static {
+            Carrier::<C>::carry(&self.0, a)
+        }
+    }
+    let peaks = Peaks {
+        held: 5,
+        pending: 3,
+        late: 7,
+        late_shape: Shape {
+            records: 7,
+            body: 120,
+            holes: 4,
+            hole_bytes: 90,
+            ..Shape::default()
+        },
+        pending_shape: Shape {
+            records: 3,
+            body: 30,
+            holes: 1,
+            hole_bytes: 10,
+            ..Shape::default()
+        },
+        record: Shape {
+            records: 1,
+            captures: Seqs {
+                elements: 2,
+                sequences: 1,
+            },
+            capture_bytes: 64,
+            ..Shape::default()
+        },
+        kept: Kept {
+            keys: 33,
+            captures: 2,
+            capture_bytes: 50,
+        },
+        ..Peaks::default()
+    };
+    let mut header = fixture::header();
+    header.profile.sources = 2;
+    let fitted = fit::<RealClock, _>(
+        Plan::assumed(Arc::new(header), peaks.clone()),
+        0,
+        Arc::new(Costly(Capped { cap: 8, needed: 1 })),
+        Journal::new(64, 123),
+        Memory::declared(PLENTY),
+        Limit::assumed(Some((PLENTY, 0)), None),
+    )
+    .unwrap();
+    let terms = &fitted.fit().terms;
+    let each =
+        |part: Part| -> Vec<Term> { terms.iter().filter(|t| t.part == part).copied().collect() };
+    let one = |part: Part| -> (u64, u64, u64) {
+        let v = each(part);
+        assert_eq!(v.len(), 1, "{part:?}");
+        (v[0].count, v[0].cost, v[0].rest)
+    };
+    // The shell's share of the late attempts: its copies of their holes, at
+    // the late shape.
+    let parts = attempt_parts(&peaks.late_shape);
+    assert!(parts > 0 && parts != attempt_parts(&peaks.pending_shape));
+    assert_eq!(one(Part::ShellAttempts), (7, ATTEMPT, parts));
+    // The carrier's own of them, at the late shape.
+    let (own, classes) = OWN.priced(&peaks.late_shape);
+    assert!(classes > 0 && (own, classes) != OWN.priced(&peaks.pending_shape));
+    assert_eq!(one(Part::CarrierAttempts), (7, own, classes));
+    // A source's keeping of one answer, at the record's shape.
+    let keeping = ending(&peaks.record);
+    assert!(keeping > 0);
+    let kept_by_sources = each(Part::Keeping);
+    assert_eq!(kept_by_sources.len(), 2);
+    assert!(
+        kept_by_sources
+            .iter()
+            .all(|t| (t.count, t.cost, t.rest) == (1, keeping, 0)),
+        "{kept_by_sources:?}"
+    );
+    // What the held keep once ended, the machine's count of it.
+    let kept = ascetic_ddd_scheduler::fits::counts(&peaks).keeping;
+    assert!(kept > 0);
+    assert_eq!(one(Part::Kept), (1, 0, kept));
+}
+
 /// K2b-7e-2b-3e-2c: the fit prices the journal its host configured — the
 /// sampler's bytes where it samples and not where it does not, the probe's
 /// stated read where it samples with one, none else, the host's word.
