@@ -967,6 +967,7 @@ fn rest_script(
             _ => None,
         };
         sim::Attempt {
+            code: None,
             after,
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),

@@ -59,6 +59,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
             _ => Some(u64::MAX / 4),
         };
         Attempt {
+            code: None,
             after,
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
@@ -75,6 +76,7 @@ type Script = dyn Fn(u64, u32, &Record) -> Attempt;
 /// schedule (ADR-0047 K1e-2).
 fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
     move |line, _, r| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(ascetic_ddd_command_log::plan::timeout(&header, &r.action)),
@@ -1006,6 +1008,7 @@ fn late_wakes_are_the_harness_s_lateness() {
                 ),
             };
             Attempt {
+                code: None,
                 after: None,
                 sent_after: draw("sent", 50),
                 answer_after: Some(draw("answer", 300)),

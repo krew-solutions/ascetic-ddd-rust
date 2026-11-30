@@ -51,6 +51,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
             _ => Some(u64::MAX / 4),
         };
         Attempt {
+            code: None,
             after,
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
@@ -63,6 +64,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
 /// own bound's schedule): a call's window used whole.
 fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
     move |line, _, r| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(ascetic_ddd_command_log::plan::timeout(&header, &r.action)),

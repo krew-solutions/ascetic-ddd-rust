@@ -64,6 +64,7 @@ fn captures(r: &Record) -> Vec<Captured> {
 
 fn expected_after(latency: u64) -> impl Fn(u64, u32, &Record) -> Attempt {
     move |_, _, r| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(latency),
@@ -112,6 +113,7 @@ fn scripted(line: u64, attempt: u32, r: &Record) -> Attempt {
         .at(line)
         .at(u64::from(attempt));
     Attempt {
+        code: None,
         after: None,
         sent_after: k.child("sent").unit().raw() % 200,
         answer_after: Some(k.child("answer").unit().raw() % 2_000),
@@ -174,6 +176,7 @@ fn a_dependency_is_met_by_its_strength() {
     let after_a = |on: On| vec![a.clone(), after(step(b.clone(), 10), &a.step, on)];
     // a sends at 50 and answers at 150.
     let slow = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: if line == 2 { 50 } else { 0 },
         answer_after: Some(if line == 2 { 100 } else { 0 }),
@@ -186,6 +189,7 @@ fn a_dependency_is_met_by_its_strength() {
     assert_eq!(entry(&settled.entries, 3).intended, 150);
     // An unexpected end does not meet `Expected`: the dependent is skipped.
     let refused = |_: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(100),
@@ -230,6 +234,7 @@ fn a_barrier_waits_for_its_members_by_prefix() {
     let records = [member(1, 0), member(2, 10), holder, member(3, 30)];
     // The first member answers at 500, the others at once.
     let script = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(if line == 2 { 500 } else { 0 }),
@@ -272,6 +277,7 @@ fn a_stale_read_takes_its_producer_s_value() {
     );
     assert!(report.violations.is_empty(), "{:?}", report.violations);
     let by_line = |line: u64, _: u32, r: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(1),
@@ -301,6 +307,7 @@ fn an_attempt_is_resent_by_its_safety() {
     let records = [call("read", 1, 0, 0, 0)];
     let first = |j: Judgement| {
         move |_: u64, attempt: u32, _: &Record| Attempt {
+            code: None,
             after: None,
             sent_after: 0,
             answer_after: Some(10),
@@ -343,6 +350,7 @@ fn a_resend_waits_and_never_crowds_its_deadline() {
     let records = [call("read", 1, 0, 0, 0)];
     let refused = |j: Judgement, after: Option<u64>| {
         move |_: u64, attempt: u32, _: &Record| Attempt {
+            code: None,
             after: if attempt == 1 { after } else { None },
             sent_after: 0,
             // The resend answered at once, within the tightest deadline.
@@ -586,6 +594,7 @@ fn a_skip_names_the_dependency_that_failed_first() {
         On::Expected,
     );
     let refused = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(if line == 2 { 500 } else { 100 }),
@@ -604,6 +613,7 @@ fn a_skip_names_the_dependency_that_failed_first() {
 fn polls_keep_to_their_grid() {
     let r = polling(1, 0, 0, 100, 450);
     let not_yet = |_: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(0),
@@ -623,6 +633,7 @@ fn polls_keep_to_their_grid() {
 fn an_observation_read_late_polls_on_its_plan_s_grid() {
     use ascetic_ddd_scheduler::sim::run_reading;
     let not_yet = |_: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(0),
@@ -645,6 +656,7 @@ fn an_observation_read_late_polls_on_its_plan_s_grid() {
 fn observations_read_late_together_keep_their_own_grids() {
     use ascetic_ddd_scheduler::sim::run_reading;
     let not_yet = |_: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(0),
@@ -692,6 +704,7 @@ fn a_holder_is_skipped_by_a_member_failed_past_the_prefix() {
     };
     let records = [member(1, 0), member(2, 5), holder];
     let script = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(if line == 2 { 50 } else { 5 }),
@@ -717,6 +730,7 @@ fn a_late_wake_ends_its_step_as_it_stands() {
     use ascetic_ddd_scheduler::sim::run_waking_late;
     let records = [call("read", 1, 0, 0, 0)];
     let refused = |_: u64, attempt: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(if attempt == 1 { 10 } else { 1 }),
@@ -743,6 +757,7 @@ fn a_late_wake_ends_its_step_as_it_stands() {
     assert_eq!(ended(2), (End::Unexpected, 1, 10 + RESEND + 2));
     // A poll on a grid of 1,000 to 2,500, its next taken at 2,600.
     let not_yet = |_: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(10),
@@ -788,6 +803,7 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
     ] {
         let records = [member(1, 0), member(2, 0), holder.clone()];
         let script = move |line: u64, _: u32, _: &Record| Attempt {
+            code: None,
             after: None,
             sent_after: 0,
             answer_after: Some(if line == 2 { first } else { second }),
@@ -822,6 +838,7 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
     };
     let records = [z, x, d];
     let script = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(100),
@@ -849,6 +866,7 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
 fn a_skip_is_never_before_its_own_read() {
     use ascetic_ddd_scheduler::sim::run_waking_late;
     let not_yet = |line: u64, _: u32, _: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(10),

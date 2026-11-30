@@ -94,6 +94,7 @@ fn captures(r: &Record, line: u64) -> Vec<Captured> {
 /// An attempt: its bytes leave after `sent`, its answer `after` later.
 fn answered(sent: u64, after: Option<u64>, judgement: Judgement) -> Attempt {
     Attempt {
+        code: None,
         after: None,
         sent_after: sent,
         answer_after: after,

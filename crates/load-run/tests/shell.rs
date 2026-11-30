@@ -129,7 +129,18 @@ fn script(
             2 => Some(RESEND * 3 + draw("by", 500)),
             _ => Some(u64::MAX / 4),
         };
+        // A problem's code: a dotted name the journal takes in, or a text it
+        // does not (K2b-7e-6b-2c-4) — the shell's carrier reports either as
+        // `sim` does.
+        let code = match draw("code", 4) {
+            0 => Some(ascetic_ddd_scheduler::machine::Code::of(
+                "problem.rate_limited",
+            )),
+            1 => Some(ascetic_ddd_scheduler::machine::Code::of(&"x".repeat(80))),
+            _ => None,
+        };
         sim::Attempt {
+            code,
             after,
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
@@ -141,6 +152,7 @@ fn script(
 /// Every attempt sent at once and answered as expected at its deadline.
 fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> sim::Attempt + Send + Sync {
     move |line, _, r| sim::Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(ascetic_ddd_command_log::plan::timeout(&header, &r.action)),
@@ -305,6 +317,7 @@ fn a_line_after_an_idle_gap_is_read_on_time() {
     let records = vec![call("read", 1, 0, 0, 0), call("read", 2, 0, 1_000_000, 0)];
     let header = header();
     let quick: Arc<Script> = Arc::new(|_, _, _| sim::Attempt {
+        code: None,
         after: None,
         sent_after: 5,
         answer_after: Some(20),
@@ -587,6 +600,7 @@ fn stress<C: Clock>(make: impl Fn(u64) -> C, seeds: u64, calls: u64) {
             let k = root.at(line).at(u64::from(attempt));
             let draw = |label: &str, m: u64| k.child(label).unit().raw() % m;
             sim::Attempt {
+                code: None,
                 after: None,
                 sent_after: draw("sent", 100),
                 answer_after: Some(draw("answer", 400)),
@@ -703,6 +717,7 @@ fn stamps(lines: &[journal::Line]) -> Vec<u64> {
 fn an_answer_being_judged_holds_the_machine_s_own_work() {
     let records = vec![call("read", 1, 0, 0, 0), call("read", 2, 0, 120, 0)];
     let quick: Arc<Script> = Arc::new(|_, _, _| sim::Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(100),
@@ -1239,6 +1254,7 @@ fn a_log_failing_mid_run_stops_it() {
             error: Some(error),
         };
         let quick: Arc<Script> = Arc::new(|_, _, _| sim::Attempt {
+            code: None,
             after: None,
             sent_after: 5,
             answer_after: Some(20),
@@ -1581,6 +1597,7 @@ impl Carrier<VirtualClock> for Leaving {
 fn a_source_with_no_runtime_stops_the_run_at_its_dispatch() {
     let records = vec![call("read", 1, 0, 0, 1)];
     let quick: Arc<Script> = Arc::new(|_, _, _| sim::Attempt {
+        code: None,
         after: None,
         sent_after: 5,
         answer_after: Some(20),
@@ -1686,6 +1703,7 @@ fn a_path_connected_off_its_attempt_is_a_fault() {
 /// A read capturing its group's ETag, answered at once as `taken` says.
 fn capturing(taken: impl Fn(&Record) -> Vec<Captured> + Send + Sync + 'static) -> Scripted {
     Scripted::new(Arc::new(move |_, _, r: &Record| sim::Attempt {
+        code: None,
         after: None,
         sent_after: 5,
         answer_after: Some(20),

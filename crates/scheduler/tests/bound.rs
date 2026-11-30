@@ -65,6 +65,7 @@ fn chains() -> Vec<Record> {
 /// Every attempt sent at once and answered expected `s` after — or never.
 fn stalled(s: Option<u64>) -> impl Fn(u64, u32, &Record) -> Attempt {
     move |_, _, _| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: s,
@@ -302,6 +303,7 @@ fn a_reader_lets_go_of_its_producer_when_its_release_is_decided() {
     let report = run_with(h.clone(), &records, &NoHost, 1_000);
     assert!(report.violations.is_empty(), "{:?}", report.violations);
     let script = |line: u64, _: u32, r: &Record| Attempt {
+        code: None,
         after: None,
         sent_after: 0,
         answer_after: Some(if line == 2 { 100 } else { 1_000 }),

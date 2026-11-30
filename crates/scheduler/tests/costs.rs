@@ -18,7 +18,7 @@ use ascetic_ddd_command_log::shape::{self, Shape};
 use ascetic_ddd_command_log::validate::{Kept, Peaks};
 use ascetic_ddd_scheduler::fits;
 use ascetic_ddd_scheduler::journal::JOURNAL_VERSION;
-use ascetic_ddd_scheduler::machine::Judgement;
+use ascetic_ddd_scheduler::machine::{self, Judgement};
 use ascetic_ddd_scheduler::sim::{Attempt, Run, run_streaming};
 use fixture::*;
 
@@ -91,7 +91,17 @@ enum Kind {
     /// A REST read, then reads each awaiting it expected: released by its
     /// end, at one instant (K2b-7e-6b-2b).
     FanOut,
+    /// A host call answered Unexpected with a problem code of
+    /// [`machine::CODE`] bytes: the heaviest an answer's facts hold
+    /// (K2b-7e-6b-2c-4).
+    HostCoded,
+    /// A REST read answered so.
+    ReadCoded,
 }
+
+/// A problem code of [`machine::CODE`] bytes, a dotted name the journal
+/// takes in.
+const CODED: &str = "problem.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
 /// One plan of `lines` steps of `kind` a line every `every` µs from `start` —
 /// all at one instant when `every` is 0 —, through `sim` with every answer
@@ -127,7 +137,8 @@ fn costs(
                     at,
                 )
             }
-            Kind::Read => call("read", i, 0, at, 0),
+            Kind::Read | Kind::ReadCoded => call("read", i, 0, at, 0),
+            Kind::HostCoded => step(id("device", i, "call", 0), at),
             Kind::FanOut if i == 0 => call("read", 0, 0, at, 0),
             Kind::FanOut => after(
                 call("read", i, 0, at, 0),
@@ -201,20 +212,26 @@ fn costs(
     drop(records);
     // A writer's value: the largest a capture holds.
     let value = vec![b'a'; fits::VALUE as usize];
+    let coded = matches!(kind, Kind::HostCoded | Kind::ReadCoded);
     let script = move |_: u64, _: u32, r: &Record| Attempt {
+        code: coded.then(|| machine::Code::of(CODED)),
         after: None,
         sent_after: 0,
         answer_after: Some(if r.capture.is_empty() { answer } else { 10 }),
-        judgement: Judgement::Expected(
-            r.capture
-                .iter()
-                .map(|c| Captured {
-                    subject: c.subject.clone(),
-                    slot: c.slot.clone(),
-                    value: value.clone(),
-                })
-                .collect(),
-        ),
+        judgement: if coded {
+            Judgement::Unexpected
+        } else {
+            Judgement::Expected(
+                r.capture
+                    .iter()
+                    .map(|c| Captured {
+                        subject: c.subject.clone(),
+                        slot: c.slot.clone(),
+                        value: value.clone(),
+                    })
+                    .collect(),
+            )
+        },
     };
     let before = NOW.load(Relaxed);
     PEAK.store(before, Relaxed);
@@ -278,6 +295,7 @@ fn costs(
 fn the_machine_holds_no_more_than_fits_counts() {
     let mut over = Vec::new();
     let mut live: Vec<(&str, u64, usize, u64)> = Vec::new();
+    let mut peaks = std::collections::BTreeMap::new();
     // Each row's counts just past a power of two where a container grows
     // with them — a block moved holds the old and the new at once — or
     // read ahead and released at one instant, a burst of outputs and inputs.
@@ -349,6 +367,15 @@ fn the_machine_holds_no_more_than_fits_counts() {
             host,
         ),
         (
+            "host calls answered Unexpected at one instant, 64-byte codes",
+            32_769,
+            10_000,
+            0,
+            0,
+            1_000,
+            Kind::HostCoded,
+        ),
+        (
             "REST reads sent and answered at one instant",
             32_769,
             10_000,
@@ -356,6 +383,15 @@ fn the_machine_holds_no_more_than_fits_counts() {
             0,
             1_000,
             Kind::Read,
+        ),
+        (
+            "REST reads answered Unexpected at one instant, 64-byte codes",
+            32_769,
+            10_000,
+            0,
+            0,
+            1_000,
+            Kind::ReadCoded,
         ),
         (
             "REST updates of 4 KiB bodies sent and answered at one instant",
@@ -452,6 +488,7 @@ fn the_machine_holds_no_more_than_fits_counts() {
         ),
     ] {
         let (peak, ran, needed, residue) = costs(lines, start, every, answer, w, kind);
+        peaks.insert(name, peak);
         // A row whose steps are held and pending alike measures a live step.
         if ran.held == ran.pending && ran.pending > 1 {
             let each = residue / ran.pending as u64;
@@ -483,6 +520,27 @@ fn the_machine_holds_no_more_than_fits_counts() {
             over.push(format!("{name}: {peak} B held, {needed} counted"));
         }
     }
+    // The coded rows are not inert (K2b-7e-6b-2c-4): each holds its codeless
+    // twin's peak and one code a step, `machine::CODE` bytes, exactly — a
+    // code dropped, shortened or held twice is red.
+    assert_eq!(CODED.len(), machine::CODE);
+    assert!(machine::Code::of(CODED).name().is_some());
+    for (coded, twin) in [
+        (
+            "host calls answered Unexpected at one instant, 64-byte codes",
+            "host calls sent and answered at one instant",
+        ),
+        (
+            "REST reads answered Unexpected at one instant, 64-byte codes",
+            "REST reads sent and answered at one instant",
+        ),
+    ] {
+        assert_eq!(
+            peaks[coded].checked_sub(peaks[twin]),
+            Some(machine::CODE * 32_769),
+            "{coded} against {twin}"
+        );
+    }
     // `LIVE_CELL`'s rule (fits.rs), on the worst live row: at least 1.2 times
     // its residue a step, and the row at least the floor of what is counted.
     // The floor is 0.75; 0.65 while journal 11 keeps the constant K2b-7e-6b-2
@@ -499,7 +557,10 @@ fn the_machine_holds_no_more_than_fits_counts() {
     );
     assert_eq!(
         (worst, live.len()),
-        ("host calls sent and answered at one instant", 11),
+        (
+            "host calls answered Unexpected at one instant, 64-byte codes",
+            13
+        ),
         "the worst live row, and how many measure one"
     );
     if each.saturating_mul(6) > fits::LIVE_CELL.saturating_mul(5) {

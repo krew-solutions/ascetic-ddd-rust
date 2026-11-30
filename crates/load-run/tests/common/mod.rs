@@ -104,6 +104,7 @@ impl<C: Clock> Carrier<C> for Scripted {
                     }
                     let seen = Seen {
                         after: s.after,
+                        code: s.code,
                         ..Seen::default()
                     };
                     a.ended(s.judgement, seen);

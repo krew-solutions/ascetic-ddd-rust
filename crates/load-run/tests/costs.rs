@@ -697,6 +697,7 @@ fn script(n: u64, seen: impl Fn() + Send + Sync + 'static) -> Arc<common::Script
             value.push(b'"');
             assert_eq!(value.len() as u64, VALUE);
             return sim::Attempt {
+                code: None,
                 sent_after: 0,
                 answer_after: Some(10),
                 judgement: Judgement::Expected(vec![Captured {
@@ -713,6 +714,7 @@ fn script(n: u64, seen: impl Fn() + Send + Sync + 'static) -> Arc<common::Script
             seen();
         }
         sim::Attempt {
+            code: None,
             sent_after: 0,
             answer_after: Some(if read { ANSWERED } else { 10 }),
             judgement: Judgement::Expected(vec![]),

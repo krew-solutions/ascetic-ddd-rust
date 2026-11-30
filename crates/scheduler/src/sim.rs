@@ -28,6 +28,9 @@ pub struct Attempt {
     /// Microseconds its answer's `Retry-After` asks for (ADR-0047 decision
     /// 15).
     pub after: Option<u64>,
+    /// Its answer's problem code, as the journal may carry it: the most an
+    /// answer's facts hold beside its judgement (ADR-0047 K2b-7e-6b-2c-4).
+    pub code: Option<Code>,
 }
 
 impl Attempt {
@@ -39,6 +42,7 @@ impl Attempt {
             answer_after: Some(latency),
             judgement: Judgement::Expected(vec![]),
             after: None,
+            code: None,
         }
     }
 }
@@ -233,6 +237,8 @@ enum Event {
         attempt: u32,
         judgement: Judgement,
         after: Option<u64>,
+        /// Its problem's code: boxed, rare, an event's size the others'.
+        code: Option<Box<Code>>,
         /// Its attempt's deadline, and the instant it was handed off: what a
         /// late answer carries (decision 17), as the shell's does.
         deadline: u64,
@@ -359,6 +365,7 @@ impl Timeline {
                     attempt,
                     judgement,
                     after,
+                    code,
                     deadline,
                     handed,
                 } => {
@@ -374,6 +381,7 @@ impl Timeline {
                     });
                     let seen = Seen {
                         after,
+                        code: code.map(|c| *c),
                         found: found.map(Box::new),
                         ..Seen::default()
                     };
@@ -395,7 +403,15 @@ impl Timeline {
     }
 }
 
-/// The answer of an attempt answered at `answered`, asking for `after`: on
+/// What an answer says: its judgement, the `Retry-After` it asks for, its
+/// problem's code.
+struct Said {
+    judgement: Judgement,
+    after: Option<u64>,
+    code: Option<Code>,
+}
+
+/// The answer of an attempt answered at `answered`, saying `said`: on
 /// the timeline if it comes by the deadline. `sim` models no answer past it:
 /// the frontier censors the attempt at its deadline.
 fn answer(
@@ -404,9 +420,13 @@ fn answer(
     attempt: u32,
     answered: Option<u64>,
     deadline: u64,
-    judgement: Judgement,
-    after: Option<u64>,
+    said: Said,
 ) {
+    let Said {
+        judgement,
+        after,
+        code,
+    } = said;
     if let Some(t) = answered
         && t <= deadline
     {
@@ -418,6 +438,7 @@ fn answer(
                 attempt,
                 judgement,
                 after,
+                code: code.map(Box::new),
                 deadline,
                 handed,
             },
@@ -458,8 +479,11 @@ impl Handler for Scripted<'_> {
             attempt,
             answered,
             deadline,
-            a.judgement,
-            a.after,
+            Said {
+                judgement: a.judgement,
+                after: a.after,
+                code: a.code,
+            },
         );
     }
 }
@@ -906,8 +930,11 @@ impl Handler for Stand<'_> {
                 attempt,
                 None,
                 deadline,
-                Judgement::Unknown,
-                None,
+                Said {
+                    judgement: Judgement::Unknown,
+                    after: None,
+                    code: None,
+                },
             );
             return;
         }
@@ -943,12 +970,15 @@ impl Handler for Stand<'_> {
                 attempt,
                 answered.then(|| arrived.saturating_add(back)),
                 deadline,
-                if answered {
-                    judgement
-                } else {
-                    Judgement::Unknown
+                Said {
+                    judgement: if answered {
+                        judgement
+                    } else {
+                        Judgement::Unknown
+                    },
+                    after: None,
+                    code: None,
                 },
-                None,
             );
         }
     }
