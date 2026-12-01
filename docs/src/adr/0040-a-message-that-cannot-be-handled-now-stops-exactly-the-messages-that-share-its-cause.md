@@ -754,3 +754,10 @@ S4: slice B (decision 9), with the fat-Tenant change's owner.
   § Owed 6–10 are answered in ADR-0042: the extent (a pause per process
   and channel), the holds counted by kind, the model rewritten, `park_held`
   withdrawn, and this ADR's own exits and canary mended.
+- 2026-12-01: Decision 3 amended by ADR-0048 for the opening end: a
+  policy's refusal of an unwrap (`Forbidden`) is the deployment's, never
+  the message's — the context is the stage's channel — and holds the row
+  over the stage under `kms.forbidden` instead of parking it for good. A
+  policy's drift, or a token revoked and read on a standby that had not
+  yet seen it, would otherwise park every row it meets. The sealing end is
+  unchanged.

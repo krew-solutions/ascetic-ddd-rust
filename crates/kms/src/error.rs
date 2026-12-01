@@ -1,6 +1,8 @@
 //! What can go wrong with keys.
 
 use std::fmt;
+#[cfg(feature = "vault")]
+use std::time::Duration;
 
 use ascetic_ddd_session::SessionError;
 
@@ -112,6 +114,166 @@ pub enum Error {
         /// What Vault said, joined; empty when it said nothing.
         message: String,
     },
+    /// The credential holds no token to send: its login failed, is still
+    /// in flight past the caller's wait, or the credential was closed
+    /// (seedwork ADR-0048). Of the moment: a login that fails now may land
+    /// later, and no login failure is a key's or a message's fault.
+    #[cfg(feature = "vault")]
+    Unauthenticated {
+        /// Why there is no token.
+        failure: LoginFailure,
+        /// When a login may be tried again, if the credential knows.
+        retry_after: Option<Duration>,
+    },
+}
+
+/// Why a credential holds no token (seedwork ADR-0048). Read by its status
+/// and its kind, never by the KMS's words, which a login's answer may echo
+/// a proof into.
+#[cfg(feature = "vault")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LoginFailure {
+    /// The KMS answered the login with a `4xx` (other than `412` and
+    /// `429`) to a proof that was fresh by the process's clock: the role,
+    /// the binding or the proof is not admitted.
+    #[non_exhaustive]
+    Refused {
+        /// The HTTP status.
+        status: u16,
+    },
+    /// The same refusal of a proof whose own expiry, read without
+    /// verifying it, is past by the process's clock: the proof was not
+    /// renewed where it is delivered — a projected token's mount, a node's
+    /// clock — rather than refused for what it says.
+    #[non_exhaustive]
+    ProofStale {
+        /// The HTTP status.
+        status: u16,
+    },
+    /// The KMS answered the login `412`, `429` or `5xx`: not consistent
+    /// yet, rate limited, sealed, failing over.
+    #[non_exhaustive]
+    Unavailable {
+        /// The HTTP status.
+        status: u16,
+    },
+    /// The KMS could not be reached.
+    Unreachable,
+    /// The login ran past its timeout.
+    Abandoned,
+    /// A login is in flight, and the caller's wait for it ended first.
+    Waiting,
+    /// The proof could not be read where it is delivered.
+    Proof,
+    /// The KMS answered the login `2xx` without a token or a lease.
+    Malformed,
+    /// The lease the KMS granted is shorter than the credential's floor —
+    /// a mount's `max_lease_ttl` below the role's TTL: logging in again so
+    /// often is refused rather than served.
+    #[non_exhaustive]
+    LeaseTooShort {
+        /// The lease granted, in seconds.
+        lease_seconds: u64,
+    },
+    /// The token the login gave was refused its own `lookup-self`: the
+    /// identity lacks the grant every token needs to be told alive from
+    /// dead, or the token was revoked at once.
+    Unverified,
+    /// No runtime would run the login.
+    Unspawned,
+    /// The credential was closed.
+    Closed,
+}
+
+#[cfg(feature = "vault")]
+impl LoginFailure {
+    /// Every outcome [`LoginFailure::outcome`] names, for a reader that
+    /// renders each series before the first failure.
+    pub const OUTCOMES: &'static [&'static str] = &[
+        "refused",
+        "proof_stale",
+        "unavailable",
+        "unreachable",
+        "abandoned",
+        "waiting",
+        "proof",
+        "malformed",
+        "lease_too_short",
+        "unverified",
+        "unspawned",
+        "closed",
+    ];
+
+    /// The failure's name, as a label: one of [`LoginFailure::OUTCOMES`].
+    #[must_use]
+    pub const fn outcome(self) -> &'static str {
+        match self {
+            LoginFailure::Refused { .. } => "refused",
+            LoginFailure::ProofStale { .. } => "proof_stale",
+            LoginFailure::Unavailable { .. } => "unavailable",
+            LoginFailure::Unreachable => "unreachable",
+            LoginFailure::Abandoned => "abandoned",
+            LoginFailure::Waiting => "waiting",
+            LoginFailure::Proof => "proof",
+            LoginFailure::Malformed => "malformed",
+            LoginFailure::LeaseTooShort { .. } => "lease_too_short",
+            LoginFailure::Unverified => "unverified",
+            LoginFailure::Unspawned => "unspawned",
+            LoginFailure::Closed => "closed",
+        }
+    }
+
+    /// Whether the failure is the identity's own: the KMS refused the
+    /// proof or the token it gave, or the proof cannot be read. Not when
+    /// the KMS, or the way to it, could not answer, nor when the proof was
+    /// merely stale (seedwork ADR-0048).
+    #[must_use]
+    pub const fn refuses(self) -> bool {
+        match self {
+            LoginFailure::Refused { .. } | LoginFailure::Proof | LoginFailure::Unverified => true,
+            LoginFailure::ProofStale { .. }
+            | LoginFailure::Unavailable { .. }
+            | LoginFailure::Unreachable
+            | LoginFailure::Abandoned
+            | LoginFailure::Waiting
+            | LoginFailure::Malformed
+            | LoginFailure::LeaseTooShort { .. }
+            | LoginFailure::Unspawned
+            | LoginFailure::Closed => false,
+        }
+    }
+}
+
+#[cfg(feature = "vault")]
+impl fmt::Display for LoginFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoginFailure::Refused { status } => write!(f, "the KMS refused the login ({status})"),
+            LoginFailure::ProofStale { status } => write!(
+                f,
+                "the KMS refused a proof already expired by this process's clock ({status})"
+            ),
+            LoginFailure::Unavailable { status } => {
+                write!(f, "the KMS could not serve the login now ({status})")
+            }
+            LoginFailure::Unreachable => write!(f, "the KMS could not be reached to log in"),
+            LoginFailure::Abandoned => write!(f, "the login ran past its timeout"),
+            LoginFailure::Waiting => write!(f, "a login is in flight past the caller's wait"),
+            LoginFailure::Proof => write!(f, "the proof could not be read"),
+            LoginFailure::Malformed => write!(f, "the KMS answered the login without a token"),
+            LoginFailure::LeaseTooShort { lease_seconds } => write!(
+                f,
+                "the KMS granted a lease of {lease_seconds} s, below the credential's floor"
+            ),
+            LoginFailure::Unverified => write!(
+                f,
+                "the token the login gave was refused its own lookup-self"
+            ),
+            LoginFailure::Unspawned => write!(f, "no runtime would run the login"),
+            LoginFailure::Closed => write!(f, "the credential is closed"),
+        }
+    }
 }
 
 /// What an [`Error`] means for whoever acts on it (seedwork ADR-0039
@@ -147,14 +309,37 @@ pub enum Class {
 
 impl Error {
     /// Whether this is a refusal of the caller's own credentials: a `403`
-    /// the key's read did not explain, a token expired or revoked.
+    /// under a token the KMS refused its own `lookup-self` — expired,
+    /// revoked, unknown — or a login the KMS refused (seedwork ADR-0048).
+    /// A `403` under a token the KMS says is alive is the policy's, and
+    /// reads as [`Error::Forbidden`]; a login that could not be served now
+    /// is of the moment, never the identity's.
     #[must_use]
     pub fn unauthorized(&self) -> bool {
-        #[cfg(feature = "vault")]
-        if let Error::Vault { status: 403, .. } = self {
-            return true;
+        match self {
+            #[cfg(feature = "vault")]
+            Error::Vault { status, .. } => *status == 403,
+            #[cfg(feature = "vault")]
+            Error::Unauthenticated { failure, .. } => failure.refuses(),
+            #[cfg(feature = "vault")]
+            Error::Transport(_) => false,
+            #[cfg(feature = "pg")]
+            Error::Database(_) | Error::Migration(_) => false,
+            Error::KekNotFound { .. }
+            | Error::Decrypt
+            | Error::WrongKeyVersion { .. }
+            | Error::NoKeyOfVersion(_)
+            | Error::SigningKeyNotFound { .. }
+            | Error::MacKeyNotFound { .. }
+            | Error::InvalidSignature
+            | Error::UnsupportedAlgorithm(_)
+            | Error::Malformed(_)
+            | Error::Conflict { .. }
+            | Error::Forbidden { .. }
+            | Error::Unsupported(_)
+            | Error::Entropy(_)
+            | Error::Session(_) => false,
         }
-        false
     }
 
     /// What this error means for whoever acts on it.
@@ -210,6 +395,11 @@ impl Error {
             } => Class::Unavailable,
             #[cfg(feature = "vault")]
             Error::Vault { .. } => Class::Moment,
+            // No token to send, whatever the reason: no key is gone and no
+            // request is at fault; a login that fails now may land later
+            // (seedwork ADR-0048).
+            #[cfg(feature = "vault")]
+            Error::Unauthenticated { .. } => Class::Unavailable,
         }
     }
 }
@@ -275,6 +465,8 @@ impl fmt::Display for Error {
                 message,
                 ..
             } => write!(f, "vault: {status} for {method}: {message}"),
+            #[cfg(feature = "vault")]
+            Error::Unauthenticated { failure, .. } => write!(f, "no KMS token: {failure}"),
         }
     }
 }
@@ -339,6 +531,8 @@ mod tests {
             Error::Transport(_) => 16,
             #[cfg(feature = "vault")]
             Error::Vault { .. } => 17,
+            #[cfg(feature = "vault")]
+            Error::Unauthenticated { .. } => 18,
         }
     }
 
@@ -481,5 +675,103 @@ mod tests {
             assert_eq!(vault(status).class(), class, "{status}");
         }
         assert_eq!(Error::Transport("reset".into()).class(), Class::Unavailable);
+    }
+
+    /// Every login failure, by an exhaustive match: a failure added without
+    /// a case below fails to compile here first.
+    #[cfg(feature = "vault")]
+    fn failures() -> Vec<LoginFailure> {
+        let all = vec![
+            LoginFailure::Refused { status: 400 },
+            LoginFailure::ProofStale { status: 400 },
+            LoginFailure::Unavailable { status: 503 },
+            LoginFailure::Unreachable,
+            LoginFailure::Abandoned,
+            LoginFailure::Waiting,
+            LoginFailure::Proof,
+            LoginFailure::Malformed,
+            LoginFailure::LeaseTooShort { lease_seconds: 10 },
+            LoginFailure::Unverified,
+            LoginFailure::Unspawned,
+            LoginFailure::Closed,
+        ];
+        for failure in &all {
+            match failure {
+                LoginFailure::Refused { .. }
+                | LoginFailure::ProofStale { .. }
+                | LoginFailure::Unavailable { .. }
+                | LoginFailure::Unreachable
+                | LoginFailure::Abandoned
+                | LoginFailure::Waiting
+                | LoginFailure::Proof
+                | LoginFailure::Malformed
+                | LoginFailure::LeaseTooShort { .. }
+                | LoginFailure::Unverified
+                | LoginFailure::Unspawned
+                | LoginFailure::Closed => {}
+            }
+        }
+        all
+    }
+
+    /// No login failure parks a message or reads as a key gone: each is
+    /// of the moment, whatever its cause (seedwork ADR-0048).
+    #[cfg(feature = "vault")]
+    #[test]
+    fn the_class_of_every_login_failure_is_unavailable() {
+        for failure in failures() {
+            let error = Error::Unauthenticated {
+                failure,
+                retry_after: None,
+            };
+            assert_eq!(error.class(), Class::Unavailable, "{failure:?}");
+        }
+    }
+
+    /// Only a refusal of the identity is unauthorized: the KMS refused the
+    /// proof or the token it gave, or the proof cannot be read. A KMS that
+    /// could not answer, a stale proof, a wait that ended, are not — an
+    /// alert on refusals would blame the binding for an outage.
+    #[cfg(feature = "vault")]
+    #[test]
+    fn only_a_refusal_of_the_identity_is_unauthorized() {
+        for failure in failures() {
+            let expected = matches!(
+                failure,
+                LoginFailure::Refused { .. } | LoginFailure::Proof | LoginFailure::Unverified
+            );
+            let error = Error::Unauthenticated {
+                failure,
+                retry_after: None,
+            };
+            assert_eq!(error.unauthorized(), expected, "{failure:?}");
+        }
+        let vault = |status| Error::Vault {
+            status,
+            method: "POST",
+            path: "/encrypt/k".to_owned(),
+            message: String::new(),
+        };
+        assert!(vault(403).unauthorized());
+        assert!(!vault(400).unauthorized());
+        assert!(!vault(503).unauthorized());
+        assert!(!Error::Transport("reset".into()).unauthorized());
+        assert!(
+            !Error::Forbidden {
+                tenant_id: "t".to_owned(),
+                operation: "encrypt"
+            }
+            .unauthorized()
+        );
+    }
+
+    /// Each failure has its own label, and the list names every one.
+    #[cfg(feature = "vault")]
+    #[test]
+    fn every_login_failure_has_its_own_outcome() {
+        let named: Vec<&str> = failures().into_iter().map(LoginFailure::outcome).collect();
+        assert_eq!(named, LoginFailure::OUTCOMES);
+        let distinct: std::collections::BTreeSet<&str> = named.iter().copied().collect();
+        assert_eq!(distinct.len(), named.len());
     }
 }

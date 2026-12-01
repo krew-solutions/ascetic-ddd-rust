@@ -24,6 +24,9 @@ vault = ["dep:base64", "dep:futures", "dep:percent-encoding", "dep:serde_json", 
 # `VaultTransport` for `reqwest::Client`. TLS is the application's choice: enable a
 # `reqwest` TLS feature downstream.
 reqwest = ["vault", "dep:reqwest"]
+# A credential that logs in to Vault itself and keeps its token alive: the
+# login's pure core and its shell on tokio's runtime and clock (ADR-0048).
+login = ["vault", "dep:tokio"]
 
 [dependencies]
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
@@ -39,8 +42,10 @@ percent-encoding = { version = "2.3", optional = true }
 reqwest = { version = "0.13", optional = true, default-features = false, features = ["json"] }
 serde_json = { workspace = true, optional = true }
 sha2 = "0.10"
+tokio = { version = "1.53.1", optional = true, features = ["rt", "sync", "time"] }
 tokio-postgres = { version = "0.7.18", optional = true }
 zeroize = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+proptest = "1"
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }

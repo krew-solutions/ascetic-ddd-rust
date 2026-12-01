@@ -1,0 +1,8 @@
+# A credential's login keeps time by tokio's clock alone, which a test pauses
+# and moves (ADR-0048, as dek's ADR-0039 decision 11): the standard library's
+# is refused here.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "time is tokio's: `tokio::time::Instant::now()` (ADR-0048)" },
+    { path = "std::time::Instant::elapsed", reason = "time is tokio's: `tokio::time::Instant::now()` (ADR-0048)" },
+    { path = "std::time::SystemTime::now", reason = "a credential keeps no wall clock (ADR-0048)" },
+]

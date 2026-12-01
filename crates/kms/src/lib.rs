@@ -16,6 +16,8 @@ pub use crate::domain::{
     Aes256Gcm, Algorithm, Cipher, Kek, Key, KeyLabel, MASTER_KEY_VERSION, Mac, MacKey, MasterKey,
     PublicKey, PublicKeyring, Signature, SignatureAlgorithm, SigningKey, WrappedKey,
 };
+#[cfg(feature = "vault")]
+pub use crate::error::LoginFailure;
 pub use crate::error::{BoxError, Class, Error};
 #[cfg(feature = "pg")]
 pub use crate::pg::PgKeyManagementService;
@@ -24,4 +26,4 @@ pub use crate::port::{
     PublicKeyService, SigningKeyCustody, SigningService,
 };
 #[cfg(feature = "vault")]
-pub use crate::vault::VaultTransitService;
+pub use crate::vault::{Credential, Token, VaultTransitService};

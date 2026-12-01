@@ -3,12 +3,20 @@
 use super::transport::{VaultRequest, VaultResponse, VaultTransport};
 use crate::error::BoxError;
 
+/// The `X-Vault-Token` header of `token`, marked sensitive: `reqwest` and
+/// `http` then write it as `Sensitive` in their `Debug` (seedwork ADR-0048).
+fn token_header(token: &str) -> Result<reqwest::header::HeaderValue, BoxError> {
+    let mut value = reqwest::header::HeaderValue::from_str(token)?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
 impl VaultTransport for reqwest::Client {
     async fn send(&self, request: VaultRequest<'_>) -> Result<VaultResponse, BoxError> {
         let method = reqwest::Method::from_bytes(request.method.as_bytes())?;
         let mut builder = self
             .request(method, &request.url)
-            .header("X-Vault-Token", request.token);
+            .header("X-Vault-Token", token_header(request.token)?);
         if let Some(body) = &request.body {
             builder = builder.json(body);
         }
@@ -25,7 +33,7 @@ impl VaultTransport for reqwest::Client {
             "" => None,
             json => Some(serde_json::from_str(json)?),
         };
-        Ok(VaultResponse { status, body })
+        Ok(VaultResponse::new(status, body))
     }
 }
 
@@ -39,16 +47,32 @@ mod tests {
     async fn a_refused_call_names_no_url() {
         const TENANT: &str = "0190a01a-7e5b-7d80-a000-00000000e001";
         let refused = reqwest::Client::new()
-            .send(VaultRequest {
-                method: "POST",
-                url: format!("ftp://vault:8200/v1/transit-bus/datakey/plaintext/{TENANT}"),
-                token: "a-token-nobody-reads",
-                body: None,
-            })
+            .send(VaultRequest::new(
+                "POST",
+                format!("ftp://vault:8200/v1/transit-bus/datakey/plaintext/{TENANT}"),
+                "a-token-nobody-reads",
+                None,
+            ))
             .await
             .expect_err("an ftp URL is refused");
         let text = format!("{refused} {refused:?}");
         assert!(!text.contains(TENANT), "{text}");
         assert!(!text.contains("ftp://"), "{text}");
+    }
+
+    /// The token's header is sensitive, so that no `Debug` of a request
+    /// built from it shows it (seedwork ADR-0048).
+    #[test]
+    fn the_token_s_header_is_sensitive() {
+        let value = token_header("s.the-token").unwrap();
+        assert!(value.is_sensitive());
+        assert!(!format!("{value:?}").contains("s.the-token"));
+        let request = reqwest::Client::new()
+            .get("https://vault:8200/v1/sys/health")
+            .header("X-Vault-Token", value)
+            .build()
+            .unwrap();
+        assert!(request.headers()["x-vault-token"].is_sensitive());
+        assert!(!format!("{request:?}").contains("s.the-token"));
     }
 }

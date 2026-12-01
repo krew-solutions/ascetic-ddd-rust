@@ -242,12 +242,31 @@ time to live is the bound, so a shredded tenant's keys open for that long at
 most, which is the price, with keys held in memory for that long.
 
 `VaultTransitService` (feature `vault`) leaves keys and cryptography to
-Vault; the wrapped DEK is Vault's ciphertext text as bytes. The HTTP client is
-the session's, `HttpAccess`, and every call goes through the session so its
-observer times it; the client speaks to Vault through `VaultTransport`,
-implemented for `reqwest::Client` under the `reqwest` feature (TLS is the
-application's choice of `reqwest` feature) and for any other client by the
-application. The same struct serves all three ports, over one mount, telling
+Vault; the wrapped DEK is Vault's ciphertext text as bytes. It speaks under a
+`Credential` (ADR-0048): the KMS's address, its tokens, and the transport
+they go out through. `Credential::fixed` is a token given once, sent through
+the session's client — for tests and development; `vault::login::start`
+(feature `login`) is a credential that logs in itself with a `Proof` the
+application reads anew at each login — an AppRole `secret_id`, a JWT, a
+Kubernetes service account's token, a client certificate — renews its token
+ahead of the lease, revokes the one it replaced, backs off a failed login,
+and sends every call through a transport the application builds for the KMS
+alone. A process holds one credential per KMS and shares it. Every call goes
+through the session so that its observer times it; a client speaks to Vault
+through `VaultTransport`, implemented for `reqwest::Client` under the
+`reqwest` feature (TLS is the application's choice of `reqwest` feature) and
+for any other client by the application.
+
+An operation takes one token and sends every call of its own under it: the
+call, the read that explains a refusal, the steps that follow. A `403` is
+read first by the token's own `lookup-self`, which every service's policy
+grants: refused there, the token is dead — expired, revoked, unknown — and
+the operation runs once more under a newer token, when the credential has
+one; answered, the `403` is the policy's, `Forbidden`. A login that fails is
+`Error::Unauthenticated`, of the class `Unavailable` whatever its cause:
+no login failure is a key gone or a message's fault.
+
+The same struct serves all three ports, over one mount, telling
 a tenant's keys apart by name: the KEK is the tenant's id (what the Python and
 Go ports name), a signing key `{tenant}.sign.{algorithm}` (Transit types
 `ed25519`, `ecdsa-p256`), a MAC key `{tenant}.mac.{purpose}` (type `hmac`).
@@ -334,9 +353,11 @@ with its first user.
 * Sealing can fail — the operating system may give no randomness — so
   `Cipher::encrypt` returns a `Result`, as Go's does; keys are wiped when
   dropped and print no bytes.
-* The Vault adapter fixes no HTTP library: the session carries the client,
-  and `VaultTransport` is what the adapter needs of it. Vault's error text is
-  kept in `Error::Vault`.
+* The Vault adapter fixes no HTTP library: the session or the credential
+  carries the client, and `VaultTransport` is what the adapter needs of it.
+  Vault's error text is kept in `Error::Vault`.
+* A credential logs in to Vault itself and keeps its token alive
+  (ADR-0048); the sources take a token given once.
 * The signing and MAC ports, their tables `kms_signing_keys` and
   `kms_mac_keys`, and the Transit key names beside the KEK's are this
   port's; the sources have the KEK port only.
@@ -348,10 +369,15 @@ cargo test -p ascetic-ddd-kms                                    # keys and ciph
 ASCETIC_DDD_TEST_PG_URL=postgresql://user:pass@localhost/db \
     cargo test -p ascetic-ddd-kms --features pg -- --ignored    # PostgreSQL: KEKs, signing, MACs
 ASCETIC_DDD_TEST_VAULT_ADDR=http://localhost:8200 ASCETIC_DDD_TEST_VAULT_TOKEN=test-root-token \
-    cargo test -p ascetic-ddd-kms --features reqwest -- --ignored   # Vault Transit, a dev server
-cargo test -p ascetic-ddd-kms --features vault                        # in-memory keys; the Vault
-                                                                      # adapter's mapping, no server
+    cargo test -p ascetic-ddd-kms --all-features -- --ignored      # Vault Transit and logins, a dev server
+cargo test -p ascetic-ddd-kms --all-features                          # in-memory keys; the Vault
+                                                                      # adapter's mapping and a
+                                                                      # credential's login, no server
 ```
+
+The login's tests run against a Vault faked in memory under tokio's paused
+clock, and against a live Vault or OpenBao dev server (`make test-vault`,
+which CI runs on both).
 
 The Vault tests need the `transit` engine enabled on the dev server; the
 least-privilege and holder tests write a policy and a token under the dev
