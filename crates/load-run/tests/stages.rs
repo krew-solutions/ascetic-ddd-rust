@@ -633,6 +633,7 @@ fn replayed(
     let fitted = fit(
         plan,
         W,
+        ascetic_ddd_load_run::run::Lags::NONE,
         Arc::new(Gated {
             clock,
             gates: vec![],

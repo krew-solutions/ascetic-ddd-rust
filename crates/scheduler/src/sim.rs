@@ -99,6 +99,12 @@ pub struct Run {
     pub pending: usize,
     /// The barrier keys the machine kept by the end.
     pub barriers: usize,
+    /// What the machine held, and its steps read and not ended, as it took
+    /// each line, by line: the counts the plan's bound makes at that line's
+    /// read (ADR-0047 K1e-2) to be checked one read at a time — a run's
+    /// counts rise only at its reads (decision 23's amendment 11). Only with
+    /// the run's inputs kept: a streaming run holds what its rate holds.
+    pub reads: Vec<(Line, usize, usize)>,
     /// The journal's lines between its header and its trailer, as
     /// [`journal::events`] writes them: only with the run's inputs kept.
     pub journal: Vec<journal::Line>,
@@ -554,7 +560,7 @@ impl Handler for Scripted<'_> {
 }
 
 /// The machine against `handler`, the lines as `records` yields them; with
-/// `keep`, its entries, dispatches and inputs kept in the run.
+/// `keep`, its entries, dispatches, inputs and reads kept in the run.
 fn drive(
     header: Header,
     records: &mut dyn Iterator<Item = Arc<Record>>,
@@ -610,6 +616,7 @@ fn drive(
         resent: 0,
         pending: 0,
         barriers: 0,
+        reads: Vec::new(),
         journal: Vec::new(),
     };
     queue.push(0, Input::Wake);
@@ -678,6 +685,10 @@ fn drive(
                     reason: format!("the machine took more than {INPUTS} inputs: it loops"),
                 });
             }
+            let read = match &input {
+                Input::Line { line, .. } => Some(*line),
+                _ => None,
+            };
             let outputs = machine.step(at, input)?;
             if let Some(input) = &taken_input {
                 run.journal.extend(journal::events(at, input, &outputs));
@@ -743,6 +754,12 @@ fn drive(
             }
             run.held = run.held.max(machine.held());
             run.pending = run.pending.max(live.len());
+            // Not ended of the lines taken so far: a line queued at the
+            // same instant and not yet taken is not the machine's.
+            if keep && let Some(line) = read {
+                run.reads
+                    .push((line, machine.held(), live.range(..=line).count()));
+            }
             settle(t, &mut timeline, &mut frontier, &mut queue)?;
         }
     }

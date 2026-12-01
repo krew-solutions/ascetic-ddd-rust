@@ -1163,7 +1163,9 @@ pub enum Critical {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ended {
-    /// When the machine decided it.
+    /// When the machine took it: its judgement's instant, no earlier than
+    /// `ended`, the lag between them its taking lag (ADR-0047 decision 23's
+    /// amendments 10 and 11).
     #[serde(with = "u64s")]
     pub at: u64,
     /// Its line.

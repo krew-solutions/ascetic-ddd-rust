@@ -5,9 +5,12 @@
 (*                                                                         *)
 (* A command log is lines 1..N in the order of their planned instants.  A  *)
 (* reader gives them to the machine in that order, each no earlier than    *)
-(* its instant less the read-ahead L.  When a line is read, its step       *)
-(* dependencies bind through the window: the lines read whose instant is   *)
-(* within W behind the read cursor, the latest instant read, or retained.  *)
+(* its instant less the run's read-ahead LRun, at most the plan's L: the   *)
+(* horizon its bound counts at, what L leaves past LRun the lag a run may  *)
+(* take an end after the instant that dates it (decision 23's amendment    *)
+(* 11).  When a line is read, its step dependencies bind through the       *)
+(* window: the lines read whose instant is within W behind the read        *)
+(* cursor, the latest instant read, or retained.                           *)
 (* A barrier waits for its key's members read before its holder, by        *)
 (* prefix: per key and strength, how many members in line order met it,   *)
 (* the latest instant among them, and the first that ended otherwise than *)
@@ -75,6 +78,9 @@
 (*                       when taken, not at the deadline                    *)
 (*   SkipAtDispatch      a missing value's skip at the dispatch, not at the *)
 (*                       release                                            *)
+(*   ReadAtTheHorizon    a run reading as far ahead as the bound's        *)
+(*                       horizon, its answers judged late: no slack for   *)
+(*                       the lag                                          *)
 (* Every one is "none" in the decided design.                             *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
@@ -93,7 +99,8 @@ CONSTANTS
   Safety,      \* Safety[l]: "never", "not_taken" or "idempotent"
   Retained,    \* Retained[l]: kept by the window for the whole run
   W,           \* the window
-  L,           \* the read-ahead
+  L,           \* the plan's read-ahead: the horizon its bound counts at
+  LRun,        \* the run's read-ahead, at most L
   Lag,         \* the reader gives a line by its instant plus Lag
   Times,       \* the instants time takes
   Judgements,  \* what the handlers may answer
@@ -144,6 +151,7 @@ ASSUME \A l \in Lines : Producer[l] # 0 =>
 ASSUME \A l \in Lines : \A i \in Entries(l) : \A m \in Awaited(l, i) : At[l] >= At[m] + Think[l]
 ASSUME \A l \in Lines : Timeout[l] > 0
 ASSUME Floor > 0 /\ Jitter >= 0 /\ \A w \in Waits : w >= 0 /\ Judging >= 0
+ASSUME 0 <= LRun /\ LRun <= L
 
 VARIABLES
   rs,       \* rs[l]: when its resend falls due, or None (ADR-0047 decision 15)
@@ -289,7 +297,7 @@ SkipAt(l, why) == Max({ended[why[2]], read[l]})
 ReadLine ==
   /\ ~err
   /\ next <= N
-  /\ now >= At[next] - L
+  /\ now >= At[next] - (IF Mutant = "ReadAtTheHorizon" THEN L ELSE LRun)
   /\ LET l == next
          c == IF Mutant = "EvictByClock" THEN now ELSE At[l]
          k1 == {j \in kept : KeepAt(c, j)}

@@ -308,7 +308,10 @@ pub struct Peaks {
     /// attempts hold of their records is priced by them, at the run's build.
     pub pending_shape: Shape,
     /// The most steps not ended at once were every end a jitter later: the
-    /// handles a run holds past their deadline until their looks.
+    /// handles a run holds past their deadline until their closing looks, due
+    /// a microsecond past it and each allowed the jitter late — the look's
+    /// own lateness on its source's thread, not the taking lag, which the
+    /// read-ahead's horizon allows (ADR-0047 decision 23's amendment 11).
     pub late: u64,
     /// Their shapes, each count at its peak.
     pub late_shape: Shape,

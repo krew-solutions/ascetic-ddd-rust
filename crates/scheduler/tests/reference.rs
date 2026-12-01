@@ -1655,3 +1655,108 @@ fn conduct(k: &Key, j: u64) -> Conduct {
         decorated: draw("decorated", 2) == 0,
     }
 }
+
+/// Answers judged up to `most` after they arrive, a quarter at once.
+fn judging_within(seed: u64, log: &str, most: u64) -> impl Fn(u64, u32) -> u64 + use<> {
+    let root = Key::root(Seed(seed)).child(log).child("judging within");
+    move |line, attempt| {
+        let k = root.at(line).at(u64::from(attempt));
+        match k.child("none").unit().raw() % 4 {
+            0 => 0,
+            _ => 1 + k.child("by").unit().raw() % most.max(1),
+        }
+    }
+}
+
+/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): over the corpus and
+/// the stands, a run reading θ less far ahead than its header, its answers
+/// judged up to θ after they arrive, holds at every read no more than the
+/// plan's bound counts there — cells and steps not ended —, its reads within
+/// [at − L_run, at]; the same judging with no slack, the run reading as far
+/// ahead as its header, holds more somewhere, cells and steps not ended
+/// each: the slack is what allows the taking lag.
+#[test]
+fn the_read_ahead_s_slack_allows_the_taking_lag() {
+    use ascetic_ddd_scheduler::sim::run_judging;
+
+    let mut cases = Vec::new();
+    for (name, records) in fixture::corpus::logs() {
+        if name.matches('-').count() == 1 {
+            cases.push((
+                format!("{name}/short"),
+                fixture::corpus::short_header(),
+                records.clone(),
+            ));
+        }
+        cases.push((name, fixture::corpus::corpus_header(), records));
+    }
+    let (mut within, mut reads) = (0u64, 0u64);
+    let (mut past_held, mut past_pending) = (0u64, 0u64);
+    for (name, header, records) in cases {
+        let (report, bounds) = run_bounded(header.clone(), &records, &NoHost, 1_000);
+        if !report.violations.is_empty() {
+            continue;
+        }
+        let l = header.read_ahead;
+        let at = |line: u64| records[(line - 2) as usize].at;
+        let scripts: Vec<(u64, Box<Script>)> = vec![
+            (1, Box::new(script(1, &name))),
+            (2, Box::new(script(2, &name))),
+            (0, Box::new(at_deadline(header.clone()))),
+            (4, Box::new(refused(header.clone()))),
+        ];
+        for (seed, s) in scripts {
+            for theta in [l / 2, l] {
+                let j = judging_within(seed, &name, theta);
+                let ran = run_judging(header.clone(), &records, l - theta, &|_| 0, &j, &s).unwrap();
+                if ran
+                    .entries
+                    .iter()
+                    .all(|e| e.read.saturating_add(l - theta) >= at(e.line) && e.read <= at(e.line))
+                {
+                    within += 1;
+                    // Cells are made only at reads: the reads' counts reach
+                    // the run's peak.
+                    assert_eq!(
+                        ran.reads.iter().map(|r| r.1).max().unwrap_or(0),
+                        ran.held,
+                        "{name}/{seed}/θ {theta}: the reads' cells and the run's peak"
+                    );
+                    for &(line, held, pending) in &ran.reads {
+                        let [_, _, _, h, p] = bounds[(line - 2) as usize];
+                        assert!(
+                            held as u64 <= h && pending as u64 <= p,
+                            "{name}/{seed}/θ {theta}, line {line}: {held} held, {pending} not ended, \
+                             the bound's {h} and {p}"
+                        );
+                        reads += 1;
+                    }
+                }
+                // No slack: the witness.
+                let tight = run_judging(header.clone(), &records, l, &|_| 0, &j, &s).unwrap();
+                let over = |pick: fn(&(u64, usize, usize)) -> usize, of: usize| {
+                    tight
+                        .reads
+                        .iter()
+                        .any(|r| pick(r) as u64 > bounds[(r.0 - 2) as usize][of])
+                };
+                past_held += u64::from(over(|r| r.1, 3));
+                past_pending += u64::from(over(|r| r.2, 4));
+            }
+        }
+    }
+    eprintln!(
+        "the taking lag within the slack: {within} runs, {reads} reads within the bound; with no \
+         slack {past_held} runs held more, {past_pending} had more not ended"
+    );
+    // 3,096 runs and 19,136 reads when measured (K2b-7e-6b-5c): a stratum
+    // gone thin fails, not passes.
+    assert!(
+        within >= 3_000 && reads >= 18_000,
+        "{within} runs, {reads} reads"
+    );
+    assert!(
+        past_held > 0 && past_pending > 0,
+        "no run with no slack holds more: {past_held} and {past_pending}"
+    );
+}

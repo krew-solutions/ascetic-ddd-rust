@@ -29,7 +29,7 @@ use ascetic_ddd_load_run::clock::RealClock;
 use ascetic_ddd_load_run::live::{Limit, Live};
 use ascetic_ddd_load_run::memory::Memory;
 use ascetic_ddd_load_run::rest::{Config, RestCarrier};
-use ascetic_ddd_load_run::run::{admit, fit, run};
+use ascetic_ddd_load_run::run::{Lags, admit, fit, run};
 use ascetic_ddd_load_run::sink::Journal;
 use ascetic_ddd_load_run::source::Replayed;
 use ascetic_ddd_load_run::stand::{Route, Stand};
@@ -403,10 +403,14 @@ fn row() {
         .max()
         .map(|(b, _)| b)
         .expect("a scope with a finite memory.max");
+    // The plan's own read-ahead, its lags unstated: the row measures the
+    // memory the plan's counts price, its reads all at one instant 200 ms
+    // in, not a run's taking lag (ADR-0047 decision 23's amendment 11).
     let read_ahead = plan.header().read_ahead;
     let need = fit::<RealClock, _>(
         plan.clone(),
         read_ahead,
+        Lags::NONE,
         carrier(),
         journal(),
         Memory::declared(most),
@@ -418,6 +422,7 @@ fn row() {
     let fitted = fit::<RealClock, _>(
         plan,
         read_ahead,
+        Lags::NONE,
         carrier(),
         journal(),
         Memory::declared(need),

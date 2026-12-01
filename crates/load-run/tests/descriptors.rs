@@ -143,6 +143,7 @@ fn a_run_at_the_descriptors_bound_hits_no_emfile() {
         fit::<RealClock, _>(
             plan(),
             W,
+            ascetic_ddd_load_run::run::Lags::NONE,
             carrier(),
             Journal::new(64, 0),
             Memory::declared(1 << 40),

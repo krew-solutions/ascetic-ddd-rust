@@ -3,7 +3,9 @@
 //! upper bound — and what it holds under any uniform stall below it; a stand
 //! that never answers ends every step unknown within it; a reader late past a
 //! step's plan breaks the assumption it rests on; `fits` refuses at and past
-//! each boundary.
+//! each boundary; an end taken late holds what the bound counts within the
+//! read-ahead's slack, and past it what a wider horizon would (decision 23's
+//! amendment 11).
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
 // files to the machine, not to its tests (ADR-0047 K1e-3).
@@ -11,12 +13,12 @@
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
 
-use ascetic_ddd_command_log::record::{Header, On, Record};
+use ascetic_ddd_command_log::record::{Dep, Header, On, Record};
 use ascetic_ddd_command_log::shape::Shape;
 use ascetic_ddd_command_log::validate::{Kept, NoHost, Peaks};
 use ascetic_ddd_scheduler::fits::needed;
 use ascetic_ddd_scheduler::machine::{End, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run, run_judging};
 use fixture::*;
 
 /// T: every host call's timeout.
@@ -78,6 +80,35 @@ fn peaks(timeout: u64, records: &[Record]) -> Peaks {
     let report = run_with(plan_header(timeout), records, &NoHost, 1_000);
     assert!(report.violations.is_empty(), "{:?}", report.violations);
     report.peaks
+}
+
+/// The plan's own peaks with its header's read-ahead `horizon`.
+fn peaks_at(horizon: u64, records: &[Record]) -> Peaks {
+    let report = run_with(
+        Header {
+            read_ahead: horizon,
+            ..plan_header(T)
+        },
+        records,
+        &NoHost,
+        1_000,
+    );
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    report.peaks
+}
+
+/// Every attempt answered at its deadline, each answer judged `judging`
+/// after it arrives, the lines read `read_ahead` ahead.
+fn judged(read_ahead: u64, judging: &dyn Fn(u64, u32) -> u64, records: &[Record]) -> Run {
+    run_judging(
+        plan_header(T),
+        records,
+        read_ahead,
+        &|_| 0,
+        judging,
+        &stalled(Some(T)),
+    )
+    .unwrap()
 }
 
 fn ran(s: Option<u64>, records: &[Record]) -> Run {
@@ -447,4 +478,128 @@ fn the_counts_make_the_terms() {
             "{c:?} at a jitter of {jitter}"
         );
     }
+}
+
+/// Independent steps 317 µs apart: no end moves another's release, so an
+/// end taken late is the run's own instants shifted, nothing more.
+fn independent() -> Vec<Record> {
+    (0..120u64)
+        .map(|i| step(id("device", i, "alone", 0), 1 + i * 317))
+        .collect()
+}
+
+/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): the plan's bound,
+/// counted at its header's read-ahead L, allows a run reading θ less far
+/// ahead to take each end up to θ after the instant that dates it, read by
+/// read — exactly the bound's own where no end moves a release, the stall at
+/// every deadline binding; no more where one does, a dependent released late
+/// censored at its deadline —; an end taken δ later holds no more than the
+/// bound would count at a horizon δ further out, which the chains make more
+/// than the plan's own: the slack, no more.
+#[test]
+fn the_read_ahead_s_slack_allows_the_taking_lag_and_no_more() {
+    let alone = independent();
+    let own = peaks(T, &alone);
+    for theta in [0, L / 4, L / 2, L] {
+        let run = judged(L - theta, &|_, _| theta, &alone);
+        assert_eq!(
+            (run.held as u64, run.pending as u64),
+            (own.held, own.pending),
+            "θ = {theta}: the bound's own, exactly"
+        );
+    }
+    let records = chains();
+    let own = peaks(T, &records);
+    let (_, bounds) = run_bounded(plan_header(T), &records, &NoHost, 1_000);
+    for theta in [0, L / 4, L / 2, L] {
+        let run = judged(L - theta, &|_, _| theta, &records);
+        assert!(
+            run.held as u64 <= own.held && run.pending as u64 <= own.pending,
+            "θ = {theta}: {} and {} against the bound's {own:?}",
+            run.held,
+            run.pending
+        );
+        assert_eq!(
+            run.reads.iter().map(|r| r.1).max().unwrap_or(0),
+            run.held,
+            "θ = {theta}: the reads' cells reach the run's peak"
+        );
+        for &(line, held, pending) in &run.reads {
+            let [_, _, _, h, p] = bounds[(line - 2) as usize];
+            assert!(
+                held as u64 <= h && pending as u64 <= p,
+                "θ = {theta}, line {line}: {held} held, {pending} not ended, the bound's {h} and {p}"
+            );
+        }
+        let mut wider = false;
+        for past in [1, 500, 1_301, 3_107, 5_000] {
+            let run = judged(L - theta, &|_, _| theta + past, &records);
+            let at = peaks_at(L + past, &records);
+            assert!(
+                run.held as u64 <= at.held && run.pending as u64 <= at.pending,
+                "θ = {theta}, {past} past it: {} and {} against the bound at a horizon {past} further out, {at:?}",
+                run.held,
+                run.pending
+            );
+            wider |= run.held as u64 > own.held;
+        }
+        assert!(wider, "θ = {theta}: no lag past the slack held more");
+    }
+}
+
+/// Members of a barrier key 200 µs apart, every one answered at its
+/// deadline, and the key's holder after the last — over a span many
+/// timeouts long, so that the bound counts a window of them.
+fn members(n: u64) -> Vec<Record> {
+    let mut records: Vec<Record> = (0..n)
+        .map(|i| step(id("device", i, "managed", 0), 1 + i * 200))
+        .collect();
+    let mut holder = step(id("tenant", 1, "report", 0), 1 + n * 200);
+    holder.after.push(Dep::Each {
+        kind: "device".into(),
+        scope: vec![7],
+        label: "managed".into(),
+        n: 0,
+        on: On::Settled,
+        count: Some(n),
+    });
+    records.push(holder);
+    records
+}
+
+/// DS F1 of amendment 11's round: a barrier key frees its members in order,
+/// so one member's end taken past the read-ahead's slack holds the members
+/// planned after it that ended meanwhile — more the later it is taken —,
+/// what no count allows; within the slack, nothing past the bound.
+#[test]
+fn a_barrier_key_amplifies_a_taking_past_the_slack() {
+    let records = members(200);
+    let own = peaks(T, &records);
+    let (_, bounds) = run_bounded(plan_header(T), &records, &NoHost, 1_000);
+    let theta = L / 2;
+    // The first member judged at the slack, then past it.
+    let first = |lag: u64| move |line: u64, _: u32| if line == 2 { lag } else { 0 };
+    let within = judged(L - theta, &first(theta), &records);
+    assert!(
+        within.held as u64 <= own.held,
+        "{} held, {}",
+        within.held,
+        own.held
+    );
+    for &(line, held, _) in &within.reads {
+        assert!(held as u64 <= bounds[(line - 2) as usize][3], "line {line}");
+    }
+    let past: Vec<usize> = [theta + 1_000, theta + 2_000, theta + 4_000]
+        .into_iter()
+        .map(|lag| judged(L - theta, &first(lag), &records).held)
+        .collect();
+    eprintln!(
+        "a barrier's members held: the plan's {}, past the slack {past:?}",
+        own.held
+    );
+    assert!(
+        past[0] as u64 > own.held && past.windows(2).all(|w| w[0] < w[1]),
+        "{past:?} against the plan's {}",
+        own.held
+    );
 }

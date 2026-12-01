@@ -511,7 +511,8 @@ def scheduler(trace, out, events):
         "SPECIFICATION TraceSpec\nCONSTANTS\n"
         f"  N = {len(lines)}\n"
         + "".join(f"  {k[2:]} <- {k}\n" for k in consts)
-        + f"  W = {log['w']}\n  L = {log['read_ahead']}\n  Lag = {max(times) + 1}\n"
+        + f"  W = {log['w']}\n  L = {log['read_ahead']}\n  LRun = {log['read_ahead']}\n"
+        f"  Lag = {max(times) + 1}\n"
         "  Times <- TrTimes\n  Judgements <- TrJudgements\n"
         f"  MaxAttempts = {attempts + 1}\n"
         f"  Floor = {floor}\n  Jitter = {jitter}\n  Waits <- TrWaits\n  Judging = {judging}\n"

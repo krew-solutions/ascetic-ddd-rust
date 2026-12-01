@@ -96,6 +96,9 @@ BndSafety == <<"never", "never", "never", "never", "never", "never">>
 BndRetained == <<FALSE, FALSE, FALSE, FALSE, FALSE, FALSE>>
 BndTimes == 0..6
 BndJudgements == {"expected"}
+\* Judged up to an instant after they arrive, the run reading an instant
+\* less far ahead than the plan (decision 23's amendment 11).
+BndJudgingTimes == 0..7
 
 \* The bound's tables on it, as the validator computes them, and a read at
 \* which it holds fewer than the lines read.

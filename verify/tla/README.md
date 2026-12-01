@@ -727,7 +727,10 @@ seven minutes; the rest run in seconds.
 
 The dependency machine of `crates/scheduler` (ADR-0047 decisions 2–8): a
 command log's lines read in order, each no earlier than its instant less the
-read-ahead `L`; dependencies bound when a line is read, through the window —
+run's read-ahead `LRun`, at most the plan's `L` — the horizon the bound counts
+at, `L − LRun` the lag a run may take an end after the instant that dates it
+(ADR-0047 decision 23's amendment 11); dependencies bound when a line is read,
+through the window —
 the lines within `W` behind the read cursor, or retained; a barrier waiting
 for its key's members read before its holder, by prefix; a captured value in
 its producer's cell, taken when the reader is dispatched; a release at
@@ -805,21 +808,27 @@ pinned (`must_fail_with_twin`):
 | `SchedulerBoundWithoutReadAhead.cfg` | the bound counting from the cursor, not from L before it | lines read early held past it (`HeldWithinBound`) |
 | `SchedulerDispatchEndAtTaking.cfg` | a first dispatch taken past its deadline — a judgement longer than a timeout — ended when taken, not at the deadline | an end past the bound (`EndsWithinBound`) |
 | `SchedulerSkipAtDispatch.cfg` | a missing value's skip at the dispatch a judgement made late, not at the release | an end past the bound (`EndsWithinBound`) |
+| `SchedulerReadAtTheHorizon.cfg` | a run reading as far ahead as the bound's horizon, its answers judged an instant late (ADR-0047 decision 23's amendment 11) | more steps not ended than the bound counts (`PendingWithinBound`) |
+| `SchedulerReadAtTheHorizonHeld.cfg` | the same, the cells alone | more held than the bound counts (`HeldWithinBound`) |
 
 The judging instances — `SchedulerWindowJudging.cfg` and
 `SchedulerBarrierJudging.cfg` at `Judging = 1`, no longer than any timeout,
 and `SchedulerWindowJudging2.cfg` at `Judging = 2`, longer than one, the twin
 of the two mutants above — hold every property, the bound's included. On the
-bound's own instance a judgement breaks the bound as the validator counts it:
-`Bnd` at `Judging = 1` violates `PendingWithinBound` — what the machine holds
-while it takes a judgement, owed to the hold lag (ADR-0047 § Owed); the
-configuration is not kept until the bound counts it.
+bound's own instance a judgement holds a cell past its `Ĥ` until it is taken,
+and the bound allows it only from the slack its horizon leaves past the run's
+read-ahead (ADR-0047 decision 23's amendment 11): the model reads at `LRun`,
+at most `L`, and counts at `L`. `SchedulerBoundTaking.cfg`, `Bnd` at
+`Judging = 1` read at `LRun = 0` under `L = 1`, holds every property, the
+bound's tables unchanged; read at the horizon — `ReadAtTheHorizon`, no slack —
+it violates `PendingWithinBound`, and `HeldWithinBound` alone.
 
 The window's instance explores 309,550 distinct states in about a minute
 (an answer two inputs since K2b-7e-6b-4, its arrival a state of its own), with
 the late reader 925,830; the barrier's 130,188 in seconds; at `Judging = 1` the
 window's 503,111 and the barrier's 258,127, at `Judging = 2` the window's
-625,576 in under two minutes. The
+625,576 in under two minutes; the bound's at `Judging = 1` read an instant
+less far ahead 108,820. The
 handlers' answers and the timeouts are cut to what each instance's properties
 need: with every answer and longer timeouts each passed two million distinct
 states in five minutes, its queue still growing, and was stopped.

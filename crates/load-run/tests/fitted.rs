@@ -23,7 +23,7 @@ use ascetic_ddd_load_run::carrier::{
 use ascetic_ddd_load_run::clock::{Clock, RealClock};
 use ascetic_ddd_load_run::live::{Limit, Live};
 use ascetic_ddd_load_run::memory::{Memory, Part};
-use ascetic_ddd_load_run::run::{Fitted, Inadmissible, RunError, admit, fit};
+use ascetic_ddd_load_run::run::{Fitted, Inadmissible, Lags, RunError, admit, fit};
 use ascetic_ddd_load_run::sink::Journal;
 use ascetic_ddd_load_run::source::Plan;
 use ascetic_ddd_load_run::stamps::Attempt;
@@ -157,11 +157,77 @@ fn fitted(
     fit(
         Plan::assumed(Arc::new(header), Peaks::default()),
         0,
+        Lags::NONE,
         Arc::new(Capped { cap, needed }),
         Journal::new(64, 0),
         Memory::declared(memory),
         Limit::assumed(Some((PLENTY, 0)), None),
     )
+}
+
+/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): the bound's counts
+/// allow the taking lag the header's read-ahead leaves past the run's — a
+/// read-ahead of L less the lag admitted, a microsecond more refused —; a
+/// read-ahead below the loop's read lag refused, at it admitted; a sum past
+/// u64 refused, never wrapped.
+#[test]
+fn a_run_s_lags_fit_its_read_ahead() {
+    let lagged = |horizon: u64, read_ahead: u64, lags: Lags| {
+        let mut header = fixture::header();
+        header.read_ahead = horizon;
+        fit::<RealClock, _>(
+            Plan::assumed(Arc::new(header), Peaks::default()),
+            read_ahead,
+            lags,
+            Arc::new(Capped { cap: 4, needed: 1 }),
+            Journal::new(64, 0),
+            Memory::declared(PLENTY),
+            Limit::assumed(Some((PLENTY, 0)), None),
+        )
+    };
+    let lags = Lags {
+        taking: 400,
+        reading: 100,
+    };
+    assert!(lagged(1_000, 600, lags).is_ok());
+    let lag = refused(lagged(1_000, 601, lags));
+    assert_eq!(
+        lag,
+        Inadmissible::Lag {
+            read_ahead: 601,
+            taking: 400,
+            horizon: 1_000
+        }
+    );
+    // Its remedy, both ways: the run's read-ahead or the plan's.
+    let why = lag.to_string();
+    assert!(
+        why.contains("read ahead at most 600") && why.contains("at least 1001"),
+        "{why}"
+    );
+    assert!(lagged(1_000, 100, lags).is_ok());
+    assert_eq!(
+        refused(lagged(1_000, 99, lags)),
+        Inadmissible::ReadLag {
+            read_ahead: 99,
+            reading: 100
+        }
+    );
+    assert_eq!(
+        refused(lagged(
+            u64::MAX,
+            u64::MAX - 10,
+            Lags {
+                taking: 20,
+                reading: 0
+            }
+        )),
+        Inadmissible::Lag {
+            read_ahead: u64::MAX - 10,
+            taking: 20,
+            horizon: u64::MAX
+        }
+    );
 }
 
 fn refused<T>(r: Result<T, RunError>) -> Inadmissible {
@@ -331,6 +397,7 @@ fn a_memory_past_the_limit_is_refused() {
         fit::<RealClock, _>(
             Plan::assumed(Arc::new(header), Peaks::default()),
             0,
+            Lags::NONE,
             Arc::new(Capped { cap: 8, needed: 1 }),
             Journal::new(64, 0),
             Memory::declared(stated),
@@ -438,6 +505,7 @@ fn the_carrier_s_ports_are_a_remedy() {
         fit::<RealClock, _>(
             Plan::assumed(Arc::new(header), Peaks::default()),
             0,
+            Lags::NONE,
             Arc::new(Knobbed { ports, needed: 16 }),
             Journal::new(64, 0),
             Memory::declared(memory),
@@ -525,6 +593,7 @@ fn a_carrier_s_map_is_its_needs_at_its_own_total() {
     let why = refused(fit::<RealClock, _>(
         Plan::assumed(Arc::new(header), Peaks::default()),
         0,
+        Lags::NONE,
         Arc::new(Askew(Knobbed {
             ports: 64,
             needed: 1,
@@ -554,6 +623,7 @@ fn kappa_is_one_call_and_refused_by_name() {
         fit::<RealClock, _>(
             Plan::assumed(Arc::new(header), Peaks::default()),
             0,
+            Lags::NONE,
             Arc::new(Capped { cap: 8, needed: 1 }),
             Journal::new(64, 0),
             Memory::declared(PLENTY),
@@ -646,6 +716,7 @@ fn each_part_s_count_is_its_enforcer_s() {
     let fitted = fit::<RealClock, _>(
         Plan::assumed(Arc::new(header), peaks),
         0,
+        Lags::NONE,
         Arc::new(Capped { cap: 8, needed: 1 }),
         Journal::new(64, 123),
         Memory::declared(PLENTY),
@@ -785,6 +856,7 @@ fn the_late_attempts_and_the_kept_are_priced_from_their_own_shapes() {
     let fitted = fit::<RealClock, _>(
         Plan::assumed(Arc::new(header), peaks.clone()),
         0,
+        Lags::NONE,
         Arc::new(Costly(Capped { cap: 8, needed: 1 })),
         Journal::new(64, 123),
         Memory::declared(PLENTY),
@@ -850,6 +922,7 @@ fn the_fit_prices_the_journal_as_configured() {
         let fitted = fit::<RealClock, _>(
             Plan::assumed(Arc::new(header), Peaks::default()),
             0,
+            Lags::NONE,
             Arc::new(Capped { cap: 8, needed: 1 }),
             journal,
             Memory::declared(PLENTY),
@@ -946,6 +1019,7 @@ fn the_admission_is_the_fit_journaled() {
     let fitted = fit::<RealClock, _>(
         Plan::assumed(Arc::new(header), Peaks::default()),
         0,
+        Lags::NONE,
         Arc::new(Capped { cap: 8, needed: 1 }),
         Journal::new(64, 123),
         Memory::declared(PLENTY),
@@ -1268,6 +1342,7 @@ fn admitted_headers() -> Vec<(&'static str, Vec<u8>)> {
         fit::<RealClock, _>(
             Plan::assumed(Arc::new(header), peaks),
             0,
+            Lags::NONE,
             Arc::new(Capped { cap: 8, needed: 1 }),
             Journal::new(64, 4_096),
             Memory::declared(PLENTY),
@@ -1288,6 +1363,7 @@ fn admitted_headers() -> Vec<(&'static str, Vec<u8>)> {
     let rest = fit::<RealClock, _>(
         Plan::assumed(header.clone(), Peaks::default()),
         0,
+        Lags::NONE,
         Arc::new(RestCarrier::new(
             header,
             Routed,

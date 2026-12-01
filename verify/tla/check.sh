@@ -517,6 +517,15 @@ group_scheduler() {
 
   echo "== scheduler: the bound without the read-ahead, TLC must find lines read early held past it"
   must_fail_with_twin SchedulerBoundWithoutReadAhead MCScheduler.tla "Invariant HeldWithinBound is violated" 607809
+
+  echo "== scheduler: the bound, answers judged an instant late, the run reading an instant less far ahead: every property holds"
+  must_hold SchedulerBoundTaking MCScheduler.tla 108820
+
+  echo "== scheduler: the run reading at the bound's horizon, judged late, TLC must find more not ended than it counts"
+  must_fail_with_twin SchedulerReadAtTheHorizon MCScheduler.tla "Invariant PendingWithinBound is violated" 108820
+
+  echo "== scheduler: likewise, the cells alone: TLC must find more held than it counts"
+  must_fail_with_twin SchedulerReadAtTheHorizonHeld MCScheduler.tla "Invariant HeldWithinBound is violated" 108820
 }
 
 group_traces() {

@@ -290,6 +290,28 @@ pub enum Inadmissible {
         /// The rule it breaks, by the fold's code.
         why: &'static str,
     },
+    /// A run reading so far ahead that the header's read-ahead leaves less
+    /// than the taking lag its host states (ADR-0047 decision 23's
+    /// amendment 11): the bound's counts allow each end to be taken up to the
+    /// header's read-ahead less the run's after the instant that dates it, no
+    /// more.
+    Lag {
+        /// The run's read-ahead, µs.
+        read_ahead: u64,
+        /// The taking lag stated.
+        taking: u64,
+        /// The header's read-ahead: the bound's horizon.
+        horizon: u64,
+    },
+    /// A run reading less far ahead than its loop's read lag (amendment 11):
+    /// a read late past its line's planned instant moves the line's release,
+    /// and the bound rests on reads by their instants.
+    ReadLag {
+        /// The run's read-ahead, µs.
+        read_ahead: u64,
+        /// The read lag stated.
+        reading: u64,
+    },
     /// A reserve whose catch-up is 1000 per mille or past it (decision 21):
     /// no pool is priced at it.
     Reserve {
@@ -411,6 +433,26 @@ impl fmt::Display for Inadmissible {
                 f,
                 "admission's evidence disagrees with itself ({why}): a defect of admission, not of \
                  the run"
+            ),
+            Inadmissible::Lag {
+                read_ahead,
+                taking,
+                horizon,
+            } => write!(
+                f,
+                "a read-ahead of {read_ahead} µs leaves less than the taking lag of {taking} µs \
+                 under the header's {horizon}: read ahead at most {}, or plan with a read-ahead of \
+                 at least {}",
+                horizon.saturating_sub(*taking),
+                read_ahead.saturating_add(*taking)
+            ),
+            Inadmissible::ReadLag {
+                read_ahead,
+                reading,
+            } => write!(
+                f,
+                "a read-ahead of {read_ahead} µs below the read lag of {reading} µs: a read late \
+                 past its line's instant moves its release"
             ),
             Inadmissible::Reserve { reserve } => write!(
                 f,
@@ -890,18 +932,47 @@ impl<C, X> Fitted<C, X> {
     }
 }
 
-/// Fits `plan`, read `read_ahead` µs ahead, its attempts carried by
-/// `carrier`, its journal `journal`, to `memory` (decision 22, K2b-7e-2b-3d) —
-/// pure, before anything is built, every refusal at once: a carrier that
-/// cannot carry it or tell a source's needs, a source needing more sockets
+/// What a host states of its harness's own lags (ADR-0047 decision 23's
+/// amendment 11). The plan's header read-ahead `L` is the horizon its bound
+/// counts at; a run reading `L_run <= L` ahead lets each end be taken up to
+/// `L − L_run` after the instant that dates it — an answer's judgement past
+/// its arrival, with the stamps lock's contention and a preemption between —
+/// and still holds no more than the bound counts. A read must still land by
+/// its line's planned instant: the run reads at least its loop's read lag
+/// ahead. Both are the host's word, its machine's and build's, not the
+/// plan's; what a run's lags were is the journal's evidence, not admission's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lags {
+    /// The most an end is taken after the instant that dates it, µs: the
+    /// taking lag.
+    pub taking: u64,
+    /// The most a read comes after its due, µs: the loop's timed wake late.
+    pub reading: u64,
+}
+
+impl Lags {
+    /// A virtual clock's: a read and a taking at their instants.
+    pub const NONE: Lags = Lags {
+        taking: 0,
+        reading: 0,
+    };
+}
+
+/// Fits `plan`, read `read_ahead` µs ahead with its harness's `lags`, its
+/// attempts carried by `carrier`, its journal `journal`, to `memory`
+/// (decision 22, K2b-7e-2b-3d) — pure, before anything is built, every
+/// refusal at once: lags the read-ahead does not leave room for (amendment
+/// 11), a carrier that cannot carry it or tell a source's needs, a source needing more sockets
 /// under the plan's bound than its cap (decision 20's I2), a cap past what a
 /// driver sizes, the descriptors its caps and runtimes would hold past the
 /// soft limit as read now, a part no owner states, the memory, the memory
 /// past what `limit` allows, a pool no enforcer holds outside a scope of its
 /// own with a finite `memory.max`.
+#[allow(clippy::too_many_arguments)]
 pub fn fit<C: Clock, X: Carrier<C>>(
     plan: Plan,
     read_ahead: u64,
+    lags: Lags,
     carrier: Arc<X>,
     journal: crate::sink::Journal,
     memory: crate::memory::Memory,
@@ -911,6 +982,25 @@ pub fn fit<C: Clock, X: Carrier<C>>(
     // The machine's own refusals: a read-ahead past the header's.
     drop(Machine::new(header.clone(), read_ahead)?);
     let mut refused = Vec::new();
+    // The bound's counts allow what the header's read-ahead leaves past the
+    // run's (amendment 11): the taking lag within it, the reads ahead of the
+    // loop's read lag.
+    if read_ahead
+        .checked_add(lags.taking)
+        .is_none_or(|ahead| ahead > header.read_ahead)
+    {
+        refused.push(Inadmissible::Lag {
+            read_ahead,
+            taking: lags.taking,
+            horizon: header.read_ahead,
+        });
+    }
+    if read_ahead < lags.reading {
+        refused.push(Inadmissible::ReadLag {
+            read_ahead,
+            reading: lags.reading,
+        });
+    }
     if kappa(&header.profile).is_none() {
         refused.push(Inadmissible::Reserve {
             reserve: header.profile.reserve,
@@ -1358,8 +1448,9 @@ pub fn admission(
 }
 
 /// A test's admission: `plan` fitted to a memory no run exceeds, in a scope
-/// of its own that holds it, then admitted on `runtimes` — [`fit`] and
-/// [`admit`] in turn.
+/// of its own that holds it, its lags assumed none — a read and a taking at
+/// their instants —, then admitted on `runtimes`: [`fit`] and [`admit`] in
+/// turn.
 #[cfg(feature = "testing")]
 pub fn admitted<C: Clock, X: Carrier<C>>(
     plan: Plan,
@@ -1372,6 +1463,7 @@ pub fn admitted<C: Clock, X: Carrier<C>>(
     let fitted = fit(
         plan,
         read_ahead,
+        Lags::NONE,
         carrier,
         journal,
         crate::memory::Memory::declared(memory),

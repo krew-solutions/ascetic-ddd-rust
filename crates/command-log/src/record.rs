@@ -42,7 +42,11 @@ pub struct Header {
     /// microseconds (decision 7).
     #[serde(with = "u64s")]
     pub window: u64,
-    /// How far ahead the scheduler reads, in planned microseconds.
+    /// How far ahead a run may read, in planned microseconds: the horizon the
+    /// plan's bound counts at (decision 7). A run reading less far ahead
+    /// leaves the difference to its taking lag — an end taken after the
+    /// instant that dates it — and the counts still hold (decision 23's
+    /// amendment 11).
     #[serde(with = "u64s")]
     pub read_ahead: u64,
     /// Labels whose completions are kept for the whole run.
