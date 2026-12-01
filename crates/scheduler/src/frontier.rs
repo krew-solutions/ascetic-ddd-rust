@@ -8,17 +8,21 @@
 //!
 //! - An attempt is opened at its dispatch with its deadline. Its bytes leaving
 //!   are pushed as `Sent` only before the deadline.
-//! - An answer arriving holds a floor at its instant while it is read and
-//!   judged, and is then pushed at that instant — with `Sent` before it if none
-//!   was (a gateway's reply before the request's last byte left). An answer
-//!   past its deadline first censors the attempt there; it is then pushed at
-//!   its own instant, and the machine ignores it as late.
-//! - A drain releases what was pushed through the least of `now − 1` (`now`
-//!   when the caller knows nothing more can be stamped at `now`) and the least
-//!   floor less one; first, every attempt open with no answer and a deadline
-//!   within that bound is censored — `Ended(Unknown)` at its deadline. So an
-//!   answer that arrived by its deadline is never censored, however late its
-//!   task ran, and no input is released before one stamped earlier.
+//! - An answer is two facts known at two instants (ADR-0047 decision 23): the
+//!   bytes were here at its arrival A, the judgement is X at T. Arriving by its
+//!   deadline it is pushed as `Arrived` at A — with `Sent` before it if none
+//!   was (a gateway's reply before the request's last byte left) —, its
+//!   attempt no longer censorable; judged, as `Ended` at T carrying A. Nothing
+//!   is held meanwhile: the machine takes what is stamped between A and T as
+//!   it comes. An answer past its deadline first censors the attempt there,
+//!   sends no arrival and holds nothing; judged, it is pushed at T, and the
+//!   machine ignores it as late.
+//! - A drain releases what was pushed through `now − 1` (`now` when the caller
+//!   knows nothing more can be stamped at `now`); first, every attempt open
+//!   with no answer and a deadline within that bound is censored —
+//!   `Ended(Unknown)` at its deadline. So an answer that arrived by its
+//!   deadline is never censored, however late its task ran or its judgement
+//!   came, and no input is released before one stamped earlier.
 //! - An attempt opened with its deadline already released is censored at once.
 //! - A push stamped below what was released is refused: the shell's harness
 //!   fault.
@@ -33,7 +37,7 @@ use crate::machine::{Input, Judgement, Line, Seen, Unsent};
 use crate::order::{Ordered, Released};
 
 /// An answer being read and judged: its attempt, the instant it arrived, and
-/// whether its attempt was censored first.
+/// whether it came past its deadline.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Hold {
     line: Line,
@@ -43,7 +47,7 @@ pub struct Hold {
 }
 
 impl Hold {
-    /// When the answer arrived: the instant it is pushed at.
+    /// When the answer arrived: what its `Ended` carries.
     pub fn at(&self) -> u64 {
         self.at
     }
@@ -127,8 +131,10 @@ pub struct Frontier {
     open: BTreeMap<(Line, u32), Open>,
     /// The deadlines of those with no answer yet.
     deadlines: BTreeSet<(u64, Line, u32)>,
-    /// The instants of the answers being judged.
-    floors: BTreeSet<(u64, Line, u32)>,
+    /// The answers in time being judged, by arrival: a judgement stuck past
+    /// the route timeout is the harness's `Held` fault (decision 17). They
+    /// hold nothing back.
+    judging: BTreeSet<(u64, Line, u32)>,
     released: Option<u64>,
 }
 
@@ -168,14 +174,9 @@ impl Frontier {
         self.pushed.first()
     }
 
-    /// The instant of the oldest answer being judged.
-    pub fn floor(&self) -> Option<u64> {
-        self.floors.first().map(|f| f.0)
-    }
-
-    /// The oldest answer being judged: its instant, line and attempt.
+    /// The oldest answer in time being judged: its arrival, line and attempt.
     pub fn oldest_hold(&self) -> Option<(u64, Line, u32)> {
-        self.floors.first().copied()
+        self.judging.first().copied()
     }
 
     /// Attempts out and not censored.
@@ -275,16 +276,33 @@ impl Frontier {
         .map(|()| true)
     }
 
-    /// Its answer arrived at `now`: held until it is judged. Past its deadline
-    /// the attempt is censored there first, the answer then late.
+    /// Its answer arrived at `now`, its judgement to come. In time, its
+    /// arrival is pushed at `now` — an early reply's `Sent` first —, and it is
+    /// judging until it ends. Past its deadline the attempt is censored there
+    /// first, the answer then late: no arrival, nothing held.
     pub fn arrived(&mut self, now: u64, line: Line, attempt: u32) -> Result<Hold, Below> {
         let late = match self.open.get_mut(&(line, attempt)) {
             Some(o) if now <= o.deadline && !o.arrived => {
                 o.arrived = true;
                 self.deadlines.remove(&(o.deadline, line, attempt));
+                if !o.sent {
+                    // An early reply's: its path as reported, at the reply
+                    // (decision 23's amendment 3: its own input at A).
+                    o.sent = true;
+                    let sent = Input::Sent {
+                        line,
+                        attempt,
+                        decorated: o.decorated,
+                        handed: o.handed,
+                        connected: o.connected,
+                        lag: o.lag,
+                    };
+                    self.push(now, sent)?;
+                }
                 // In time: its arrival the machine's to know, at its instant
                 // (ADR-0047 decision 23, K2b-7e-6b-2).
                 self.push(now, Input::Arrived { line, attempt })?;
+                self.judging.insert((now, line, attempt));
                 false
             }
             Some(o) if !o.arrived => {
@@ -297,7 +315,6 @@ impl Frontier {
             // A second answer, or one of an attempt censored and forgotten.
             _ => true,
         };
-        self.floors.insert((now, line, attempt));
         Ok(Hold {
             line,
             attempt,
@@ -306,33 +323,27 @@ impl Frontier {
         })
     }
 
-    /// Its answer judged: pushed at the instant it arrived, `Sent` before it
-    /// if none was.
-    pub fn ended(&mut self, hold: Hold, judgement: Judgement, seen: Seen) -> Result<(), Below> {
+    /// Its answer judged at `now`: pushed then, carrying the instant it
+    /// arrived (decision 23).
+    pub fn ended(
+        &mut self,
+        hold: Hold,
+        judgement: Judgement,
+        seen: Seen,
+        now: u64,
+    ) -> Result<(), Below> {
         let Hold {
             line,
             attempt,
             at,
             late,
         } = hold;
-        self.floors.remove(&(at, line, attempt));
-        if !late
-            && let Some(o) = self.open.remove(&(line, attempt))
-            && !o.sent
-        {
-            // An early reply's: its path as reported, at the reply.
-            let sent = Input::Sent {
-                line,
-                attempt,
-                decorated: o.decorated,
-                handed: o.handed,
-                connected: o.connected,
-                lag: o.lag,
-            };
-            self.push(at, sent)?;
+        if !late {
+            self.judging.remove(&(at, line, attempt));
+            self.open.remove(&(line, attempt));
         }
         self.push(
-            at,
+            now,
             Input::Ended {
                 line,
                 attempt,
@@ -381,20 +392,14 @@ impl Frontier {
         .map_err(Left::Below)
     }
 
-    /// What may be taken: everything pushed through the least of `now − 1` —
-    /// `now` when `settled` — and the oldest floor less one, after censoring
-    /// every attempt with no answer whose deadline lies within it; in order,
-    /// moved out of the frontier.
+    /// What may be taken: everything pushed through `now − 1` — `now` when
+    /// `settled` —, after censoring every attempt with no answer whose
+    /// deadline lies within it; in order, moved out of the frontier.
     pub fn drain(&mut self, now: u64, settled: bool) -> Released {
-        let bound = if settled {
+        let through = if settled {
             Some(now)
         } else {
             now.checked_sub(1)
-        };
-        let through = match (bound, self.floor()) {
-            (Some(b), Some(f)) => f.checked_sub(1).map(|f| b.min(f)),
-            (b, None) => b,
-            (None, Some(_)) => None,
         };
         let Some(through) = through else {
             return Released::default();

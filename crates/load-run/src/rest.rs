@@ -8,8 +8,9 @@
 //! or a connection closed under it — is no end: the next connection takes it.
 //! Its last byte leaving is `Sent` (`io`); its answer arrives at its last body
 //! frame — or once the cap is passed, its body unread and its connection
-//! closed — and is judged under the frontier's floor. An error once a byte
-//! left is the system's Unknown, `Broken`, at the error.
+//! closed — and is judged after it, its arrival and its judgement two inputs
+//! (ADR-0047 decision 23). An error once a byte left is the system's Unknown,
+//! `Broken`, at the error.
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;

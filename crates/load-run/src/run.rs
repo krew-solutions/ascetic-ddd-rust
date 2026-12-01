@@ -1553,7 +1553,7 @@ where
         // go between them, and the run end with its answer unread. A fault
         // is read with them: an attempt raises its own before it leaves the
         // count (decision 18), so none alive is never read without it.
-        let (now, work, floor, oldest, alive, past) = {
+        let (now, work, oldest, alive, past) = {
             let (mut g, now) = stamps.lock();
             let past = g.past_at(now);
             let f = &g.frontier;
@@ -1561,7 +1561,7 @@ where
                 .into_iter()
                 .flatten()
                 .min();
-            (now, work, f.floor(), f.oldest_hold(), g.alive(), past)
+            (now, work, f.oldest_hold(), g.alive(), past)
         };
         let (alive, oldest_deadline) = alive?;
         // The turn's counts, one instant's, for the journal's sampler
@@ -1575,14 +1575,11 @@ where
             sockets: carrier.sockets(),
         };
         gauges.store(turn);
-        // An attempt outliving its deadline by the route timeout: a source
-        // that cannot keep up (decision 19) — by age, not count: any number
-        // of steps may share a deadline, each alive until its last look.
-        if oldest_deadline.is_some_and(|d| now >= d.saturating_add(route_timeout)) {
-            return Err(Harness::Saturated { alive }.into());
-        }
-        // A hold older than the route timeout: a carrier stuck in its
-        // judging — a fault, never a hang (decision 17).
+        // An answer in time judged for longer than the route timeout: a
+        // carrier stuck in its judging — a fault, never a hang (decision 17).
+        // Named before a source's saturation: an answer that arrived at its
+        // deadline and stuck reaches both at once, and is the judgement's
+        // (ADR-0047 K2b-7e-6b-4).
         let stuck = oldest.map(|(since, line, attempt)| {
             (since.saturating_add(route_timeout), line, attempt, since)
         });
@@ -1597,41 +1594,36 @@ where
             }
             .into());
         }
-        // An answer being judged holds a floor, no later than now: nothing at
-        // or past it is taken until it ends — neither the frontier's inputs
-        // nor the machine's own lines and wakes, stamped at the instant taken
-        // — and then they are taken late, the judging's lateness shown.
-        let held = floor.is_some();
-        let bound = match floor {
-            Some(f) => f.checked_sub(1),
-            None => Some(now),
-        };
+        // An attempt outliving its deadline by the route timeout: a source
+        // that cannot keep up (decision 19) — by age, not count: any number
+        // of steps may share a deadline, each alive until its last look.
+        if oldest_deadline.is_some_and(|d| now >= d.saturating_add(route_timeout)) {
+            return Err(Harness::Saturated { alive }.into());
+        }
+        // An answer being judged holds nothing (ADR-0047 decision 23): what
+        // is due now is taken now, the frontier's inputs and the machine's
+        // own lines and wakes, stamped at the instant taken — never below it,
+        // which would hide its lateness (decision 16).
         let reading = pending.as_ref().map(|(when, _)| (*when).max(machine.now()));
         // The machine's own pending wakes, not its outputs' copies: a step's
         // end cancels its backstop, and a run waits for no stale one.
-        let own = [machine.next_wake(), reading]
-            .into_iter()
-            .flatten()
-            .min()
-            .filter(|_| !held);
+        let own = [machine.next_wake(), reading].into_iter().flatten().min();
         let next = [queue.first(), work, own].into_iter().flatten().min();
-        let Some(t) = bound.filter(|b| next.is_some_and(|n| n <= *b)) else {
+        let Some(t) = next.filter(|n| *n <= now).map(|_| now) else {
             if next.is_none() && exhausted && alive == 0 {
                 break;
             }
             let reads = pending.is_none() && !exhausted;
-            // Held, the floor's end is a push, and its stuck instant the only
-            // one to sleep until. Not held, nothing due means the next is
-            // later than now; a sleep to an instant passed would return at
-            // once, and turn forever.
+            // Nothing due means the next is later than now; a sleep to an
+            // instant passed would return at once, and turn forever. A
+            // judgement is a push, and its stuck instant one to sleep until.
             // An attempt alive is aged at its deadline plus the route
             // timeout, the loop awake to see it (decision 19).
             let aged = oldest_deadline.map(|d| d.saturating_add(route_timeout));
-            let sleep = match stuck {
-                Some((at, ..)) => Some(at),
-                None => next,
-            };
-            let sleep = [sleep, aged].into_iter().flatten().min();
+            let sleep = [next, stuck.map(|(at, ..)| at), aged]
+                .into_iter()
+                .flatten()
+                .min();
             if sleep.is_some_and(|s| s <= now) {
                 return Err(Harness::Stalled { at: now }.into());
             }
@@ -1653,16 +1645,11 @@ where
         };
         let mut progressed = false;
         while let Some((when, r)) = pending.take() {
-            if held || when.max(machine.now()) > t {
+            if when.max(machine.now()) > t {
                 pending = Some((when, r));
                 break;
             }
             progressed = true;
-            // The machine's own work is stamped at the instant taken: never
-            // below it, as a floor less one would put it (decision 16).
-            if t != now {
-                return Err(Harness::Backdated { at: t, now }.into());
-            }
             live.insert(line, (r.clone(), None));
             queue.push(t, Input::Line { line, record: r });
             line = line.saturating_add(1);
@@ -1676,10 +1663,7 @@ where
                 Poll::Pending => {}
             }
         }
-        if !held && machine.next_wake().is_some_and(|w| w <= t) {
-            if t != now {
-                return Err(Harness::Backdated { at: t, now }.into());
-            }
+        if machine.next_wake().is_some_and(|w| w <= t) {
             queue.push(t, Input::Wake);
             progressed = true;
         }

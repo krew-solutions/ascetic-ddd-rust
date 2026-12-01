@@ -736,6 +736,20 @@ resends by safety. Handlers send, answer by the deadline or give up at it,
 every input stamped; the machine takes each input with everything it sets off
 before the next, as it does, and time moves only when nothing is due.
 
+An answer is two inputs (ADR-0047 decision 23): its arrival by the deadline,
+`Arrive`, which ends the handler's deadline for the attempt, and its
+judgement at most `Judging` later, `Answer`, which says what the answer says
+of the system at the arrival — the step's end, a resend's due and licence —
+and does what follows from it then: a dependent released before the
+judgement and a resend due before it are dispatched at it, a resend leaving
+only if then before its deadline by more than J. Nothing is held between the
+two. An end is dated at the instant of what decided it, never when the
+machine takes it (decision 23's amendment 10): an answer's end at its
+arrival, a skip at the later of its cause's end and its own read, a missing
+value at the release, a first dispatch taken past its deadline at the
+deadline, a resend's fallback at its due. `Judging = 0` is the model before
+K2b-7e-6b-4: every answer judged as it arrives.
+
 It also states the rule the machine's heap follows (ADR-0047 K1e; the
 machine of K1a kept every cell): a cell is
 freed once its step ended, the window let it go, no reader of its captured
@@ -789,9 +803,23 @@ pinned (`must_fail_with_twin`):
 | `SchedulerBoundWithoutPins.cfg` | the bound without its pins | a producer held while its reader is undecided (`HeldWithinBound`) |
 | `SchedulerBoundWithoutPrefix.cfg` | the bound without its key's prefix | a member held while an earlier one of its key runs (`HeldWithinBound`) |
 | `SchedulerBoundWithoutReadAhead.cfg` | the bound counting from the cursor, not from L before it | lines read early held past it (`HeldWithinBound`) |
+| `SchedulerDispatchEndAtTaking.cfg` | a first dispatch taken past its deadline — a judgement longer than a timeout — ended when taken, not at the deadline | an end past the bound (`EndsWithinBound`) |
+| `SchedulerSkipAtDispatch.cfg` | a missing value's skip at the dispatch a judgement made late, not at the release | an end past the bound (`EndsWithinBound`) |
 
-The window's instance explores 556,786 distinct states in about a minute,
-with the late reader 1,665,393 in four; the barrier's 115,196 in seconds. The
+The judging instances — `SchedulerWindowJudging.cfg` and
+`SchedulerBarrierJudging.cfg` at `Judging = 1`, no longer than any timeout,
+and `SchedulerWindowJudging2.cfg` at `Judging = 2`, longer than one, the twin
+of the two mutants above — hold every property, the bound's included. On the
+bound's own instance a judgement breaks the bound as the validator counts it:
+`Bnd` at `Judging = 1` violates `PendingWithinBound` — what the machine holds
+while it takes a judgement, owed to the hold lag (ADR-0047 § Owed); the
+configuration is not kept until the bound counts it.
+
+The window's instance explores 309,550 distinct states in about a minute
+(an answer two inputs since K2b-7e-6b-4, its arrival a state of its own), with
+the late reader 925,830; the barrier's 130,188 in seconds; at `Judging = 1` the
+window's 503,111 and the barrier's 258,127, at `Judging = 2` the window's
+625,576 in under two minutes. The
 handlers' answers and the timeouts are cut to what each instance's properties
 need: with every answer and longer timeouts each passed two million distinct
 states in five minutes, its queue still growing, and was stopped.
@@ -802,7 +830,7 @@ key's earlier member, two lines only by the read-ahead, and at another the
 bound holds three of the six lines read. `BndTables` pins its tables, and
 `crates/scheduler/tests/bound.rs` builds the same plan as a command log and
 asserts the validator's bound has the same numbers: the model's tables are the
-validator's. It explores 468,858 distinct states in about a minute, answers
+validator's. It explores 607,809 distinct states in about a minute, answers
 cut to expected (a step's worst end is its deadline whatever it answers). The
 bound's invariants are in every configuration with `Lag = 0`, not in the late
 reader's: the bound assumes every line read by its plan.
@@ -1029,10 +1057,17 @@ model takes exactly those inputs at their stamps, and its own steps between
 them; the run fits when the trace is taken, nothing is due, every line ended
 and the model's journal is the machine's, line by line — its end and skip,
 read, intended, released, dispatched, sent and end instants, attempts and
-bound lines. Four runs are covered: resends, skips, a deadline, a late
-reader. The machine is deterministic, so the test also holds each run to its
-trace: a change of the machine's behaviour fails `cargo test` until `make
-traces` records the traces again, and `check.sh traces` checks them. Two
+bound lines. Six runs are covered: resends, skips, a deadline, a late
+reader, and since K2b-7e-6b-4 two runs whose answers are judged after they
+arrive: a reader read between its writer's arrival and judgement, skipped at
+its read; a resend due before its answer's judgement leaving then; a member
+released before its cause's judgement dispatched at it (`judged`); a missing
+value skipped at its release, not at the late dispatch, and a resend's
+fallback at its due when its judgement came past the deadline
+(`judged-late`). Every input is recorded, an answer's arrival as its own.
+The machine is deterministic, so the test also holds each run to its trace:
+a change of the machine's behaviour fails `cargo test` until `make traces`
+records the traces again, and `check.sh traces` checks them. Two
 forged runs must not fit: a step sent before the one it awaits settled, and a
 journal whose barrier holder was released before its last member settled.
 

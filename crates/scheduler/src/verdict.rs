@@ -31,7 +31,11 @@ use crate::machine::Line as Number;
 /// K2b-7e-6b-3): an answer's arrival read — no later than its judgement, a
 /// taken one sent before it and by its deadline, a resend's licence and wake
 /// from it; a skip at the later of its cause's end and its own read.
-pub const FOLD_REVISION: u32 = 9;
+/// Revision 10 (K2b-7e-6b-4, decision 23's amendment 10): an end dated by
+/// what decided it — a first dispatch's or a poll's wake end at its deadline
+/// (no earlier than the release), a fallback at its wake's due, a missing
+/// capture at the release —, never by when the machine took it.
+pub const FOLD_REVISION: u32 = 10;
 
 /// A line's class (decision 14), by precedence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -733,6 +737,14 @@ impl First {
                         "skipped for a producer not read before it",
                     ));
                 }
+                // Fold 10: at its release, when its producer's answer had
+                // come — not at a dispatch a judgement made later.
+                if lv.released.is_none_or(|(_, r, _)| e.ended != r) {
+                    return Err(incoherent(
+                        e.line,
+                        "a missing capture's skip off its release",
+                    ));
+                }
                 self.mark(p, PRODUCER);
             }
             End::Expected | End::Unexpected | End::Unknown => {}
@@ -810,10 +822,11 @@ impl First {
 
     /// An end's wake, against what it ended (decision 17): none for an input's
     /// end or a skip; with attempts, no later than the end — a poll's at most
-    /// its deadline, there only for an end there, before it only for an end at
-    /// or past it; a call's fallback its answer plus its wait, more than J
-    /// before its deadline; with none, its release, the end at or past its
-    /// deadline. A backstop's end is exempt.
+    /// its deadline, its end there; a call's fallback its answer plus its
+    /// wait, more than J before its deadline, its end there; with none, its
+    /// release, its end at the deadline or the release if later (fold 10:
+    /// dated by what decided it, decision 23's amendment 10). A backstop's end
+    /// is exempt.
     fn wake(&self, e: &Ended, lv: &Live) -> Result<(), Void> {
         let Some(w) = e.wake else {
             return Ok(());
@@ -832,14 +845,14 @@ impl First {
             return bad("a wake after its end");
         }
         if lv.attempts == 0 {
-            if w != released || e.ended < d {
+            if w != released || e.ended != d.max(released) {
                 return bad("a first dispatch's wake against its release");
             }
             return Ok(());
         }
         match lv.action {
             Action::Poll => {
-                if w > d || (w == d && e.ended != d) || (w < d && e.ended < d) {
+                if w > d || e.ended != d {
                     return bad("a poll's wake against its deadline");
                 }
             }
@@ -847,7 +860,7 @@ impl First {
                 let fallback = lv
                     .answered
                     .map(|(_, at, after)| at.saturating_add(after.unwrap_or(0).max(self.floor)));
-                if fallback != Some(w) || w.saturating_add(self.jitter) >= d {
+                if fallback != Some(w) || w.saturating_add(self.jitter) >= d || e.ended != w {
                     return bad("a fallback's wake against its licence");
                 }
             }

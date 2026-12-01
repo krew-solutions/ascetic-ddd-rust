@@ -1,6 +1,7 @@
 //! K1b of ADR-0047: the machine against the scheduler by definition
 //! (`vectors/schedule.py`) on every clean corpus log, under scripts of mixed
-//! latencies and judgements, at three read-aheads.
+//! latencies and judgements, at three read-aheads — and, from K2b-7e-6b-4,
+//! with answers judged a drawn time after they arrive (decision 23).
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
 // files to the machine, not to its tests (ADR-0047 K1e-3).
@@ -10,7 +11,7 @@ mod fixture;
 
 use std::collections::BTreeMap;
 
-use ascetic_ddd_command_log::record::{Header, Record};
+use ascetic_ddd_command_log::record::{Header, Record, Safety};
 use ascetic_ddd_command_log::validate::NoHost;
 use ascetic_ddd_faker::{Key, Seed};
 use ascetic_ddd_scheduler::journal::{self, JOURNAL_VERSION, Judged};
@@ -252,6 +253,11 @@ const JOURNALS: &[(u32, u32, &str)] = &[
         6,
         "2964f6ecb4e6b38808a23e6715063ad7744b750a11b29f34eba86ed30dc772ec",
     ),
+    (
+        12,
+        7,
+        "744a3d90c0341c834126b1f778939cb65df4df562b0370def1191b7e1751758a",
+    ),
 ];
 
 /// What the fold decided of the differential's runs, the digest of their
@@ -378,7 +384,30 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         9,
         "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
     ),
+    (
+        12,
+        7,
+        10,
+        "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
+    ),
 ];
+
+/// The judging differential's runs (ADR-0047 K2b-7e-6b-4): their journals'
+/// digest by journal version and machine revision, and their verdicts' and
+/// classes' by fold revision too — what the machine and the fold decide
+/// when answers are judged after they arrive, pinned as `JOURNALS` and
+/// `CLASSES` pin the runs judged at once.
+const JUDGED_JOURNALS: &[(u32, u32, &str)] = &[(
+    12,
+    7,
+    "1fcb21f3eb882c65d781d02bd8fc43f6295e0cd8a821659d0f09a2b31c60e093",
+)];
+const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[(
+    12,
+    7,
+    10,
+    "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
+)];
 
 /// The journal written, read back, and told against the run it journals
 /// (ADR-0047 K1e-3b): every end and dispatch, every send and answer in the
@@ -972,6 +1001,310 @@ fn the_machine_is_the_scheduler_by_definition() {
     assert!(
         within > 0 && lagged > 0 && attained > 0,
         "{within} {lagged} {attained}"
+    );
+}
+
+/// Every first attempt refused at once — not taken where the operation is
+/// resent on it, unknown elsewhere —, every later one expected: resends
+/// licensed at their answer's arrival, which a judgement past the deadline
+/// less J leaves to end at their due (decision 23's amendment 10).
+fn refused(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
+    move |line, attempt, r| {
+        let judgement = if attempt > 1 {
+            Judgement::Expected(
+                r.capture
+                    .iter()
+                    .map(|c| Captured {
+                        subject: c.subject.clone(),
+                        slot: c.slot.clone(),
+                        value: line.to_string().into_bytes(),
+                    })
+                    .collect(),
+            )
+        } else if ascetic_ddd_command_log::plan::safety(&header, &r.action) == Safety::NotTaken {
+            Judgement::NotTaken
+        } else {
+            Judgement::Unknown
+        };
+        Attempt {
+            code: None,
+            after: None,
+            sent_after: 0,
+            answer_after: Some(10),
+            judgement,
+            conduct: Conduct::default(),
+        }
+    }
+}
+
+/// One answer in four judged at once, the rest a drawn time after it arrives,
+/// up to 2 ms — J is 250 µs, a call's window under the short header 600 µs.
+fn judging(seed: u64, log: &str) -> impl Fn(u64, u32) -> u64 + use<> {
+    let root = Key::root(Seed(seed)).child(log).child("judging");
+    move |line, attempt| {
+        let k = root.at(line).at(u64::from(attempt));
+        match k.child("none").unit().raw() % 4 {
+            0 => 0,
+            _ => 1 + k.child("by").unit().raw() % 2_000,
+        }
+    }
+}
+
+/// Decision 23 (K2b-7e-6b-4): the machine against the scheduler by
+/// definition with every answer judged a drawn time after it arrives — what
+/// it says of the system read at its arrival, what follows from it done at
+/// its judgement —, nothing held meanwhile; the fold against the verdict by
+/// definition on the same journals; both pinned.
+#[test]
+fn the_machine_is_the_scheduler_by_definition_while_judging() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    use ascetic_ddd_scheduler::sim::run_judging;
+
+    let spawn = |script: &str| {
+        Command::new("python3")
+            .args(["-I", script])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("python3, which the library's gate requires")
+    };
+    let mut child = spawn(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/schedule.py"));
+    let mut verdicts = spawn(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/verdict.py"));
+    let mut stdin = child.stdin.take().unwrap();
+    let mut verdicts_in = verdicts.stdin.take().unwrap();
+    let mut journals = <sha2::Sha256 as sha2::Digest>::new();
+    let mut classes = <sha2::Sha256 as sha2::Digest>::new();
+    let (mut runs, mut late) = (0u64, 0u64);
+    // The plan's own bound against runs judged late (ADR-0047 K1e-2): the
+    // runs whose every read lies within [at − L, at], and those of them
+    // holding more cells, or more steps not ended, than the bound counts.
+    let (mut within, mut past_held, mut past_pending) = (0u64, 0u64, 0u64);
+    let mut past_end: Option<String> = None;
+    let mut cases = Vec::new();
+    for (name, records) in fixture::corpus::logs() {
+        if name.matches('-').count() == 1 {
+            cases.push((
+                format!("{name}/short"),
+                fixture::corpus::short_header(),
+                records.clone(),
+            ));
+        }
+        cases.push((name, fixture::corpus::corpus_header(), records));
+    }
+    for (name, header, records) in cases {
+        let (report, bounds) = run_bounded(header.clone(), &records, &NoHost, 1_000);
+        if !report.violations.is_empty() {
+            continue;
+        }
+        let peaks = report.peaks;
+        let log = String::from_utf8(bytes(header.clone(), &records)).unwrap();
+        let identity =
+            serde_json::from_str::<Json>(log.lines().last().unwrap()).unwrap()["trailer"]["sha256"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        let scripts: Vec<(u64, Box<Script>)> = vec![
+            (1, Box::new(script(1, &name))),
+            (2, Box::new(script(2, &name))),
+            (0, Box::new(at_deadline(header.clone()))),
+            (4, Box::new(refused(header.clone()))),
+        ];
+        for (seed, s) in scripts {
+            let j = judging(seed, &name);
+            let mut table = BTreeMap::new();
+            let mut delays = BTreeMap::new();
+            for (i, r) in records.iter().enumerate() {
+                let line = i as u64 + 2;
+                for attempt in 1..=ATTEMPTS {
+                    let a = s(line, attempt, r);
+                    let captures: Vec<Json> = match &a.judgement {
+                        Judgement::Expected(c) => c
+                            .iter()
+                            .map(|c| {
+                                json!({
+                                    "subject": serde_json::to_value(&c.subject).unwrap(),
+                                    "slot": c.slot,
+                                })
+                            })
+                            .collect(),
+                        _ => vec![],
+                    };
+                    table.insert(
+                        format!("{line}/{attempt}"),
+                        json!({
+                            "sent_after": a.sent_after,
+                            "answer_after": a.answer_after,
+                            "judgement": judgement_json(&a.judgement),
+                            "captures": captures,
+                            "after": a.after,
+                        }),
+                    );
+                    delays.insert(format!("{line}/{attempt}"), json!(j(line, attempt)));
+                }
+            }
+            for read_ahead in [0u64, W / 2] {
+                let ran =
+                    run_judging(header.clone(), &records, read_ahead, &|_| 0, &j, &s).unwrap();
+                assert_eq!(
+                    ran.left, ran.kept,
+                    "{name}/{seed}/{read_ahead}: cells left behind"
+                );
+                assert!(ran.entries.iter().all(|e| e.attempts <= ATTEMPTS));
+                let l = header.read_ahead;
+                let at = |line: u64| records[(line - 2) as usize].at;
+                if read_ahead <= l
+                    && ran
+                        .entries
+                        .iter()
+                        .all(|e| e.read.saturating_add(l) >= at(e.line) && e.read <= at(e.line))
+                {
+                    within += 1;
+                    // An end dated by what decided it is never past the
+                    // bound's (decision 23's amendment 10): A1 holds however
+                    // long the judgements take.
+                    for e in &ran.entries {
+                        let [_, intended, end, _, _] = bounds[(e.line - 2) as usize];
+                        if (e.released > intended || e.ended > end) && past_end.is_none() {
+                            past_end = Some(format!(
+                                "{name}/{seed}/{read_ahead} line {}: released {} ended {} ({:?}), the bound's {intended} and {end}",
+                                e.line, e.released, e.ended, e.end
+                            ));
+                        }
+                    }
+                    // What the machine holds past the bound while it takes
+                    // a judgement: counted, owed to the hold lag (§ Owed).
+                    past_held += u64::from(ran.held as u64 > peaks.held);
+                    past_pending += u64::from(ran.pending as u64 > peaks.pending);
+                }
+                // An answer judged past its arrival: the runs reach it.
+                late += ran
+                    .journal
+                    .iter()
+                    .filter(|l| matches!(l, journal::Line::Answer(a) if a.arrived < a.at))
+                    .count() as u64;
+                let run_name = format!("{name}/{seed}/{read_ahead}/judged");
+                let journal_header = journal::Header {
+                    journal: JOURNAL_VERSION,
+                    machine: MACHINE_REVISION,
+                    source: "differential".to_owned(),
+                    log: identity.clone(),
+                    validator: "a test's validator".to_owned(),
+                    read_ahead,
+                    jitter: header.profile.jitter,
+                    resend: header.profile.resend,
+                    catch_up: header.profile.reserve / 2,
+                    namespace: 1,
+                    t0: Some(1_763_640_000_000_000),
+                    gates: Vec::new(),
+                    judging: None,
+                    admission: None,
+                };
+                let journal_bytes =
+                    journal_of(&run_name, journal_header.clone(), &header, &ran, &records);
+                sha2::Digest::update(&mut journals, &journal_bytes);
+                dumped(&run_name, &journal_bytes);
+                let open =
+                    || journal::Reader::new(std::io::Cursor::new(journal_bytes.clone())).unwrap();
+                let log_id = Log {
+                    sha256: identity.clone(),
+                    records: records.len() as u64,
+                };
+                let folded = fold(&journal_header, &log_id, open(), open());
+                let names: Vec<&str> = folded.classes.iter().map(|c| c.name()).collect();
+                sha2::Digest::update(
+                    &mut classes,
+                    format!("{} {}\n", folded.verdict.name(), names.join(" ")),
+                );
+                let parsed: Vec<Json> = std::str::from_utf8(&journal_bytes)
+                    .unwrap()
+                    .lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect();
+                let case = json!({
+                    "name": run_name,
+                    "log": {"sha256": log_id.sha256, "records": log_id.records},
+                    "journal": parsed,
+                    "verdict": folded.verdict.name(),
+                    "classes": names,
+                });
+                let _ = writeln!(verdicts_in, "{case}");
+                let entries: Vec<Json> = ran.entries.iter().map(entry_json).collect();
+                let line = json!({
+                    "name": run_name,
+                    "log": log,
+                    "read_ahead": read_ahead,
+                    "reads": ran
+                        .entries
+                        .iter()
+                        .map(|e| (e.line.to_string(), json!(e.read)))
+                        .collect::<serde_json::Map<_, _>>(),
+                    "script": table,
+                    "judging": delays,
+                    "journal": entries,
+                });
+                // The definition stops at its first difference: its
+                // reason, not a broken pipe, is the failure.
+                if writeln!(stdin, "{line}").is_err() {
+                    break;
+                }
+                runs += 1;
+            }
+        }
+    }
+    drop(stdin);
+    drop(verdicts_in);
+    let verdicts_out = verdicts.wait_with_output().unwrap();
+    let reached = String::from_utf8_lossy(&verdicts_out.stdout).into_owned();
+    eprintln!("{reached}");
+    assert!(
+        verdicts_out.status.success(),
+        "{reached}{}",
+        String::from_utf8_lossy(&verdicts_out.stderr)
+    );
+    let out = child.wait_with_output().unwrap();
+    eprintln!("{}", String::from_utf8_lossy(&out.stdout));
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        runs > 300 && late > 1_000,
+        "{runs} runs, {late} answers judged late"
+    );
+    eprintln!(
+        "judged against the plan's bound: {within} runs within A2, {past_held} holding more than it counts, \
+         {past_pending} with more not ended"
+    );
+    assert!(within > 1_000, "{within} runs within A2");
+    assert_eq!(past_end, None, "a line released or ended past the bound");
+    let hex = |d: sha2::digest::Output<sha2::Sha256>| -> String {
+        d.iter().map(|b| format!("{b:02x}")).collect()
+    };
+    let (journals, classes) = (
+        hex(sha2::Digest::finalize(journals)),
+        hex(sha2::Digest::finalize(classes)),
+    );
+    eprintln!("judged: journals {journals}, classes {classes}");
+    assert_eq!(
+        JUDGED_CLASSES.last().copied(),
+        Some((
+            JOURNAL_VERSION,
+            MACHINE_REVISION,
+            FOLD_REVISION,
+            classes.as_str()
+        )),
+        "the verdicts of runs judged late changed: bump FOLD_REVISION if the fold decides otherwise, and append their digest"
+    );
+    assert_eq!(
+        JUDGED_JOURNALS.last().copied(),
+        Some((JOURNAL_VERSION, MACHINE_REVISION, journals.as_str())),
+        "the journals of runs judged late changed: bump MACHINE_REVISION if the machine decides otherwise, \
+         JOURNAL_VERSION if a journal is written otherwise, and append their digest"
     );
 }
 

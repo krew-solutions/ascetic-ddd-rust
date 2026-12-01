@@ -517,8 +517,9 @@ fn the_pace_replayed_with_large_answers() {
 /// The judging floor's share of a run's shift (decision 21's second round,
 /// § Owed; decision 23): 1,000 reads a second for 30 s over 1, 4 and 16
 /// sources, 5, 20 and 83 answers a second large, at 64 and 256 KiB — the
-/// shift with no catch-up, split into the machine's lateness (its judging
-/// floor among the causes) and the hand-off's (a source's thread busy). Its
+/// shift with no catch-up, split into the machine's lateness (the judging
+/// floor among its causes until K2b-7e-6b-4 removed it) and the hand-off's
+/// (a source's thread busy). Its
 /// reads assert their status alone (M-0: no body parsed since K2b-7e-4a);
 /// with `FLOOR_READS_BODY` set, a predicate on every body (M-0′: what
 /// laziness cannot spare). On an optimised build, on the load server.

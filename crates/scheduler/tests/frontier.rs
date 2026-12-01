@@ -1,6 +1,8 @@
 //! The frontier (ADR-0047 decision 16, K2b-0a): its properties under drawn
 //! interleavings of dispatches, sends, answers, judgements and drains on a
-//! clock that never goes back, ties included; and a twin for each edge.
+//! clock that never goes back, ties included; and a twin for each edge. An
+//! answer is two inputs, its arrival at A and its judgement at T carrying A,
+//! and nothing is held between them (decision 23, K2b-7e-6b-4).
 
 use std::collections::BTreeMap;
 
@@ -38,6 +40,28 @@ fn ended(out: &[(u64, Input)], line: u64, attempt: u32) -> Vec<(u64, Judgement)>
         .collect()
 }
 
+/// Each end's stamp and the arrival it carries.
+fn ended_arrived(out: &[(u64, Input)], line: u64, attempt: u32) -> Vec<(u64, u64)> {
+    out.iter()
+        .filter_map(|(t, i)| match i {
+            Input::Ended {
+                line: l,
+                attempt: a,
+                arrived,
+                ..
+            } if *l == line && *a == attempt => Some((*t, *arrived)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn arrivals(out: &[(u64, Input)], line: u64) -> Vec<u64> {
+    out.iter()
+        .filter(|(_, i)| matches!(i, Input::Arrived { line: l, .. } if *l == line))
+        .map(|(t, _)| *t)
+        .collect()
+}
+
 fn sent(out: &[(u64, Input)], line: u64) -> Vec<u64> {
     out.iter()
         .filter(|(_, i)| matches!(i, Input::Sent { line: l, .. } if *l == line))
@@ -54,13 +78,23 @@ fn an_answer_at_its_deadline_is_taken() {
     let mut f = Frontier::new();
     assert_eq!(f.open(0, 2, 1, 100), None);
     f.sent(10, 2, 1).unwrap();
+    // Another attempt, due past the arrival while it is judged.
+    f.open(0, 3, 1, 300);
     let h = f.arrived(100, 2, 1).unwrap();
-    // While it is judged, nothing at or past it is released, and it is not
-    // censored however long the judging takes.
-    assert!(drain(&mut f, 500, false).iter().all(|(t, _)| *t < 100));
-    f.ended(h, expected(), Seen::default()).unwrap();
+    assert_eq!(f.oldest_hold(), Some((100, 2, 1)));
+    // While it is judged nothing is held: its arrival and what came after
+    // are released, the other attempt censored at its deadline, and it is
+    // not censored however long the judging takes.
+    let out = drain(&mut f, 500, false);
+    assert_eq!(arrivals(&out, 2), vec![100]);
+    assert_eq!(unknown_at(&out, 3, 1), vec![300]);
+    assert!(ended(&out, 2, 1).is_empty());
+    f.ended(h, expected(), Seen::default(), 500).unwrap();
+    assert_eq!(f.oldest_hold(), None);
+    // Its end at its judgement, carrying its arrival.
     let out = drain(&mut f, 501, false);
-    assert_eq!(ended(&out, 2, 1), vec![(100, expected())]);
+    assert_eq!(ended(&out, 2, 1), vec![(500, expected())]);
+    assert_eq!(ended_arrived(&out, 2, 1), vec![(500, 100)]);
 }
 
 #[test]
@@ -70,11 +104,31 @@ fn an_answer_past_its_deadline_follows_its_censor() {
     f.sent(10, 2, 1).unwrap();
     let h = f.arrived(101, 2, 1).unwrap();
     assert!(h.late());
-    f.ended(h, expected(), Seen::default()).unwrap();
+    // A late answer holds nothing: no arrival, not judging.
+    assert_eq!(f.oldest_hold(), None);
+    f.ended(h, expected(), Seen::default(), 150).unwrap();
     let out = drain(&mut f, 200, false);
+    assert!(arrivals(&out, 2).is_empty());
     assert_eq!(
         ended(&out, 2, 1),
-        vec![(100, Judgement::Unknown), (101, expected())]
+        vec![(100, Judgement::Unknown), (150, expected())]
+    );
+    assert_eq!(ended_arrived(&out, 2, 1), vec![(100, 100), (150, 101)]);
+}
+
+/// Judged at the instant a settled drain released: taken at that instant,
+/// never refused as below it.
+#[test]
+fn a_judgement_at_the_instant_released_is_taken() {
+    let mut f = Frontier::new();
+    f.open(0, 2, 1, 1_000);
+    f.sent(10, 2, 1).unwrap();
+    let h = f.arrived(20, 2, 1).unwrap();
+    drain(&mut f, 30, true);
+    f.ended(h, expected(), Seen::default(), 30).unwrap();
+    assert_eq!(
+        ended(&drain(&mut f, 30, true), 2, 1),
+        vec![(30, expected())]
     );
 }
 
@@ -111,13 +165,17 @@ fn a_deadline_already_released_is_censored_at_once() {
 fn an_early_reply_is_sent_first() {
     let mut f = Frontier::new();
     f.open(0, 2, 1, 100);
-    // The gateway answered before the request's last byte left.
+    // The gateway answered before the request's last byte left: its `Sent`
+    // at the reply, its own input (decision 23's amendment 3), whatever the
+    // judgement's instant.
     let h = f.arrived(40, 2, 1).unwrap();
-    f.ended(h, Judgement::Unexpected, Seen::default()).unwrap();
     f.sent(50, 2, 1).unwrap();
+    f.ended(h, Judgement::Unexpected, Seen::default(), 55)
+        .unwrap();
     let out = drain(&mut f, 60, false);
     assert_eq!(sent(&out, 2), vec![40]);
-    assert_eq!(ended(&out, 2, 1), vec![(40, Judgement::Unexpected)]);
+    assert_eq!(arrivals(&out, 2), vec![40]);
+    assert_eq!(ended(&out, 2, 1), vec![(55, Judgement::Unexpected)]);
     // Its Sent, its arrival, its end (K2b-7e-6b-2): the inputs themselves,
     // not their ranks, which a swap keeps in order.
     let inputs: Vec<&str> = out
@@ -185,6 +243,8 @@ struct Attempt {
     deadline: u64,
     sent: Option<u64>,
     arrived: Option<u64>,
+    /// When its answer was judged.
+    judged: Option<u64>,
     /// Its answer arrived by its deadline, before any drain released it.
     in_time: bool,
     censored_at_once: bool,
@@ -194,8 +254,10 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 4_000, ..ProptestConfig::default() })]
 
     /// Decision 16: drained in stamp order, never below what was released;
-    /// an answer by its deadline kept; one with none censored once at its
-    /// deadline; a send only before it; nothing at or past a live floor.
+    /// an answer by its deadline kept, its arrival at A and its end at its
+    /// judgement carrying A; one with none censored once at its deadline; a
+    /// send only before it; the oldest hold the oldest answer in time being
+    /// judged (decision 23).
     #[test]
     fn the_frontier_releases_in_order_and_censors_only_what_came_late(ops in prop::collection::vec(op(), 1..120)) {
         let mut f = Frontier::new();
@@ -211,7 +273,7 @@ proptest! {
                     let line = attempts.len() as u64 + 2;
                     let deadline = now + ahead;
                     let censor = f.open(now, line, 1, deadline);
-                    attempts.push(Attempt { line, deadline, sent: None, arrived: None, in_time: false, censored_at_once: censor.is_some() });
+                    attempts.push(Attempt { line, deadline, sent: None, arrived: None, judged: None, in_time: false, censored_at_once: censor.is_some() });
                     if let Some(c) = censor {
                         prop_assert_eq!(c.0, deadline);
                         out.push(c);
@@ -235,16 +297,15 @@ proptest! {
                 }
                 Op::End(i) => {
                     if let Some(h) = holds.remove(&i) {
-                        prop_assert!(f.ended(h, Judgement::Unexpected, Seen::default()).is_ok());
+                        prop_assert!(f.ended(h, Judgement::Unexpected, Seen::default(), now).is_ok());
+                        attempts[i].judged = Some(now);
                     }
                 }
                 Op::Drain(settled) => {
-                    let floor = f.floor();
                     let drained = drain(&mut f, now, settled);
                     let mut within = (0u64, 0u64, 0u8);
                     for (t, input) in &drained {
-                        // Nothing at or past a live floor, nothing past now.
-                        prop_assert!(floor.is_none_or(|fl| *t < fl), "{t} at or past the floor {floor:?}");
+                        // Nothing past now: held back by nothing else.
                         prop_assert!(*t <= now);
                         // Stamps never go back across drains; within one,
                         // (stamp, line, kind) order. An input caused at an
@@ -260,27 +321,41 @@ proptest! {
                 }
                 _ => {}
             }
+            // The oldest hold: the oldest answer in time still judged.
+            let oldest = holds
+                .iter()
+                .filter(|(i, _)| attempts[**i].in_time)
+                .map(|(i, _)| (attempts[*i].arrived.unwrap(), attempts[*i].line, 1))
+                .min();
+            prop_assert_eq!(f.oldest_hold(), oldest);
         }
         // Everything judged, then all of it released.
-        for (_, h) in std::mem::take(&mut holds) {
-            prop_assert!(f.ended(h, Judgement::Unexpected, Seen::default()).is_ok());
-        }
         now += 1_000;
+        for (i, h) in std::mem::take(&mut holds) {
+            prop_assert!(f.ended(h, Judgement::Unexpected, Seen::default(), now).is_ok());
+            attempts[i].judged = Some(now);
+        }
         out.extend(drain(&mut f, now, true));
         for a in &attempts {
             let ends = ended(&out, a.line, 1);
             let unknowns = unknown_at(&out, a.line, 1);
-            match a.arrived {
-                Some(t) if a.in_time => {
-                    // Taken, never censored.
-                    prop_assert_eq!(ends, vec![(t, Judgement::Unexpected)]);
+            match (a.arrived, a.judged) {
+                (Some(t), Some(j)) if a.in_time => {
+                    // Taken at its judgement, carrying its arrival, which
+                    // was pushed; never censored.
+                    prop_assert_eq!(ends, vec![(j, Judgement::Unexpected)]);
+                    prop_assert_eq!(ended_arrived(&out, a.line, 1), vec![(j, t)]);
+                    prop_assert_eq!(arrivals(&out, a.line), vec![t]);
                 }
-                Some(t) => {
-                    // Censored at the deadline first, then the late answer.
+                (Some(t), Some(j)) => {
+                    // Censored at the deadline first, then the late answer
+                    // at its judgement; no arrival.
                     prop_assert_eq!(unknowns, vec![a.deadline]);
-                    prop_assert_eq!(ends.last().cloned(), Some((t, Judgement::Unexpected)));
+                    prop_assert_eq!(ends.last().cloned(), Some((j, Judgement::Unexpected)));
+                    prop_assert_eq!(ended_arrived(&out, a.line, 1).last().map(|e| e.1), Some(t));
+                    prop_assert!(arrivals(&out, a.line).is_empty());
                 }
-                None => prop_assert_eq!(unknowns, vec![a.deadline]),
+                _ => prop_assert_eq!(unknowns, vec![a.deadline]),
             }
             // A send only before the deadline, and before or at the answer.
             for s in sent(&out, a.line) {
@@ -319,7 +394,8 @@ fn a_send_carries_the_path_its_attempt_reported() {
     f.handed(7, 2, 1);
     f.connected(9, 2, 1);
     let h = f.arrived(20, 2, 1).unwrap();
-    f.ended(h, Judgement::Unexpected, Seen::default()).unwrap();
+    f.ended(h, Judgement::Unexpected, Seen::default(), 25)
+        .unwrap();
     assert_eq!(path(&drain(&mut f, 30, false)), (7, 9));
     // Never reported: the dispatch's instant.
     let mut f = Frontier::new();

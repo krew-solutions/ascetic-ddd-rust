@@ -447,61 +447,76 @@ group_bridge() {
 
 group_scheduler() {
   echo "== scheduler: the window and a captured value, as decided, every property holds"
-  must_hold SchedulerWindow MCScheduler.tla 276405
+  must_hold SchedulerWindow MCScheduler.tla 309550
 
   echo "== scheduler: a barrier and provenance, as decided, every property holds"
-  must_hold SchedulerBarrier MCScheduler.tla 115196
+  must_hold SchedulerBarrier MCScheduler.tla 130188
 
   echo "== scheduler: dependencies bound at release, TLC must find one the window let go bound to nothing"
-  must_fail_with_twin SchedulerBindAtRelease MCScheduler.tla "Invariant BoundAsChecked is violated" 276405
+  must_fail_with_twin SchedulerBindAtRelease MCScheduler.tla "Invariant BoundAsChecked is violated" 309550
 
   echo "== scheduler: the window evicted by the clock, TLC must find a late reader's dependency bound to nothing"
-  must_fail_with_twin SchedulerEvictByClock MCScheduler.tla "Invariant BoundAsChecked is violated" 821976
+  must_fail_with_twin SchedulerEvictByClock MCScheduler.tla "Invariant BoundAsChecked is violated" 925830
 
   echo "== scheduler: a cell freed as the window lets it go, TLC must find a waiting reader reading it"
-  must_fail_with_twin SchedulerFreeOnEvict MCScheduler.tla "Invariant NoUseAfterFree is violated" 276405
+  must_fail_with_twin SchedulerFreeOnEvict MCScheduler.tla "Invariant NoUseAfterFree is violated" 309550
 
   echo "== scheduler: released at ready + think, TLC must find a step released before its plan"
-  must_fail_with_twin SchedulerReadyWithoutAt MCScheduler.tla "Invariant ReleaseSafe is violated" 276405
+  must_fail_with_twin SchedulerReadyWithoutAt MCScheduler.tla "Invariant ReleaseSafe is violated" 309550
 
   echo "== scheduler: a barrier counting its members, TLC must find its holder released before a member"
-  must_fail_with_twin SchedulerCounterBarrier MCScheduler.tla "Invariant BarrierSafe is violated" 115196
+  must_fail_with_twin SchedulerCounterBarrier MCScheduler.tla "Invariant BarrierSafe is violated" 130188
 
   echo "== scheduler: a failed dependency skipping nothing, TLC must find a read line that never ends"
-  must_fail_with_twin SchedulerNoSkipPropagation MCScheduler.tla "Invariant EveryReadLineEnds is violated" 115196
+  must_fail_with_twin SchedulerNoSkipPropagation MCScheduler.tla "Invariant EveryReadLineEnds is violated" 130188
 
   echo "== scheduler: a fold marking nothing conditional, TLC must find a conditional step it missed"
-  must_fail_with_twin SchedulerNoProvenance MCScheduler.tla "Invariant ConditionalExact is violated" 115196
+  must_fail_with_twin SchedulerNoProvenance MCScheduler.tla "Invariant ConditionalExact is violated" 130188
 
   echo "== scheduler: a fold marking direct dependents only, TLC must find a step conditional through another"
-  must_fail_with_twin SchedulerProvenanceOneLevel MCScheduler.tla "Invariant ConditionalExact is violated" 115196
+  must_fail_with_twin SchedulerProvenanceOneLevel MCScheduler.tla "Invariant ConditionalExact is violated" 130188
 
   echo "== scheduler: a resend let past its deadline, TLC must find one leaving J or less before it"
-  must_fail_with_twin SchedulerResendPastDeadline MCScheduler.tla "Invariant ResendInTime is violated" 276405
+  must_fail_with_twin SchedulerResendPastDeadline MCScheduler.tla "Invariant ResendInTime is violated" 309550
 
   echo "== scheduler: the machine's own timer at the deadline, TLC must find an answer stamped by it censored"
-  must_fail_with_twin SchedulerDeadlineByArrival MCScheduler.tla "Invariant NoCensored is violated" 115196
+  must_fail_with_twin SchedulerDeadlineByArrival MCScheduler.tla "Invariant NoCensored is violated" 130188
 
   echo "== scheduler: a failed prefix swept again, as the machine did before K1e, TLC must find the failed member's freed cell read"
-  must_fail_with_twin SchedulerResweepFailed MCScheduler.tla "Invariant NoUseAfterFree is violated" 115196
+  must_fail_with_twin SchedulerResweepFailed MCScheduler.tla "Invariant NoUseAfterFree is violated" 130188
 
   echo "== scheduler: a holder walking its members' cells, as the machine did before K1e, TLC must find a freed member read"
-  must_fail_with_twin SchedulerWalkMembers MCScheduler.tla "Invariant NoUseAfterFree is violated" 115196
+  must_fail_with_twin SchedulerWalkMembers MCScheduler.tla "Invariant NoUseAfterFree is violated" 130188
+
+  echo "== scheduler: the window, answers judged an instant after they arrive, every property holds"
+  must_hold SchedulerWindowJudging MCScheduler.tla 503111
+
+  echo "== scheduler: a barrier and provenance, answers judged an instant after they arrive, every property holds"
+  must_hold SchedulerBarrierJudging MCScheduler.tla 258127
+
+  echo "== scheduler: the window, answers judged past a timeout, every property holds"
+  must_hold SchedulerWindowJudging2 MCScheduler.tla 625576
+
+  echo "== scheduler: a first dispatch taken past its deadline ended when taken, TLC must find an end past the bound"
+  must_fail_with_twin SchedulerDispatchEndAtTaking MCScheduler.tla "Invariant EndsWithinBound is violated" 625576
+
+  echo "== scheduler: a missing value skipped at its dispatch, TLC must find an end past the bound"
+  must_fail_with_twin SchedulerSkipAtDispatch MCScheduler.tla "Invariant EndsWithinBound is violated" 625576
 
   echo "== scheduler: the plan's own bound, its tables the validator's, every property holds"
-  must_hold SchedulerBound MCScheduler.tla 468858
+  must_hold SchedulerBound MCScheduler.tla 607809
 
   echo "== scheduler: the bound by rate alone, TLC must find more held than it counts"
-  must_fail_with_twin SchedulerPendingByRate MCScheduler.tla "Invariant HeldWithinBound is violated" 468858
+  must_fail_with_twin SchedulerPendingByRate MCScheduler.tla "Invariant HeldWithinBound is violated" 607809
 
   echo "== scheduler: the bound without its pins, TLC must find a producer held past it"
-  must_fail_with_twin SchedulerBoundWithoutPins MCScheduler.tla "Invariant HeldWithinBound is violated" 468858
+  must_fail_with_twin SchedulerBoundWithoutPins MCScheduler.tla "Invariant HeldWithinBound is violated" 607809
 
   echo "== scheduler: the bound without its key's prefix, TLC must find a member held past it"
-  must_fail_with_twin SchedulerBoundWithoutPrefix MCScheduler.tla "Invariant HeldWithinBound is violated" 468858
+  must_fail_with_twin SchedulerBoundWithoutPrefix MCScheduler.tla "Invariant HeldWithinBound is violated" 607809
 
   echo "== scheduler: the bound without the read-ahead, TLC must find lines read early held past it"
-  must_fail_with_twin SchedulerBoundWithoutReadAhead MCScheduler.tla "Invariant HeldWithinBound is violated" 468858
+  must_fail_with_twin SchedulerBoundWithoutReadAhead MCScheduler.tla "Invariant HeldWithinBound is violated" 607809
 }
 
 group_traces() {

@@ -68,7 +68,7 @@ fn burst(n: u64, at: u64) -> Frontier {
     for line in 2..n + 2 {
         f.sent(at, line, 1).unwrap();
         let h = f.arrived(at, line, 1).unwrap();
-        f.ended(h, Judgement::Expected(vec![]), Seen::default())
+        f.ended(h, Judgement::Expected(vec![]), Seen::default(), at)
             .unwrap();
     }
     f

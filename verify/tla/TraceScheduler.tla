@@ -5,12 +5,13 @@
 (*                                                                         *)
 (* The run's test writes its log, the inputs the machine took in the order *)
 (* it took them, each with its stamp — a line read, an attempt's bytes     *)
-(* left, an attempt's answer or its handler's deadline — and the journal  *)
-(* it wrote.  trace2tla.py turns the log into the model's constants and   *)
-(* the inputs into `Trace`.  The model takes exactly those inputs, at      *)
-(* their stamps, and its own steps — decisions, dispatches, frees — as it *)
-(* may between them; the machine's wakes are its own steps and are not     *)
-(* recorded.  Time moves only up to the next input's stamp.                *)
+(* left, an answer's arrival, its judgement carrying the arrival, or its  *)
+(* handler's deadline — and the journal it wrote.  trace2tla.py turns the  *)
+(* log into the model's constants and the inputs into `Trace`.  The model  *)
+(* takes exactly those inputs, at their stamps, and its own steps —        *)
+(* decisions, dispatches, frees — as it may between them; the machine's    *)
+(* wakes are its own steps and are not recorded.  Time moves only up to    *)
+(* the next input's stamp.                                                 *)
 (*                                                                         *)
 (* A run that fits ends with i past the trace, nothing due, and the        *)
 (* model's journal the machine's, line by line: that state violates        *)
@@ -21,7 +22,7 @@
 EXTENDS Scheduler, TLC
 
 CONSTANTS
-  Trace,    \* Seq of [input, at, line, attempt, judgement, after], see trace2tla.py
+  Trace,    \* Seq of [input, at, line, attempt, judgement, after, arrived], see trace2tla.py
   Journal   \* Journal[l]: the machine's entry for line l
 
 VARIABLE i  \* the next input of the trace
@@ -38,10 +39,11 @@ Logged ==
   /\ i' = i + 1
   /\ \/ Step.input = "read" /\ next = Step.line /\ ReadLine
      \/ Step.input = "sent" /\ out[Step.line] = Step.attempt /\ Sent(Step.line)
+     \/ Step.input = "arrived" /\ out[Step.line] = Step.attempt /\ Arrive(Step.line)
      \/ /\ Step.input = "ended"
         /\ out[Step.line] = Step.attempt
-        /\ \/ Answer(Step.line, Step.judgement, Step.after)
-           \/ Step.judgement = "unknown" /\ GiveUp(Step.line)
+        /\ \/ arr[Step.line] = Step.arrived /\ Answer(Step.line, Step.judgement, Step.after)
+           \/ Step.judgement = "unknown" /\ Step.arrived = Step.at /\ GiveUp(Step.line)
 
 \* Time moves to the next input's stamp, or to what falls due before it;
 \* past the trace, to what falls due, or to the end.

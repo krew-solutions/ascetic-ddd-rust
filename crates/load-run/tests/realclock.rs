@@ -352,10 +352,10 @@ fn drill_timed(
 }
 
 /// K2-3: an answer that came 10 ms before its deadline, judged while its
-/// thread is held 30 ms past it, is expected — the frontier takes it at its
-/// arrival, however late its judging ends. On a loaded box the answer may
-/// itself come late: a run whose answer did not arrive by its deadline is
-/// retried, never counted.
+/// thread is held 30 ms past it, is expected — its end at its arrival, its
+/// judgement taken past the deadline, however late (ADR-0047 decision 23).
+/// On a loaded box the answer may itself come late: a run whose answer did
+/// not arrive by its deadline is retried, never counted.
 #[test]
 fn an_answer_in_by_its_deadline_judged_past_it_is_expected() {
     let mut header = rest_header(1);
@@ -379,24 +379,28 @@ fn an_answer_in_by_its_deadline_judged_past_it_is_expected() {
             Line::Dispatch(d) => Some(d.deadline),
             _ => None,
         });
-        let arrived = journal.iter().find_map(|l| match l {
-            Line::Answer(a) if !a.censored && a.ignored.is_none() => Some(a.at),
+        let answer = journal.iter().find_map(|l| match l {
+            Line::Answer(a) if !a.censored && a.ignored.is_none() => Some((a.arrived, a.at)),
             _ => None,
         });
-        let (Some(deadline), Some(arrived)) = (deadline, arrived) else {
+        let (Some(deadline), Some((arrived, judged))) = (deadline, answer) else {
             continue;
         };
         if arrived > deadline {
             continue;
         }
         let end = journal.iter().find_map(|l| match l {
-            Line::End(e) => Some((e.end, e.at)),
+            Line::End(e) => Some((e.end, e.ended, e.at)),
             _ => None,
         });
-        // Stamped at its arrival, as the frontier stamps it; its judging
-        // ended past the deadline, the run with it.
-        let (end, at) = end.unwrap();
-        assert_eq!((end, at), (End::Expected, arrived));
+        // Ended at its arrival, decided at its judgement past the deadline,
+        // the run's end with it.
+        let (end, ended, at) = end.unwrap();
+        assert_eq!((end, ended, at), (End::Expected, arrived, judged));
+        assert!(
+            judged > deadline,
+            "judged at {judged}, its deadline {deadline}"
+        );
         assert!(
             returned > deadline,
             "the run returned at {returned}, its deadline {deadline}"
@@ -408,13 +412,13 @@ fn an_answer_in_by_its_deadline_judged_past_it_is_expected() {
 
 /// The lateness drill, its state placed, past T0's own reading: 4,000 lines
 /// planned at 600,000 read from 599,000, the machine busy reading them; twenty
-/// calls released at 599,000 first, sending meanwhile below a floor; a slow
-/// call's answer at 599,500 on source 1, its judging holding that thread
-/// 20 ms; and, due under the floor behind the reading, a release wake and a
-/// line readable at 599,200. Taken while the answer is judged, they would be
-/// stamped at the floor less one, the clock long past it: a harness fault.
-/// Held, they are taken once it ends, at the instant taken, and every line
-/// ends.
+/// calls released at 599,000 first, sending meanwhile; a slow call's answer
+/// at 599,500 on source 1, its judging holding that thread 20 ms; and, due
+/// behind the reading while it is judged, a release wake and a line readable
+/// at 599,200. Under the judging floor they were held, and a loop taking
+/// them would have stamped them at the floor less one; with nothing held
+/// (ADR-0047 decision 23, K2b-7e-6b-4) they are taken while the answer is
+/// judged, at the instant taken, and every line ends.
 #[test]
 fn the_machine_s_own_work_is_stamped_when_taken() {
     use ascetic_ddd_command_log::record::Action;

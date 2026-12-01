@@ -312,7 +312,10 @@ pub struct Entry {
     /// When an attempt's bytes first left: the attempt then out's, which a
     /// retry before any send makes a later one's.
     pub sent: Option<u64>,
-    /// When it ended.
+    /// When it ended: the instant of what decided its end — an answer's
+    /// arrival, a censor's deadline, a wake's due, a cause's end no earlier
+    /// than its read —, never when the machine took it (ADR-0047 decision
+    /// 23's amendment 10; [`Machine`]'s `finish`).
     pub ended: u64,
     /// Attempts dispatched.
     pub attempts: u32,
@@ -423,8 +426,12 @@ pub enum Ignored {
 /// it (ADR-0047 K1e-3). A journal's header names it, so that a verdict is read
 /// against the machine that made it. Revision 5 (ADR-0047 decision 21): a
 /// poll's grid anchored at its line's planned instant, not its release.
-/// Revision 6 (K2b-7e-6b-1b): a skip never before its own read.
-pub const MACHINE_REVISION: u32 = 6;
+/// Revision 6 (K2b-7e-6b-1b): a skip never before its own read. Revision 7
+/// (K2b-7e-6b-4, decision 23's amendment 10): an end dated by what decided
+/// it, never by when the machine took it — a resend's fallback at its due, a
+/// poll's or a first dispatch's wake taken past the deadline at the deadline
+/// (no earlier than the release), a missing capture at the release.
+pub const MACHINE_REVISION: u32 = 7;
 
 /// How long past a deadline the machine waits for a handler that does not
 /// report: then the step ends unknown, and it is the harness's fault.
@@ -810,7 +817,11 @@ impl Machine {
         });
         self.forget(gone);
         match skip {
-            Some((why, t)) => self.finish(line, End::Skipped(why), t.max(self.now), None, out),
+            Some((why, t)) => {
+                // Never before its own read, which is now (K2b-7e-6b-1b).
+                let read = self.now;
+                self.finish(line, End::Skipped(why), t.max(read), None, out);
+            }
             None => self.ready_if_met(line, out),
         }
         Ok(())
@@ -935,12 +946,18 @@ impl Machine {
                         let now = self.now;
                         let jitter = self.header.profile.jitter;
                         let fallback = self.cells.get_mut(&line).and_then(|c| c.fallback.take());
+                        // Ended as it stands, dated by what decided it, not
+                        // by when it was taken (ADR-0047 decision 23's
+                        // amendment 10): a resend's fallback at its due, the
+                        // instant the plan's own clock had it leave; a poll
+                        // taken past its deadline at the deadline, an
+                        // observation unsatisfied by it.
                         match fallback {
                             Some(end) if now.saturating_add(jitter) >= deadline => {
-                                self.finish(line, end, now, Some(t), out);
+                                self.finish(line, end, t, Some(t), out);
                             }
                             None if now >= deadline => {
-                                self.finish(line, End::Unknown, now, Some(t), out);
+                                self.finish(line, End::Unknown, deadline, Some(t), out);
                             }
                             _ => self.dispatch(line, attempt.saturating_add(1), t, out),
                         }
@@ -960,17 +977,25 @@ impl Machine {
         // The values taken when its release was decided; a resend sends
         // them again.
         if let Some(producer) = c.missing {
-            // A skip: its producer's doing, not a wake's (decision 17).
+            // A skip: its producer's doing, not a wake's (decision 17),
+            // dated at its release — the producer's answer had come by then —,
+            // not at the dispatch a judgement may have made later (decision
+            // 23's amendment 10).
             let skip = End::Skipped(Skip::MissingCapture(producer));
-            self.finish(line, skip, now, None, out);
+            let released = c.released;
+            self.finish(line, skip, released, None, out);
             return;
         }
         let captured = c.captured.clone();
         let deadline = c.deadline;
         // Released past its deadline — an observation whose cause's window
-        // closed before it could start — it ends unknown, never sent.
+        // closed before it could start — it ends unknown, never sent, at its
+        // release; released before it and dispatched past it — a judgement or
+        // a wake taken late —, at the deadline, when its window closed
+        // (decision 23's amendment 10).
         if attempt == 1 && now >= deadline {
-            self.finish(line, End::Unknown, now, Some(due), out);
+            let released = c.released;
+            self.finish(line, End::Unknown, deadline.max(released), Some(due), out);
             return;
         }
         let Some(c) = self.cells.get_mut(&line) else {
@@ -1067,9 +1092,8 @@ impl Machine {
                 ),
             });
         }
-        // The answer's instants (decision 23): what it says of the system, at
-        // its arrival; the machine's own work, at the step's stamp.
-        let now = arrived;
+        // The answer's instants (decision 23): what it says of the system is
+        // read at `arrived`; the machine's own work is at the step's stamp.
         let Some(c) = self.cells.get_mut(&line) else {
             // Its cell freed: its step ended long ago.
             out.push(Output::Ignored {
@@ -1081,7 +1105,7 @@ impl Machine {
         };
         let judging = matches!(c.phase, Phase::Judging { attempt: a } if a == attempt);
         // A late answer, or one of an attempt no longer out, changes nothing.
-        if c.end.is_some() || c.attempts != attempt || (!judging && now > c.deadline) {
+        if c.end.is_some() || c.attempts != attempt || (!judging && arrived > c.deadline) {
             let why = if c.end.is_some() {
                 Ignored::Ended
             } else if c.attempts != attempt {
@@ -1125,7 +1149,7 @@ impl Machine {
         match judgement {
             Judgement::Expected(captures) => {
                 c.captures = captures;
-                self.finish(line, End::Expected, now, None, out);
+                self.finish(line, End::Expected, arrived, None, out);
             }
             Judgement::Unexpected | Judgement::NotTaken | Judgement::Unknown if poll => {
                 // Not yet, or no telling: the next poll on its grid, no sooner
@@ -1134,11 +1158,11 @@ impl Machine {
                 // validator certified (decision 21): anchored at the release,
                 // observations read or caused together would share one grid
                 // for their lives, their polls bunched at every interval. Its
-                // points before the release are passed over: `next ≥ now`;
+                // points before the release are passed over: `next ≥ arrived`;
                 // the first attempt holds its release's point, so one released
                 // on a point is not polled twice there.
                 let every = every.unwrap_or(1);
-                let since = now.saturating_sub(c.at);
+                let since = arrived.saturating_sub(c.at);
                 let first = c
                     .released
                     .saturating_sub(c.at)
@@ -1149,7 +1173,7 @@ impl Machine {
                     .max(first.saturating_add(u64::from(attempt)));
                 let next =
                     c.at.saturating_add(k.saturating_mul(every))
-                        .max(now.saturating_add(after.unwrap_or(0)));
+                        .max(arrived.saturating_add(after.unwrap_or(0)));
                 c.phase = Phase::Flight {
                     attempt,
                     outstanding: false,
@@ -1158,15 +1182,15 @@ impl Machine {
                 self.wake(line, next.min(deadline));
             }
             Judgement::NotTaken if safety != Safety::Never => {
-                self.resend(line, attempt, after, End::Unexpected, now, out);
+                self.resend(line, attempt, after, End::Unexpected, arrived, out);
             }
             Judgement::Unknown if safety == Safety::Idempotent => {
-                self.resend(line, attempt, after, End::Unknown, now, out);
+                self.resend(line, attempt, after, End::Unknown, arrived, out);
             }
             Judgement::Unexpected | Judgement::NotTaken => {
-                self.finish(line, End::Unexpected, now, None, out);
+                self.finish(line, End::Unexpected, arrived, None, out);
             }
-            Judgement::Unknown => self.finish(line, End::Unknown, now, None, out),
+            Judgement::Unknown => self.finish(line, End::Unknown, arrived, None, out),
         }
         Ok(())
     }
@@ -1185,9 +1209,8 @@ impl Machine {
     ) {
         // Its due and its licence from the answer's arrival; a due already
         // past is taken by this step's own `due` (decision 23).
-        let now = arrived;
         let profile = &self.header.profile;
-        let at = now.saturating_add(after.unwrap_or(0).max(profile.resend));
+        let at = arrived.saturating_add(after.unwrap_or(0).max(profile.resend));
         let jitter = profile.jitter;
         let Some(c) = self.cells.get_mut(&line) else {
             return;
@@ -1200,7 +1223,7 @@ impl Machine {
             c.fallback = Some(otherwise);
             self.wake(line, at);
         } else {
-            self.finish(line, otherwise, now, None, out);
+            self.finish(line, otherwise, arrived, None, out);
         }
     }
 
@@ -1217,6 +1240,14 @@ impl Machine {
     /// Ends `line` at `at`; `wake` the due instant of the wake whose taking
     /// ended it, none for an input's end or a skip — never ambient, so the
     /// cascade of skips it notifies carries none (ADR-0047 decision 17).
+    ///
+    /// `at` is the instant of what decided the end (decision 23's amendment
+    /// 10): an input's fact — an answer's arrival, a censor's deadline —, a
+    /// wake's due, a failed cause's end no earlier than the step's read;
+    /// never the instant the machine took it, which the journal's `End` line
+    /// carries apart. An Unknown no answer decided — never sent, a poll's,
+    /// an observation unsatisfied — is at its deadline, no earlier than its
+    /// release. Only the backstop, a fault, is dated when it is taken.
     fn finish(&mut self, line: Line, end: End, at: u64, wake: Option<u64>, out: &mut Vec<Output>) {
         let Some(c) = self.cells.get_mut(&line) else {
             return;

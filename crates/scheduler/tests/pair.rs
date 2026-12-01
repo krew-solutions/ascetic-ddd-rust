@@ -1,11 +1,13 @@
-//! K2b-7e-6b-0 of ADR-0047 (decision 23's step 3b): the counterfactual pair's
-//! harness. Every clean corpus log run in `sim` with its answers judged a
-//! drawn time after they arrive (D) and judged at once (Z); the steps no
-//! delayed judgement reaches — by a step dependency, a barrier, a hole or an
-//! observation's cause — compared line for line (P1). Under today's floor a
-//! judgement holds every step, so P1 fails; once the floor is gone it must
-//! hold. Run on purpose, its counts printed: K2b-7e-6b-4 makes P1 an
-//! assertion.
+//! K2b-7e-6b-0 and K2b-7e-6b-4 of ADR-0047 (decision 23's step 3b, its
+//! amendment 8): the counterfactual pair. Every clean corpus log run in `sim`
+//! with its answers judged a drawn time after they arrive (D) and judged at
+//! once (Z), on a grid — the corpus's timeouts and short ones; seeded
+//! scripts, every call answered at its deadline, and a stand answering an
+//! observation not yet until an instant —; the steps no delayed judgement
+//! reaches — by a step dependency, a barrier, a hole or an observation's
+//! cause — compared line for line (P1). Under the judging floor a judgement
+//! held every step, and P1 failed (K2b-7e-6b-0: 199 of 4,813 steps); with
+//! nothing held while an answer is judged, it holds.
 
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
@@ -18,7 +20,7 @@ use ascetic_ddd_command_log::validate::{NoHost, holes};
 use ascetic_ddd_faker::{Key, Seed};
 use ascetic_ddd_scheduler::journal;
 use ascetic_ddd_scheduler::machine::{Captured, End, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, Conduct, run_judging, run_reading};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, run_judging_by};
 use fixture::*;
 
 /// The reference's script (`tests/reference.rs`): mostly expected, refusals
@@ -83,6 +85,37 @@ fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
     }
 }
 
+/// A stand answering an observation not yet until an instant — the line's
+/// planned one plus a drawn quarter, half or three quarters of its timeout —,
+/// as expected from then, each probe answered after a drawn latency; every
+/// other step as the seeded script answers it. A poll dispatched late by a
+/// judgement reaches the instant in fewer polls.
+fn not_yet(seed: u64, log: &str) -> impl Fn(u64, u64, u32, &Record) -> Attempt + use<> {
+    let seeded = script(seed, log);
+    let root = Key::root(Seed(seed)).child(log).child("not_yet");
+    move |dispatched, line, attempt, r| {
+        let Action::Observe(o) = &r.action else {
+            return seeded(line, attempt, r);
+        };
+        let k = root.at(line);
+        let until = r.at + o.timeout * (1 + k.child("until").unit().raw() % 3) / 4;
+        let latency = 1 + k.at(u64::from(attempt)).child("answer").unit().raw() % 300;
+        let judgement = if dispatched + latency < until {
+            Judgement::Unexpected
+        } else {
+            Judgement::Expected(vec![])
+        };
+        Attempt {
+            code: None,
+            after: None,
+            sent_after: 0,
+            answer_after: Some(latency),
+            judgement,
+            conduct: Conduct::default(),
+        }
+    }
+}
+
 /// One answer in eight judged a drawn time after it arrives, up to `most`
 /// µs; the rest at once: most steps no delay reaches.
 fn judging(seed: u64, log: &str, most: u64) -> impl Fn(u64, u32) -> u64 + use<> {
@@ -122,6 +155,19 @@ fn reached(records: &[Record], delayed: &dyn Fn(u64) -> bool) -> BTreeSet<u64> {
     out
 }
 
+/// A journal line's instant, for the lines P1 compares.
+fn at_of(l: &journal::Line) -> Option<u64> {
+    match l {
+        journal::Line::Read(r) => Some(r.at),
+        journal::Line::Released(r) => Some(r.at),
+        journal::Line::Dispatch(d) => Some(d.at),
+        journal::Line::Sent(s) => Some(s.at),
+        journal::Line::Answer(a) => Some(a.at),
+        journal::Line::End(e) => Some(e.at),
+        _ => None,
+    }
+}
+
 /// A line's journal lines, its number's: what P1 compares.
 fn lines_of(journal: &[journal::Line], line: u64) -> Vec<&journal::Line> {
     journal
@@ -143,15 +189,25 @@ struct Counts {
     runs: u64,
     steps: u64,
     unreached: u64,
+    delayed: u64,
+    /// Unreached steps with a line stamped inside an answer's open interval
+    /// between its arrival and its judgement: the ones a floor would move.
+    overlapping: u64,
     p1_violations: u64,
     censored_in_d_only: u64,
     polls_unknown_at_deadline_in_d_only: u64,
 }
 
+/// P1 (decision 23's amendment 8): on every cell of the grid, a step no
+/// delayed judgement reaches journals the same lines judged at once and
+/// judged late; the grid's judgements reach steps in every cell. The shapes
+/// the amended decision names are counted beside it: calls expected at none
+/// and censored at a delay — the window shortened —, observations expected
+/// at none and ended unknown by their wake at a delay.
 #[test]
-#[ignore = "a measurement, run on purpose: the pair on today's floor"]
-fn the_pair_on_today_s_floor() {
+fn a_step_no_judgement_reaches_journals_the_same_lines() {
     let mut grids: BTreeMap<&str, Counts> = BTreeMap::new();
+    let mut first: Option<String> = None;
     for (name, records) in fixture::corpus::logs() {
         let mut headers = vec![("corpus", fixture::corpus::corpus_header())];
         if name.matches('-').count() == 1 {
@@ -162,16 +218,27 @@ fn the_pair_on_today_s_floor() {
             if !report.violations.is_empty() {
                 continue;
             }
-            type S = Box<dyn Fn(u64, u32, &Record) -> Attempt>;
+            type S = Box<dyn Fn(u64, u64, u32, &Record) -> Attempt>;
+            let seeded = |seed| -> S {
+                let s = script(seed, &name);
+                Box::new(move |_, line, attempt, r| s(line, attempt, r))
+            };
+            let at = at_deadline(header.clone());
             let scripts: Vec<(&str, u64, S)> = vec![
-                ("seeded", 1, Box::new(script(1, &name))),
-                ("seeded", 2, Box::new(script(2, &name))),
-                ("at_deadline", 0, Box::new(at_deadline(header.clone()))),
+                ("seeded", 1, seeded(1)),
+                ("seeded", 2, seeded(2)),
+                (
+                    "at_deadline",
+                    0,
+                    Box::new(move |_, line, attempt, r| at(line, attempt, r)),
+                ),
+                ("not_yet", 3, Box::new(not_yet(3, &name))),
             ];
             for (sname, seed, s) in scripts {
                 let j = judging(seed, &name, 2_000);
-                let z = run_reading(header.clone(), &records, 0, &|_| 0, &*s).unwrap();
-                let d = run_judging(header.clone(), &records, 0, &|_| 0, &j, &*s).unwrap();
+                let z =
+                    run_judging_by(header.clone(), &records, 0, &|_| 0, &|_, _| 0, &*s).unwrap();
+                let d = run_judging_by(header.clone(), &records, 0, &|_| 0, &j, &*s).unwrap();
                 // An answer D took, judged late: its line is delayed.
                 let judged: BTreeSet<u64> = d
                     .journal
@@ -187,12 +254,23 @@ fn the_pair_on_today_s_floor() {
                     .collect();
                 let delayed = |line: u64| judged.contains(&line);
                 let reach = reached(&records, &delayed);
+                // The open intervals in which an answer was being judged.
+                let judging: Vec<(u64, u64)> = d
+                    .journal
+                    .iter()
+                    .filter_map(|l| match l {
+                        journal::Line::Answer(a) if a.arrived < a.at => Some((a.arrived, a.at)),
+                        _ => None,
+                    })
+                    .collect();
                 let c = grids
                     .entry(match (hname, sname) {
                         ("corpus", "seeded") => "corpus/seeded",
-                        ("corpus", _) => "corpus/at_deadline",
+                        ("corpus", "at_deadline") => "corpus/at_deadline",
+                        ("corpus", _) => "corpus/not_yet",
                         (_, "seeded") => "short/seeded",
-                        _ => "short/at_deadline",
+                        (_, "at_deadline") => "short/at_deadline",
+                        _ => "short/not_yet",
                     })
                     .or_default();
                 c.runs += 1;
@@ -207,10 +285,25 @@ fn the_pair_on_today_s_floor() {
                 for (i, r) in records.iter().enumerate() {
                     let line = i as u64 + 2;
                     c.steps += 1;
-                    if !reach.contains(&line) {
+                    if reach.contains(&line) {
+                        c.delayed += 1;
+                    } else {
                         c.unreached += 1;
+                        let inside = lines_of(&d.journal, line).iter().any(|l| {
+                            at_of(l).is_some_and(|t| judging.iter().any(|(a, j)| *a < t && t < *j))
+                        });
+                        if inside {
+                            c.overlapping += 1;
+                        }
                         if lines_of(&z.journal, line) != lines_of(&d.journal, line) {
                             c.p1_violations += 1;
+                            first.get_or_insert_with(|| {
+                                format!(
+                                    "{name}/{hname}/{sname} line {line}: at none {:?}, judged late {:?}",
+                                    lines_of(&z.journal, line),
+                                    lines_of(&d.journal, line)
+                                )
+                            });
                         }
                     }
                     let poll = matches!(r.action, Action::Observe(_));
@@ -229,13 +322,29 @@ fn the_pair_on_today_s_floor() {
     }
     for (grid, c) in &grids {
         eprintln!(
-            "PAIR {grid}: runs={} steps={} unreached={} p1_violations={} censored_in_d_only={} polls_unknown_at_deadline_in_d_only={}",
+            "PAIR {grid}: runs={} steps={} unreached={} delayed={} overlapping={} p1_violations={} censored_in_d_only={} polls_unknown_at_deadline_in_d_only={}",
             c.runs,
             c.steps,
             c.unreached,
+            c.delayed,
+            c.overlapping,
             c.p1_violations,
             c.censored_in_d_only,
             c.polls_unknown_at_deadline_in_d_only
         );
     }
+    assert_eq!(grids.len(), 6, "every cell of the grid");
+    // Not vacuous: in every cell some step no judgement reaches has a line
+    // stamped while an answer was being judged — where a floor would hold it.
+    for (grid, c) in &grids {
+        assert!(
+            c.delayed > 0 && c.overlapping > 0,
+            "{grid}: nothing to tell apart"
+        );
+    }
+    assert!(
+        grids.values().all(|c| c.p1_violations == 0),
+        "P1: a step no judgement reaches journals otherwise; the first: {}",
+        first.unwrap_or_default()
+    );
 }

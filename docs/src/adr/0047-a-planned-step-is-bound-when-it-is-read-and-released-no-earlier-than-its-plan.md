@@ -3,7 +3,8 @@
 ## Status
 
 Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28, amended for its build 2026-11-29) decided and cut in seven, K2b-7e-6b-0 to K2b-7e-6b-2 built — M-e: the bound refuted at a burst sent and answered at one instant —, K2b-7e-6b-2b (inputs that cost what they carry, the live price's rule executed) decided and built, K2b-7e-6b-2c (a price's move costs no version; the pins' rule enforced where edits happen) decided and cut in four, K2b-7e-6b-2c-1 to K2b-7e-6b-2c-4 built, K2b-7e-6b-2c done, K2b-7e-6b-2d (answers found past their deadline: the carrier's conduct modelled, its cost the handle's, the conduct held at entry) decided and cut in three, K2b-7e-6b-2d-1 to K2b-7e-6b-2d-3 built, K2b-7e-6b-2d done, K2b-7e-6b-3 built (journal 12, fold 9, the prices at it),
-K2b-7e-6b-4 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+K2b-7e-6b-4 built — the floor gone, decision 23's amendment 10 decided in its round (an end dated by what decided it),
+the hold lag owed —, K2b-7e-6b-5 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -443,7 +444,8 @@ Distributed Systems, Verifiability, Performance — on Opus; it amends decision 
   ends, late, the judging's lateness shown (K2b-1: taking them meanwhile put an input below the machine's clock, which
   `Machine::step` absorbs silently; the loop refuses one, a harness fault).
 - **The machine re-checks a wake at the instant it is taken**: a resend leaves only if `now + J` is before the
-  deadline, a poll only if `now` is; else the step ends as it stands, then — a real timer breaks A3 by its slack, and a
+  deadline, a poll only if `now` is; else the step ends as it stands, then (amended by decision 23's amendment 10: a
+  resend's fallback at its due, a poll's at its deadline — dated by what decided it) — a real timer breaks A3 by its slack, and a
   resend taken late is otherwise one the fold refuses. The fold makes such an end undecided whatever the lateness (the
   first wording, "more than J after the resend was due", contradicted its own executor, K2b-0b): a resend its last
   answer licensed, due more than J before the deadline, that the step ended without — the machine schedules no other,
@@ -868,7 +870,10 @@ which `admit` never called; § Alternatives Considered keeps what each refuted):
     high-water bytes, the cgroup's current and events, the live counts of sockets, attempts, cells, captures), so a run
     the OOM killer took still shows what grew.
   - **No launch-scale run before the read gate**: until K2b-7e-3 the attempts' term is predicted, not held; the first
-    host run (`sources = 1`, a correctness run) inside a scope with `MemoryMax`.
+    host run (`sources = 1`, a correctness run) inside a scope with `MemoryMax`. Restated at K2b-7e-6b-4 (its
+    Operability role): written, not executed — no admission rule bounds scale, and the cells' terms are as unheld
+    as the attempts' (`Held::Gate { built: None }`); until the read gate the backstop is the kernel's kill inside
+    the scope, its evidence the samples, which carry the machine's cells from the step § Owed names.
   - **The answers charged statically first**: each socket holds at most one answer (HTTP/1.1), so their charge is the
     sockets' cap times the answer cap's — never a wait; a budget that waits only when a real plan is refused by it;
     with the read gate, the lesser of the cap and the pool's handles.
@@ -1094,6 +1099,25 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   **6b-3** journal 12, fold 9, the recheck's table 12; **6b-4** the floor gone — frontier, `sim`, the shell, the
   definition, the grid, TLA, in one commit; **6b-5** what is left; **6b-6**, optional, a release at the instant
   decided.
+- **Amendment 10, an end dated by what decided it** (2026-12-01, K2b-7e-6b-4's round: a blind solver and a
+  discriminator on Fable, four roles — Verifiability, Distributed Systems, Software Design, Operability — on Opus;
+  § Alternatives Considered keeps what each refuted). With the floor gone the machine takes an end when it takes the
+  input or the wake that decides it — a judgement's T, a wake taken late —, and four rules dated the end at that
+  instant, past the deadline: a first dispatch at or past it, a poll's wake past it, a resend's fallback, a missing
+  value at the dispatch. The plan's bound (decision 7's A1) is stated over the end; the machine broke it itself — 62
+  lines past R̂ or Ê in 2,322 judging runs, `EndsWithinBound` red in TLA at `Judging = 2`. The invariant: **an end is
+  dated at the instant of what decided it** — an input's fact (an answer's arrival, a censor's deadline), a wake's
+  due, a failed cause's end no earlier than the read —, never the instant the machine took it, which the journal's
+  `End.at` carries apart; an Unknown no answer decided — never sent, a poll's, an observation unsatisfied — is at its
+  deadline, no earlier than its release ("no certain outcome by its deadline"); only the backstop, a fault, is dated
+  when taken. So: a first dispatch at or past its deadline at `max(deadline, release)`; a poll's wake past it at the
+  deadline; a resend's fallback at its wake's due — the instant the plan's own clock had it leave, which keeps a
+  harness instant out of a `Settled` dependent's ready (amendment 1); a missing value at the release. Decision 16's
+  "the step ends as it stands, then" now reads: then as the plan's clock has it. Fold 10 refuses the old dating, so the
+  rule is executed on every journal, live runs included; a machine-6 journal with a late wake folds incoherent under
+  it, accepted at 0.x. What the machine holds while it takes a judgement — a cell lives until the end is taken, past
+  Ĥ by up to T − A — is the bound counted at τ less a hold lag, the same structure as `Peaks.late`: owed, its own step
+  (§ Owed, "the hold lag"), its value not yet measured apart from J.
 
 ## Consequences
 
@@ -1392,6 +1416,20 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   **the plan's instant as every raw due** (the system's latency a shift on every step).
 - **One SHA-256 a pass and a hashing thread**, **a partitioned machine for telemetry**, **ABBA and snapshots**,
   **TLA+ trace validation of the shell**: later, each on its own trigger (§ Owed).
+- **K2b-7e-6b-4's refuted** (§ Decision 23, amendment 10): **the floor kept for lines** — reads held while a
+  judgement is older than J: sound without an assumption, but decision 21's shift again; **a fault at A + K** (the
+  main position: a stated judging allowance enforced by `Held`) — decision 17 makes a hold a fault only at a stuck
+  scale, never at J (an OS slice exceeds J), and it would enforce one of three assumption-breakers, leaving reads and
+  wakes unenforced; **λ = J** (the solver's A4: every answer judged within J of its arrival) — measured false at the
+  profile's cap (2-6.4 ms at 1 MiB against J = 2 ms, the machine past J 300-5,000 times); **pricing the route
+  timeout** — sound, but route × rate steps, some 0.7 GB at 10 s and 10⁴ a second, refusing plans that fit;
+  **counting concurrent judgements** (one a source) — one judging answer holds its key's later members and the
+  producers its dependents pin; **a fallback dated at the deadline less J, or when taken** — a `Settled` dependent's
+  ready then reads the harness's instant and its censor reads as the system's: a false Root (d = 10,000, J = 250, a
+  refusal at 1,000, its due 1,500 taken at 9,800: the dependent's dilation 50, 8,250 µs of the harness's lateness
+  charged to the gap); **at the answer's arrival** — the plan's own wait charged to the harness, a false void
+  (amendment 2's over-excuse); **R1 without fold 10** — the fold accepted both datings, so a mutant restoring `now` was
+  red only through the differential and TLA, and late-wake runs, never compared with the definition, executed nothing.
 - **K2b-7e-6b-2d's refuted** (§ Measured): **late rows among the live** (the main position) — they measured the
   dispatch burst, `sim` holding an answer's event from its dispatch, and a late answer's step is pending no more;
   **an overlap row through `sim`** (the solver) — the machine's inputs never stack within an instant, a second
@@ -1510,6 +1548,7 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
 | K2b-7e-6b-1b | K2b | `scheduler`'s `tests/machine.rs`: an observation's next poll capped at its deadline and taken late ends it unknown at the deadline, a dependent read since — by a step and as a barrier's holder — skipped at its read; K2b-7e-6b-0's barrier twin now read after both failures as well as before, the barrier's first failure named either way; `tests/reference.rs`: the corpus's journals and classes under machine 6 — the classes' digest machine 5's, and under the rule with the revision held at 5 the journals' digest machine 5's too: no corpus run moves; the golden, the 31 golden runs, load-run's four headers and the admission pins re-made under machine 6, every line differing by the machine's number and a digest alone, every case's result its machine-5 line's | a step's skip at its cause's end; a holder's skip at its member's end; the barrier's last failure named (first survived: the twin read its holder before the failures, its first failure unread — read after them now); the barrier before the step waiters; the revision not raised |
 | K2b-7e-6b-2 | K2b | `scheduler`'s `tests/machine.rs` (`two_inputs`), the machine fed by hand, an answer's arrival A before its judgement T across each edge: an answer in time by its arrival judged past its deadline and its grace taken and ended at its arrival, no backstop meanwhile; an arrival asking at once for the next wake the machine has, not its backstop; an answer past its deadline ignored as late, one in time with no arrival refused, one arriving after its judgement refused, a second end of an attempt already judged refused; a dependent released at its cause's arrival and dispatched at its judgement, its due its release; a poll's grid point and its `Retry-After` from its arrival; a resend's licence from its arrival; a line read between a cause's arrival and its judgement skipped at its read; a barrier's holder skipped for the first failure processed (B2), at that failure's end; Sent, Arrived and Ended of one instant taken in that order whatever order they came in, the inputs compared, not their ranks; `tests/frontier.rs`: an early reply's Sent, arrival and end in that order; `tests/heap.rs`: what the machine holds of a plan's length; `tests/reference.rs`, `tests/verdict.rs` and the pins: the corpus's journals and classes, the golden and every pin unchanged under the floor | the in-time check, an answer's end, the poll's grid, its `Retry-After` and the resend each read at the judgement; the backstop kept (survived the end's twin — its fire is a no-op in `Judging` —, red on the next-wake twin); the backstop left in the wakes; no arrival refused; a censor refused from its flight; a second end taken; an arrival after its judgement taken; the release at the judgement; the arrival ranked after its end, in the machine and at the frontier (survived: the twins compared ranks, which a swap keeps in order — the inputs now); no arrival pushed |
 | K2b-7e-6b-2b | K2b | `scheduler`'s `tests/ordered.rs`: a release takes exactly what popping to its watermark takes, in order, the rest as it was and a push after it ordered alike — due inputs from none to past the few popped one at a time, a rest beside them, ties of stamp, line and kind, watermarks from 0 to `u64::MAX` —, and at `u64::MAX` everything; `tests/drain_costs.rs`, a binary of its own: a drain with nothing due allocates nothing, a release of 1 or 32 due over 10,000 held one allocation, a burst of 3 × 32,769 inputs drained in one allocation and moved, not copied — within a tenth of the queue it fills over the larger side —; `tests/costs.rs`: a burst sent and answered at one instant — host calls, REST reads, 4 KiB updates — and a fan-out; `LIVE_CELL` held on the worst live row, computed — held equal to pending —, its name and the eleven live rows pinned: at least 1.2 times its residue a step, the row at least 0.75 of what is counted, 0.65 while journal 11 keeps 2,944; `peak <= needed` on every row; compile-time bounds on `Input` (112 B), `Seen` (64), `Found` (32), `Unsent` (88) and the buffer's slot (144); `tests/frontier.rs`'s properties on the moved drain | the split at the watermark; its halves swapped; nothing released at the last instant; emptiness read from the rest only; no few popped; every input popped; each of the three guards dropped; each size's bound one less; every row a live one; the live price under its margin (`LIVE_CELL` 2,100); the journal bumped, the price not |
+| K2b-7e-6b-4 | K2b | `scheduler`'s `tests/frontier.rs`: an answer's arrival at A and its end at T carrying A, nothing held while it is judged, a late answer holding nothing, an early reply's `Sent` at its arrival, a judgement at the instant released taken, the property over drawn interleavings; `tests/pair.rs`: P1 on the grid's six cells, every cell with steps stamped inside an open (A, T); `tests/reference.rs`: the judging differential — the definition, `verdict.py`, amendment 10's four datings reached strictly, no line past R̂/Ê, pinned (`JUDGED_*`) —, (12, 7, 10)'s classes (12, 6, 9)'s; `tests/machine.rs`: each of the four datings by hand, late wakes at their due and deadline; `tests/verdict.rs`: fold 10's four twins; `tests/trace.rs` and `verify/tla`: `Arrive`, the judged traces `judged` and `judged-late` fitting the model, `EndsWithinBound` at `Judging = 2`, its two mutants; `load-run`'s `tests/shell.rs`: `sim`'s journal under judging, an answer judged holding nothing, a stuck answer at its deadline `Held` | each of amendment 10's four datings restored to the instant taken (its twin and the judging differential each); fold 10's four refusals undone, and `verdict.py`'s two; the definition's missing value at its dispatch and fallback at its taking; the floor back in the drain (M1) and `sim` holding reads and wakes while judging (M2), P1 red; an early reply's `Sent` not at its arrival; a late answer held for `Held`; an end pushed at its arrival; saturation named before a stuck judgement; TLA's `DispatchEndAtTaking` and `SkipAtDispatch` |
 | K2b-7e-6b-3 | K2b | `scheduler`'s `tests/journal.rs`: an answer's arrival journaled beside its judgement, `Line` 224 B, the golden's digest; `tests/verdict.rs`: twins for an answer judged before it arrived, taken before its bytes left, taken past its deadline, a skip off its cause's end, each by the fold and `verdict.py`; a resend licensed from its answer's arrival; 76 pins under journal 12, fixtures under a fixed identity; `tests/recheck.rs`: table 12 its file's; `tests/reference.rs`: (12, 6, 9)'s classes (11, 6, 8)'s; `tests/costs.rs`: `LIVE_CELL` 2,432 at its 0.75 floor; `load-run`'s `tests/costs.rs`: `ATTEMPT` 2,048 two-sided, the records counted alike | the arrival written as the judgement's instant; the fold taking an answer judged before it arrived, or one past its deadline or before it left; a resend licensed from the judgement; a skip's instant unchecked; each of the definition's three the same; `LIVE_CELL` under 1.2 times the worst row (2,176); `ATTEMPT` under the share (1,664) or loose past the floor (2,240); a fixture's identity its command log's again; version 12 without its table |
 | K2b-7e-6b-2d-3 | K2b | `load-run`'s `tests/shell.rs`: a sent attempt left before the deadline, past it unlooked, or past it after a look at the deadline itself, the carrier's fault `path.unlooked`; a closing look at `D + 1` accepted; a look's instant where it began; `tests/rest.rs`: an early look put off past the deadline the closing one; the scripted carrier's journals `sim`'s with its closing looks | the closing-look check removed; a look at the deadline counted past it; a carrier's look stamped after it; REST's closing look by position; the scripted carrier leaving before its closing look |
 | K2b-7e-6b-2d-2 | K2b | `load-run`'s `tests/costs.rs`: reads answered past their deadline at one instant, beside `sim` at the same states, the records counted alike — a handle past its deadline within `ATTEMPT` and its record, two-sided, steady while it waits; a report less than its handle; once taken, what a twin never answered leaves; a code a report exactly | a report's bracket or its code leaked; the handle kept past its report (each: what a report leaves beside the twin's); `ATTEMPT` priced below a late handle (700) |
@@ -2501,6 +2540,38 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K2b-7e-6b-4 — the floor gone, and an end dated by what decided it** (2026-12-01; decision 23's step 3b as amended,
+its 6b-4, and its amendment 10, decided in the slice's own round): the frontier keeps no floor — an answer in time is
+`Arrived` at A, its early reply's `Sent` its own input there (amendment 3), and `Ended` at its judgement T carrying A;
+the answers being judged a set for `Held` alone, a late answer in none; `drain` releases through `now − 1` (`now`,
+settled) whatever is judged. `sim`'s floor model (decision 23's step 3a, its five rules) is gone with it; the shell's
+loop takes what is due at `now` whatever is judged, its `Backdated` guards unreachable and removed (the journal keeps
+the class until its next version, § Owed); `Held` is named before `Saturated`, an answer that arrived at its deadline
+and stuck being the judgement's. The definition `schedule.py` judges: an end at A, what follows no earlier than T —
+a dependent dispatched at the later of its release and the instant every dependency was taken, a resend or a poll at
+the later of its due and its answer's judgement, checked there again —, a skip's cause the earliest of the failures
+taken by its read, else the first taken after it. Amendment 10 (§ Decision 23) dates the ends the machine decides at
+a judgement or a late wake by what decided them: `MACHINE_REVISION` 7, fold 10 refusing the old dating,
+`verdict.py` the same. Measured: P1 (amendment 8) holds — on the pair's grid (corpus and short timeouts; seeded
+scripts, every call answered at its deadline, a stand answering an observation not yet until an instant —
+`sim::run_judging_by`, a script that sees each attempt's dispatch), 0 of 6,386 steps no judgement reaches journal
+otherwise, every cell with such steps stamped inside an answer's open (A, T) (under the floor 199 of 4,813 differed,
+K2b-7e-6b-0); the judging differential — 3,096 runs, four scripts, one answer in four judged at once and the rest
+1-2,000 µs after it arrived — the machine the definition's and the fold `verdict.py`'s on every run, each of
+amendment 10's four datings reached strictly (a first dispatch past its deadline 92, a poll 66, a fallback past its
+due 588 — a script refusing every first attempt reaches it —, a missing value past its release 16), and no line
+released or ended past the bound's R̂ or Ê on any run within A2, asserted; 15 of them hold more cells than
+`peaks.held` and 11 more steps not ended than `peaks.pending` — the hold lag, owed. At no judging and punctual wakes
+nothing moves: the corpus's classes under (12, 7, 10) are (12, 6, 9)'s, the journals' digest the header's machine
+alone; the late-wake goldens move by amendment 10 alone (`first_dispatch_taken_past_its_deadline` 1,500 → 1,300,
+`poll_taken_late` 2,501 → 2,500, `resend_taken_late` 112 → 110). Pinned: `JOURNALS` (12, 7), `CLASSES` (12, 7, 10),
+the judging runs' `JUDGED_JOURNALS` (12, 7) and `JUDGED_CLASSES` (12, 7, 10), the golden journal and 31 runs, 76
+admission pins appended under machine 7 and fold 10 — the agreement across machines held, load-run's four headers
+moving in the machine field alone (§ Owed's K2b-7e-6b-4 header item, closed by it). The shell's journal is `sim`'s
+line for line under the same judging (`load-run`'s `tests/shell.rs`), an answer being judged holds nothing (a line due
+at 120 read at 120, not at the judgement's 150), and the bands hold at the new types (both crates' `tests/costs.rs`
+green, `LIVE_CELL` and `ATTEMPT` unchanged). TLA: `Scheduler.tla` takes an answer as `Arrive` and `Answer` — `arr`, the `Judging` constant —, a dependent released before a judgement dispatched at it, a resend licensed at the arrival taken at the later of its due and the judgement and checked there, the ends dated by amendment 10, an arrived answer's deadline no longer a due (found by the `judged-late` trace: a deadline its instants did not hold stalled time); every configuration holds at `Judging = 0`, its distinct states re-pinned (the window 276,405 → 309,550, the barrier 115,196 → 130,188, the bound 468,858 → 607,809, the late reader 821,976 → 925,830); the window and the barrier at `Judging = 1` (503,111; 258,127) and the window at `Judging = 2` (625,576) hold every property, the bound's included; the bound's own instance at `Judging = 1` violates `PendingWithinBound` — the hold lag, owed. K1d's traces carry every arrival; the six — `judged` and `judged-late` new — fit the model, and the two forged runs are refused at their forged step as before. Eighteen mutants, each alone, each red by its intended test: amendment 10's four datings restored to the instant the machine took them, each red by `an_end_is_dated_by_what_decided_it` and by the judging differential; fold 10's four refusals undone and `verdict.py`'s first-dispatch and missing-capture ones (`broken_evidence_is_void`'s twins); the definition's missing value at its dispatch and its fallback at its taking (the differential); the floor put back in the frontier's drain, and `sim` holding its reads and wakes while an answer is judged (P1, each); an early reply's `Sent` not pushed at its arrival, a late answer held for `Held`, an end pushed at its arrival (`tests/frontier.rs`); saturation named before a stuck judgement (`a_hold_past_the_route_timeout_is_a_harness_fault`). TLA's two mutant configurations break `EndsWithinBound`, their twin holding.
 
 **K2b-7e-6b-3 — journal 12, fold 9, the recheck's table 12, and the prices at it** (2026-12-01; decision 23's step
 3b as amended, its 6b-3): an answer's line carries its arrival — `Answer.arrived`, A, beside `at`, the judgement's T;
@@ -4351,13 +4422,42 @@ only and measures move to the 12-core box.
     second's arrival against the stand's write instant.
   - **The overlap measured live** (K2b-7e-6b-2c): sim's phases against the shell's overlap, 85 %, computed; measured
     with K2b-7e-2c's first run on a runtime of more than one thread.
-  - **The bands again at K2b-7e-6b-4's types.**
   - **A timed-out burst's censors** (the release's round): the censor loop runs in the drain, under the lock — 32,769
     attempts timed out at one deadline hold it 27.6 ms (46.6 at 870d72b); no claim of a bounded hold covers it.
   - **The release's few on the reference machine**: 32 is the laptop's cold break-even, not tuned; a warm sweep there,
     the 32/64 pair below 32 due as the noise control.
   - **The revert path**: reverting the drain change alone brings 2,506 B a step back at 43,691 steps, past the margin; a
     revert takes `Box<Seen>` with it, or is not made.
+- **K2b-7e-6b-4's owed** (2026-12-01, its round):
+  - **The hold lag** (decision 23's amendment 10's second half): a cell lives until its end is taken, past Ĥ by up to
+    the harness's own lags — an answer's T − A, a wake's taking past its due. One λ := max(J, the harness's stated lag
+    bound); every count the validator folds — `held`, `pending`, `pending_shape`, `kept`, `sockets` — at τ − λ, the
+    heaps already ordered by Ê and Ĥ; `late` and `late_shape` retired into `pending`/`pending_shape` and
+    `fits::late_records` into `shape::bound(pending_shape)` — never a sum of `late` with a judging count ("`pending +
+    late` charged them twice"); `RULES_REVISION` bumped. λ's source measured first: a probe with the bound's λ apart
+    from the plan's J (K2b-7e-6b-4's probe confounded them: at 250 µs 0 of 2,322 runs past and no log binding above
+    the τ count, at 2,000 µs 0 of 1,614 past and 8 binding, the short-timeout plans refused at J = 2,000). Executors:
+    `tests/bound.rs`'s instance and TLA's `Bnd` with τ shifted by λ (by hand: `HeldAt[6]` 3 → 6, `PendingAt[5, 6]`
+    3 → 4, the peak pending 4 unmoved — an instance whose pending peak moves owed with it), the unshifted mutant red
+    (today `Bnd` at `Judging = 1` violates `PendingWithinBound`); a constructed binding log — a dependency chain and a
+    barrier key — through `run_judging`, within λ asserted, past it counted. Measured excess until then: 15 of 3,096
+    judging runs over `peaks.held`, 11 over `peaks.pending`. The interim worst case, until it and the read gate: route
+    timeout × (the read rate of the steps transitively awaiting a stuck one × (`LIVE_CELL` + their records) + a key's
+    later members' end rate past W × (`ENDED_CELL` + what they keep)).
+  - **The machine's cells and the oldest judgement in the samples** (its Operability role): no sample carries
+    `machine.held()` nor how long the oldest answer has been judged, so a run the kernel kills under a stuck
+    judgement shows no cause — the floor's one signature, the loop asleep to the stuck instant, gone with it. `cells`
+    and `judging_since` in `Turn`/`Live`, journal 13, before the first host run; executor: a shell test whose judge
+    holds across sample periods, its samples showing `judging_since` = A and the cells rising, a mutant storing none
+    red.
+  - **The stuck judge in a scope** (a measurement): the real clock, `MemoryMax` the stated memory, one source,
+    W below the route timeout, a holder on a hot key, a judge blocking past the route timeout — whether `Held` comes
+    before the kill, the excess against the interim formula, judging under `memory.high`'s throttle.
+  - **Censored at once, end to end**: the shell's loop blocked past a deadline after a judgement licensing a resend
+    with T + J before it — a censor at the deadline, no `Sent`, a closing report, undecided; the mutant `open`
+    returning none when the deadline was released must raise `Disordered`. Only `tests/frontier.rs` executes it.
+  - **`Backdated` raised by nothing**: the loop takes its own work at the instant it reads; the class retires with the
+    next journal version.
 - **K2b-7e-6b-2d's owed** (2026-12-01):
   - **The model stand's hand-off**: `sim`'s stand reads it at the request's arrival, not the dispatch — a bracket's
     start the day the stand takes an answer past its deadline; its trigger and executor: a stand with a conduct, a
@@ -4377,8 +4477,6 @@ only and measures move to the 12-core box.
     git history.
   - **One platform**: `admission_s_headers_are_pinned` holds x86_64 Linux's bytes (`run::EVENT` 12); the shape is
     target-independent, the goldens are not.
-  - **K2b-7e-6b-4's header**: its machine bump moves no header field but the machine's, the agreement's digest its
-    executor; a field that moves takes the journal.
 - **K2b-7e-2b-3e-3c-2's owed, before K2b-7e-2c** (2026-11-29):
   - **O1**: a sample's reads under `memory.high` reclaim. A p99 over 1 ms refutes the uncapped back-off.
   - **O3**: M2 at a launch's line rate, 64 lines behind. A full send attributable to samples refutes the writer's
@@ -4748,6 +4846,11 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-01: K2b-7e-6b-4 built (§ Measured): the judging floor gone — frontier, `sim`, the shell, the definition,
+  the pair's grid with P1 asserted, TLA's `Arrive` and K1d's judged traces —; decision 23's amendment 10 decided in
+  its round (an end dated by what decided it; `MACHINE_REVISION` 7, fold 10); decision 16's "then" and decision 22's
+  launch-scale rule restated; § Owed: the hold lag, the samples' cells, the stuck judge measured, censored at once
+  end to end, `Backdated` retired; the bands and the 6b-4 header items closed.
 - 2026-12-01: K2b-7e-6b-3 built (§ Measured): journal 12 (`Answer.arrived`), fold 9 (the arrival read, a skip's
   instant recomputed), the recheck's table 12; `LIVE_CELL` 2,432 and `ATTEMPT` 2,048 by their rules, the shell's
   records counted as `sim`'s; 76 pins appended under 12, fixtures under a fixed identity (E6). § Owed's `LIVE_CELL`,

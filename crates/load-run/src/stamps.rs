@@ -83,7 +83,10 @@ pub enum Harness {
         at: u64,
     },
     /// The machine's own work — a line read, a wake — stamped below the
-    /// instant it was taken: its lateness hidden.
+    /// instant it was taken: its lateness hidden. Raised by nothing since the
+    /// judging floor went (ADR-0047 K2b-7e-6b-4): the loop takes its own work
+    /// at the instant it reads; the journal keeps the class until its next
+    /// version.
     Backdated {
         /// Its stamp.
         at: u64,
@@ -937,7 +940,8 @@ impl<C: Clock> Attempt<C> {
         move || sent(&stamps, &path, line, attempt)
     }
 
-    /// Its answer arrived, now: a floor held there until it is judged.
+    /// Its answer arrived, now: in time, its arrival pushed and its attempt
+    /// judging until it ends (ADR-0047 decision 23); nothing held meanwhile.
     pub fn arrived(&mut self) {
         if self.hold.is_some() {
             return;
@@ -945,8 +949,8 @@ impl<C: Clock> Attempt<C> {
         let (line, attempt) = (self.line, self.attempt);
         let held = {
             let (mut g, now) = self.stamps.lock();
-            // An early reply's `Sent`, made at its end, carries the lag so
-            // far.
+            // An early reply's `Sent`, made at its arrival, carries the lag
+            // so far.
             g.frontier.lag(line, attempt, self.path.lag());
             g.frontier.arrived(now, line, attempt)
         };
@@ -957,8 +961,8 @@ impl<C: Clock> Attempt<C> {
         self.stamps.notify();
     }
 
-    /// Its answer judged: pushed at the instant it arrived — now, if it was
-    /// not reported to have arrived. What its carrier took is held where it
+    /// Its answer judged: pushed now, carrying the instant it arrived — now,
+    /// if it was not reported to have arrived. What its carrier took is held where it
     /// enters the shell (ADR-0047 decision 22, K2b-7e-2b-2b-3): each capture
     /// one of its step's specs, kept in the spec's own names, its value's
     /// buffer at most `VALUE` — or a harness fault, and no answer.
@@ -978,7 +982,8 @@ impl<C: Clock> Attempt<C> {
                     handed: self.ready,
                 }));
             }
-            self.stamps.push(|f, _| f.ended(hold, judgement, seen));
+            self.stamps
+                .push(|f, now| f.ended(hold, judgement, seen, now));
         }
         self.done = true;
     }

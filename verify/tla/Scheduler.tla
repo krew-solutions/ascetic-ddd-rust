@@ -26,6 +26,21 @@
 (* release; a not-taken answer is resent unless the step is never resent, *)
 (* an unknown one only if it is idempotent.                                *)
 (*                                                                         *)
+(* An answer is two facts known at two instants (ADR-0047 decision 23):    *)
+(* the bytes arrived by the deadline, an input at its instant A that ends  *)
+(* its handler's deadline, and the judgement, an input at its instant T,   *)
+(* at most Judging later.  What the answer says of the system is at A: the *)
+(* step's end, its dependents' ready, a resend's due and licence; what     *)
+(* follows from it is done at T — a dependent released before T and a     *)
+(* resend due before it are dispatched then, a resend leaving only if then *)
+(* before its deadline by more than J.  An end is dated at the instant of  *)
+(* what decided it, never at the instant the machine takes it (decision    *)
+(* 23's amendment 10): an answer's end at its arrival, a skip at the later *)
+(* of its cause's end and its own read, a missing value at the release, a  *)
+(* first dispatch taken past its deadline at the deadline, a resend's      *)
+(* fallback at its due.  With Judging = 0 every answer is judged as it     *)
+(* arrives.                                                                *)
+(*                                                                         *)
 (* A cell is freed once its step ended, the window let it go, no reader   *)
 (* of its captured value is still to be decided and every prefix of       *)
 (* its barrier key passed it.  Nothing else reads an ended step's cell:   *)
@@ -56,6 +71,10 @@
 (*                       timeout after its plan, whatever it awaits         *)
 (*   BoundWithoutPins, BoundWithoutPrefix, BoundWithoutReadAhead            *)
 (*                       the bound with one of its terms left out           *)
+(*   DispatchEndAtTaking a first dispatch taken past its deadline ended     *)
+(*                       when taken, not at the deadline                    *)
+(*   SkipAtDispatch      a missing value's skip at the dispatch, not at the *)
+(*                       release                                            *)
 (* Every one is "none" in the decided design.                             *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
@@ -82,6 +101,7 @@ CONSTANTS
   Floor,       \* the least a harness resend waits after the answer it follows
   Jitter,      \* J: a resend leaves more than J before its deadline
   Waits,       \* what an answer's Retry-After may ask for
+  Judging,     \* the most an answer's judgement comes after its arrival
   Mutant
 
 Lines == 1..N
@@ -123,7 +143,7 @@ ASSUME \A l \in Lines : Producer[l] # 0 =>
          /\ \E i \in Entries(l) : IsStep(l, i) /\ After[l][i].dep = Producer[l] /\ After[l][i].on = "expected"
 ASSUME \A l \in Lines : \A i \in Entries(l) : \A m \in Awaited(l, i) : At[l] >= At[m] + Think[l]
 ASSUME \A l \in Lines : Timeout[l] > 0
-ASSUME Floor > 0 /\ Jitter >= 0 /\ \A w \in Waits : w >= 0
+ASSUME Floor > 0 /\ Jitter >= 0 /\ \A w \in Waits : w >= 0 /\ Judging >= 0
 
 VARIABLES
   rs,       \* rs[l]: when its resend falls due, or None (ADR-0047 decision 15)
@@ -154,10 +174,12 @@ VARIABLES
   freed,    \* freed[l]: its cell is gone
   err,      \* the machine refused a line: a dependency bound to nothing
   uaf,      \* a freed cell was read
-  heard     \* heard[l]: what its handler answered its attempt, "none" before
+  heard,    \* heard[l]: what its handler answered its attempt, "none" before
+  arr       \* arr[l]: when the answer to the attempt its handler holds arrived by the deadline, its
+            \*   judgement to come; None otherwise
 
 vars == <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
-          end, ended, cap, pre, lat, fail, ffail, freed, err, uaf, heard>>
+          end, ended, cap, pre, lat, fail, ffail, freed, err, uaf, heard, arr>>
 
 (* ------------------------------------------------------------------------ *)
 (* When a dependency is met                                                  *)
@@ -247,10 +269,17 @@ Settle(j, s, e, t, why, u) ==
                \/ Mutant = "WalkMembers" /\ \E r \in Lines : Told(r) /\
                     \E i \in met(r) : BarHit(r, i) /\ \E m \in Awaited(r, i) : m # j /\ freed[m]
 
-\* l ends now as e, skipped for why.
-Finish(l, e, why, u) ==
+\* l ends at t as e, skipped for why.
+FinishAt(l, e, why, t, u) ==
   /\ ph' = [ph EXCEPT ![l] = "done"]
-  /\ Settle(l, snt[l], e, now, why, u)
+  /\ Settle(l, snt[l], e, t, why, u)
+
+\* l ends now: only where now is what decided it — an input taken, a read.
+Finish(l, e, why, u) == FinishAt(l, e, why, now, u)
+
+\* A skip's instant: the later of its cause's end and its own read
+\* (ADR-0047 K2b-7e-6b-1b), the cause a step that ended.
+SkipAt(l, why) == Max({ended[why[2]], read[l]})
 
 (* ------------------------------------------------------------------------ *)
 (* The reader                                                                *)
@@ -293,7 +322,7 @@ ReadLine ==
                   \/ \E i \in Entries(l) : IsStep(l, i) /\ b[i] # 0 /\ freed[b[i]]
                   \/ Mutant = "WalkMembers" /\ \E i \in Entries(l) :
                        ~IsStep(l, i) /\ m[i] >= 0 /\ \E x \in Awaited(l, i) : freed[x]
-  /\ UNCHANGED <<rs, now, int, rel, dl, att, disp, snt, out, left, end, ended, cap, pre, lat, fail, ffail, freed, heard>>
+  /\ UNCHANGED <<arr, rs, now, int, rel, dl, att, disp, snt, out, left, end, ended, cap, pre, lat, fail, ffail, freed, heard>>
 
 (* ------------------------------------------------------------------------ *)
 (* The machine's own steps                                                   *)
@@ -323,14 +352,14 @@ Decide(l) ==
   /\ CanDecide(l)
   /\ IF Mutant = "BindAtRelease" /\ LateUnbound(l)
      THEN /\ err' = TRUE
-          /\ UNCHANGED <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out,
+          /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out,
                          left, end, ended, cap, pre, lat, fail, ffail, freed, uaf, heard>>
      ELSE IF skp[l] # <<>> \/ (Mutant = "BindAtRelease" /\ LateFailed(l) # {})
-     THEN /\ Finish(l, "skipped",
-                    IF skp[l] # <<>> THEN skp[l]
-                    ELSE <<"dependency", After[l][Min(LateFailed(l))].dep>>, FALSE)
+     THEN /\ LET why == IF skp[l] # <<>> THEN skp[l]
+                        ELSE <<"dependency", After[l][Min(LateFailed(l))].dep>>
+             IN FinishAt(l, "skipped", why, SkipAt(l, why), FALSE)
           /\ bnd' = IF Mutant = "BindAtRelease" THEN [bnd EXCEPT ![l] = LateBound(l)] ELSE bnd
-          /\ UNCHANGED <<rs, now, next, kept, read, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
+          /\ UNCHANGED <<arr, rs, now, next, kept, read, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
      ELSE /\ LET r0 == IF Mutant = "BindAtRelease"
                        THEN Max({rdy[l]} \cup {Met(After[l][i].dep, After[l][i].on) : i \in {x \in Entries(l) : IsStep(l, x)}})
                        ELSE rdy[l]
@@ -341,25 +370,33 @@ Decide(l) ==
           /\ LET p == Producer[l] IN
              /\ skp' = [skp EXCEPT ![l] = IF p # 0 /\ (freed[p] \/ ~cap[p]) THEN <<"missing_capture", p>> ELSE <<>>]
              /\ uaf' = (uaf \/ (p # 0 /\ freed[p]))
-          /\ UNCHANGED <<rs, now, next, kept, read, wait, rdy, dl, att, disp, snt, out, left, end, ended,
+          /\ UNCHANGED <<arr, rs, now, next, kept, read, wait, rdy, dl, att, disp, snt, out, left, end, ended,
                          cap, pre, lat, fail, ffail, freed, err, heard>>
 
-CanDispatch(l) == ~err /\ ph[l] = "due" /\ rel[l] = now
+\* Released no later than now: one released before its dependencies' last
+\* judgement is dispatched at it (decision 23's amendment 1).
+CanDispatch(l) == ~err /\ ph[l] = "due" /\ rel[l] <= now
 
-\* The value its captured hole takes was taken when its release was decided.
+\* The value its captured hole takes was taken when its release was decided;
+\* missing, it is skipped at its release.  Its deadline runs from its
+\* release: dispatched at or past it, it ends unknown at the deadline, never
+\* sent (ADR-0047 decision 23's amendment 10).
 Dispatch(l) ==
   /\ CanDispatch(l)
   /\ LET d == rel[l] + Timeout[l]
      IN IF skp[l] # <<>>
-        THEN /\ Finish(l, "skipped", skp[l], FALSE)
-             /\ UNCHANGED <<rs, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
+        THEN /\ FinishAt(l, "skipped", skp[l], IF Mutant = "SkipAtDispatch" THEN now ELSE rel[l], FALSE)
+             /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
+        ELSE IF now >= d
+        THEN /\ FinishAt(l, "unknown", <<>>, IF Mutant = "DispatchEndAtTaking" THEN now ELSE d, FALSE)
+             /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
         ELSE /\ dl' = [dl EXCEPT ![l] = d]
              /\ att' = [att EXCEPT ![l] = 1]
              /\ disp' = [disp EXCEPT ![l] = now]
              /\ out' = [out EXCEPT ![l] = 1]
              /\ left' = [left EXCEPT ![l] = FALSE]
              /\ ph' = [ph EXCEPT ![l] = "flight"]
-             /\ UNCHANGED <<rs, now, next, kept, read, bnd, wait, rdy, skp, int, rel, snt, end, ended, cap,
+             /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, wait, rdy, skp, int, rel, snt, end, ended, cap,
                             pre, lat, fail, ffail, freed, err, uaf, heard>>
 
 \* The refuted timer: the machine ends a step at its deadline by its own
@@ -369,7 +406,7 @@ CanTimer(l) == Mutant = "DeadlineByArrival" /\ ~err /\ ph[l] = "flight" /\ end[l
 Timer(l) ==
   /\ CanTimer(l)
   /\ Finish(l, "unknown", <<>>, FALSE)
-  /\ UNCHANGED <<rs, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
+  /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err, heard>>
 
 \* Readers of a captured value whose release is still to be decided.
 NoReader(l) == \A r \in Lines : Producer[r] = l /\ r < next => ph[r] # "waiting"
@@ -390,7 +427,7 @@ CanFree(l) ==
 Free(l) ==
   /\ CanFree(l)
   /\ freed' = [freed EXCEPT ![l] = TRUE]
-  /\ UNCHANGED <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
+  /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
                  end, ended, cap, pre, lat, fail, ffail, err, uaf, heard>>
 
 (* ------------------------------------------------------------------------ *)
@@ -405,19 +442,34 @@ Sent(l) ==
   /\ left' = [left EXCEPT ![l] = TRUE]
   /\ IF snt[l] = None /\ end[l] = "none" /\ att[l] = out[l]
      THEN Settle(l, now, end[l], ended[l], skp[l], FALSE)
-     ELSE UNCHANGED <<rs, snt, end, ended, wait, rdy, skp, pre, lat, fail, ffail, uaf>>
-  /\ UNCHANGED <<rs, now, next, kept, read, bnd, ph, int, rel, dl, att, disp, out, cap, freed, err, heard>>
+     ELSE UNCHANGED <<arr, rs, snt, end, ended, wait, rdy, skp, pre, lat, fail, ffail, uaf>>
+  /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, ph, int, rel, dl, att, disp, out, cap, freed, err, heard>>
 
-\* "bare" is an expected answer without the value the step captures; w is
-\* the wait its Retry-After asks for.
-Answer(l, j, w) ==
+\* Its answer arrived by the deadline: the handler's deadline no longer
+\* ends the attempt, its judgement to come (ADR-0047 decision 23).
+Arrive(l) ==
   /\ ~err
   /\ out[l] # 0
   /\ left[l]
+  /\ arr[l] = None
   /\ now <= dl[l]
+  /\ arr' = [arr EXCEPT ![l] = now]
+  /\ UNCHANGED <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
+                 end, ended, cap, pre, lat, fail, ffail, freed, err, uaf, heard>>
+
+\* An arrived answer judged now: "bare" is an expected answer without the
+\* value the step captures; w is the wait its Retry-After asks for.  What
+\* it says of the system is at its arrival a.
+Answer(l, j, w) ==
+  /\ ~err
+  /\ out[l] # 0
+  /\ arr[l] # None
+  /\ now <= arr[l] + Judging
   /\ j \in {"not_taken", "unknown"} => out[l] < MaxAttempts
   /\ heard' = [heard EXCEPT ![l] = j]
-  /\ IF end[l] # "none" \/ att[l] # out[l]
+  /\ arr' = [arr EXCEPT ![l] = None]
+  /\ LET a == arr[l] IN
+     IF end[l] # "none" \/ att[l] # out[l]
      THEN \* An answer the machine no longer waits for changes nothing.
           /\ out' = [out EXCEPT ![l] = 0]
           /\ UNCHANGED <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, left,
@@ -425,43 +477,52 @@ Answer(l, j, w) ==
      ELSE IF j \in {"expected", "bare"}
      THEN /\ out' = [out EXCEPT ![l] = 0]
           /\ cap' = [cap EXCEPT ![l] = (j = "expected" /\ Captures[l])]
-          /\ Finish(l, "expected", <<>>, FALSE)
+          /\ FinishAt(l, "expected", <<>>, a, FALSE)
           /\ UNCHANGED <<rs, now, next, kept, read, bnd, int, rel, dl, att, disp, left, freed, err>>
      ELSE IF /\ (j = "not_taken" /\ Safety[l] # "never") \/ (j = "unknown" /\ Safety[l] = "idempotent")
-             /\ Mutant = "ResendPastDeadline" \/ now + Max({w, Floor}) + Jitter < dl[l]
-     THEN \* Resent at the later of its Retry-After and the floor, before its
-          \* deadline by more than J (ADR-0047 decision 15): none out until then.
-          /\ rs' = [rs EXCEPT ![l] = now + Max({w, Floor})]
+             /\ Mutant = "ResendPastDeadline" \/ a + Max({w, Floor}) + Jitter < dl[l]
+     THEN \* Due at the later of its Retry-After and the floor after the
+          \* arrival, licensed before its deadline by more than J (ADR-0047
+          \* decision 15): none out until then.
+          /\ rs' = [rs EXCEPT ![l] = a + Max({w, Floor})]
           /\ out' = [out EXCEPT ![l] = 0]
           /\ UNCHANGED <<now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, left,
                          end, ended, cap, pre, lat, fail, ffail, freed, err, uaf>>
      ELSE /\ out' = [out EXCEPT ![l] = 0]
-          /\ Finish(l, IF j = "unknown" THEN "unknown" ELSE "unexpected", <<>>, FALSE)
+          /\ FinishAt(l, IF j = "unknown" THEN "unknown" ELSE "unexpected", <<>>, a, FALSE)
           /\ UNCHANGED <<rs, now, next, kept, read, bnd, int, rel, dl, att, disp, left, cap, freed, err>>
 
-\* The handler's own deadline: unknown, stamped at it.
+\* The handler's own deadline, no answer arrived by it: unknown, stamped at it.
 GiveUp(l) ==
   /\ ~err
   /\ out[l] # 0
+  /\ arr[l] = None
   /\ now = dl[l]
   /\ heard' = [heard EXCEPT ![l] = "deadline"]
   /\ out' = [out EXCEPT ![l] = 0]
   /\ IF end[l] = "none" /\ att[l] = out[l]
      THEN /\ Finish(l, "unknown", <<>>, FALSE)
-          /\ UNCHANGED <<rs, now, next, kept, read, bnd, int, rel, dl, att, disp, left, cap, freed, err>>
-     ELSE UNCHANGED <<rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, left,
+          /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, int, rel, dl, att, disp, left, cap, freed, err>>
+     ELSE UNCHANGED <<arr, rs, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, left,
                       end, ended, cap, pre, lat, fail, ffail, freed, err, uaf>>
 
-\* A resend falls due: the next attempt goes out, under the same deadline.
-CanResend(l) == ~err /\ rs[l] = now
+\* A resend falls due, or was due before the judgement that asked for it:
+\* taken now, the next attempt goes out under the same deadline if now is
+\* before it by more than J; else the step ends as the resend would have, at
+\* its due (ADR-0047 decisions 15, 23 and its amendment 10).
+CanResend(l) == ~err /\ rs[l] # None /\ rs[l] <= now
 Resend(l) ==
   /\ CanResend(l)
   /\ rs' = [rs EXCEPT ![l] = None]
-  /\ att' = [att EXCEPT ![l] = att[l] + 1]
-  /\ out' = [out EXCEPT ![l] = att[l] + 1]
-  /\ left' = [left EXCEPT ![l] = FALSE]
-  /\ UNCHANGED <<now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, disp, snt, end, ended,
-                 cap, pre, lat, fail, ffail, freed, err, uaf, heard>>
+  /\ IF now + Jitter < dl[l]
+     THEN /\ att' = [att EXCEPT ![l] = att[l] + 1]
+          /\ out' = [out EXCEPT ![l] = att[l] + 1]
+          /\ left' = [left EXCEPT ![l] = FALSE]
+          /\ UNCHANGED <<arr, now, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, disp, snt, end, ended,
+                         cap, pre, lat, fail, ffail, freed, err, uaf, heard>>
+     ELSE /\ FinishAt(l, IF heard[l] = "not_taken" THEN "unexpected" ELSE "unknown", <<>>, rs[l], FALSE)
+          /\ UNCHANGED <<arr, now, next, kept, read, bnd, int, rel, dl, att, disp, out, left, cap, freed, err,
+                         heard>>
 
 (* ------------------------------------------------------------------------ *)
 (* Time                                                                      *)
@@ -472,14 +533,17 @@ Resend(l) ==
 \* of it.
 Urgent ==
   \/ \E l \in Lines : CanDecide(l) \/ CanDispatch(l) \/ CanTimer(l) \/ CanFree(l) \/ CanResend(l)
-                    \/ (out[l] # 0 /\ now = dl[l])
+                    \/ (out[l] # 0 /\ arr[l] = None /\ now = dl[l])
+                    \/ (arr[l] # None /\ now = arr[l] + Judging)
   \/ next <= N /\ now >= At[next] + Lag
 
-\* The instants it may not pass.
+\* The instants it may not pass: an arrived answer's judgement among them, its
+\* attempt's deadline no longer (its arrival ended the handler's deadline).
 Dues ==
   {rel[l] : l \in {x \in Lines : ph[x] = "due"}}
-  \cup {dl[l] : l \in {x \in Lines : out[x] # 0 \/ (ph[x] = "flight" /\ end[x] = "none")}}
+  \cup {dl[l] : l \in {x \in Lines : arr[x] = None /\ (out[x] # 0 \/ (ph[x] = "flight" /\ end[x] = "none"))}}
   \cup {rs[l] : l \in {x \in Lines : rs[x] # None}}
+  \cup {arr[l] + Judging : l \in {x \in Lines : arr[x] # None}}
   \cup (IF next <= N THEN {At[next] + Lag} ELSE {})
 
 Tick ==
@@ -489,7 +553,7 @@ Tick ==
        /\ t > now
        /\ \A d \in Dues : d > now => t <= d
        /\ now' = t
-  /\ UNCHANGED <<rs, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
+  /\ UNCHANGED <<arr, rs, next, kept, read, bnd, ph, wait, rdy, skp, int, rel, dl, att, disp, snt, out, left,
                  end, ended, cap, pre, lat, fail, ffail, freed, err, uaf, heard>>
 
 Init ==
@@ -522,6 +586,7 @@ Init ==
   /\ err = FALSE
   /\ uaf = FALSE
   /\ heard = [l \in Lines |-> "none"]
+  /\ arr = [l \in Lines |-> None]
 
 \* The machine's own steps, which no trace records.  The machine takes an
 \* input with everything it sets off — decisions, dispatches, frees — before
@@ -537,11 +602,12 @@ Internal ==
         ELSE IF CanTimer(l) THEN Timer(l)
         ELSE IF CanResend(l) THEN Resend(l)
         ELSE Free(l)
-\* The inputs: a line read, an attempt's bytes left, its answer, its deadline.
+\* The inputs: a line read, an attempt's bytes left, its answer's arrival,
+\* its judgement, its deadline.
 Input ==
   /\ ~Busy
   /\ \/ ReadLine
-     \/ \E l \in Lines : Sent(l) \/ GiveUp(l) \/ \E j \in Judgements, w \in Waits : Answer(l, j, w)
+     \/ \E l \in Lines : Sent(l) \/ Arrive(l) \/ GiveUp(l) \/ \E j \in Judgements, w \in Waits : Answer(l, j, w)
 
 Next == Internal \/ Input \/ Tick
 
@@ -557,7 +623,8 @@ TypeOK ==
   /\ kept \subseteq Lines
   /\ ph \in [Lines -> {"unread", "waiting", "due", "flight", "done"}]
   /\ end \in [Lines -> {"none", "expected", "unexpected", "unknown", "skipped"}]
-  /\ \A l \in Lines : ph[l] = "due" => rel[l] >= now
+  /\ arr \in [Lines -> Times \cup {None}]
+  /\ \A l \in Lines : arr[l] # None => out[l] # 0 /\ arr[l] <= dl[l] /\ now <= arr[l] + Judging
 
 Released(l) == rel[l] # None
 

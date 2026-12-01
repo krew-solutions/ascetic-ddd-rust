@@ -453,6 +453,9 @@ class Run:
                     raise Incoherent("skipped for a member that did not fail it")
             elif not (2 <= d < l):
                 raise Incoherent("skipped for a producer not read before it")
+            # Fold 10: a missing capture at its release.
+            if why == "missing_capture" and (rel is None or u(e["ended"]) != u(rel["released"])):
+                raise Incoherent("a missing capture's skip off its release")
         self.woke(l, r, rel, e, attempts, answered)
         found_late = self.founds(founds, e, censored, attempts, deadline, last_dispatch)
         reader = 0
@@ -553,11 +556,11 @@ class Run:
 
     def woke(self, l, r, rel, e, attempts, answered):
         """Decision 17: the wake that ended a step. None for an input's end or a
-        skip; a backstop's exempt. With no attempt, its release, the end at or
-        past its deadline. A poll's at most its deadline, at it only for an end
-        there, before it only for an end at or past it. A call's fallback at its
-        answer and its wait, more than J before its deadline. Never after the
-        end."""
+        skip; a backstop's exempt. With no attempt, its release, the end at its
+        deadline or its release if later. A poll's at most its deadline, the end
+        there. A call's fallback at its answer and its wait, more than J before
+        its deadline, the end there (fold 10: an end dated by what decided it,
+        ADR-0047 decision 23's amendment 10). Never after the end."""
         w = u(e["wake"])
         if w is None or e["fault"]:
             return
@@ -570,14 +573,14 @@ class Run:
         if w > ended:
             raise Incoherent("a wake after the end it made")
         if attempts == 0:
-            if w != u(rel["released"]) or ended < d:
+            if w != u(rel["released"]) or ended != max(d, u(rel["released"])):
                 raise Incoherent("a first dispatch's wake not its release past the deadline")
         elif r["action"] == "poll":
-            if w > d or (w == d and ended != d) or (w < d and ended < d):
+            if w > d or ended != d:
                 raise Incoherent("a poll's wake against its deadline")
         else:
             _, then, after = answered
-            if w != then + max(after or 0, self.floor) or w + self.j >= d:
+            if w != then + max(after or 0, self.floor) or w + self.j >= d or ended != w:
                 raise Incoherent("a fallback's wake against its licence")
 
     def licensed(self, r, rel, taken, answered, at):

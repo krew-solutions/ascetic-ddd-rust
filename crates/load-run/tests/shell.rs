@@ -328,8 +328,8 @@ fn judging(seed: u64, log: &str) -> impl Fn(u64, u32) -> u64 + Send + Sync + use
 }
 
 /// The shell's journal and `sim`'s, line for line, each answer judged
-/// `judging` µs after it arrives under the floor (ADR-0047 decision 23's
-/// step 3a).
+/// `judging` µs after it arrives, nothing held meanwhile (ADR-0047 decision
+/// 23, K2b-7e-6b-4).
 fn same_judging(
     name: &str,
     header: &Header,
@@ -370,9 +370,10 @@ fn same_judging(
     ran.journal.len()
 }
 
-/// ADR-0047 decision 23's step 3a: `sim`'s floor is the shell's — every
-/// corpus log run with its answers judged a drawn time after they arrive,
-/// the two journals equal line for line; at no judging, `run_reading`'s.
+/// ADR-0047 decision 23: `sim`'s judging is the shell's — every corpus log
+/// run with its answers judged a drawn time after they arrive, nothing held
+/// meanwhile, the two journals equal line for line; at no judging,
+/// `run_reading`'s.
 #[test]
 fn the_shell_journals_what_sim_journals_while_judging() {
     let mut runs = 0;
@@ -407,8 +408,8 @@ fn the_shell_journals_what_sim_journals_while_judging() {
         }
     }
     assert!(runs > 100, "{runs} runs");
-    // Answers found past their deadline judged after they arrived, under
-    // the floor (K2b-7e-6b-2d-1).
+    // Answers found past their deadline judged after they arrived
+    // (K2b-7e-6b-2d-1).
     assert!(reach.judged > 0, "{reach:?}");
     eprintln!("{reach:?}");
     // At no judging, the judging run is the reading run.
@@ -830,11 +831,12 @@ fn stamps(lines: &[journal::Line]) -> Vec<u64> {
         .collect()
 }
 
-/// An answer judged for 50 µs holds the machine's own work: a line due
-/// meanwhile is read once the answer is taken, at the instant it then is —
-/// never before an input stamped earlier.
+/// An answer judged for 50 µs holds nothing (ADR-0047 decision 23,
+/// K2b-7e-6b-4): a line due meanwhile is read at its instant, before the
+/// answer is taken, and the journal's stamps never go back — under the
+/// judging floor it was read at the judgement, 30 µs late.
 #[test]
-fn an_answer_being_judged_holds_the_machine_s_own_work() {
+fn an_answer_being_judged_holds_nothing() {
     let records = vec![call("read", 1, 0, 0, 0), call("read", 2, 0, 120, 0)];
     let quick: Arc<Script> = Arc::new(|_, _, _| sim::Attempt {
         code: None,
@@ -857,12 +859,18 @@ fn an_answer_being_judged_holds_the_machine_s_own_work() {
         .journal
         .iter()
         .position(|l| matches!(l, journal::Line::Read(r) if r.line == 3));
-    assert!(answer < read, "{:?}", ran.journal);
+    assert!(read < answer, "{:?}", ran.journal);
     let read_at = ran.journal.iter().find_map(|l| match l {
         journal::Line::Read(r) if r.line == 3 => Some(r.at),
         _ => None,
     });
-    assert_eq!(read_at, Some(150));
+    assert_eq!(read_at, Some(120));
+    // The answer judged at 150, carrying its arrival at 100.
+    let answered = ran.journal.iter().find_map(|l| match l {
+        journal::Line::Answer(a) if a.line == 2 => Some((a.arrived, a.at)),
+        _ => None,
+    });
+    assert_eq!(answered, Some((100, 150)));
     let s = stamps(&ran.journal);
     assert!(s.windows(2).all(|w| w[0] <= w[1]), "{s:?}");
 }
@@ -1015,6 +1023,27 @@ fn a_hold_past_the_route_timeout_is_a_harness_fault() {
         shell(&h, &records, W, just).unwrap().end,
         RunEnd::Ended
     ));
+    // An answer at its deadline, never judged: the source's saturation and
+    // the stuck judgement fall due at one instant, and it is the judgement's
+    // (ADR-0047 K2b-7e-6b-4).
+    let at_deadline = Judging {
+        arrive: TIMEOUT,
+        judging: None,
+        block: 0,
+    };
+    let (stop, _) = stopped(shell(&h, &records[..1], W, at_deadline).unwrap());
+    assert!(
+        matches!(
+            stop,
+            Stop::Harness(Harness::Held {
+                line: 2,
+                attempt: 1,
+                since: TIMEOUT,
+                at
+            }) if at == TIMEOUT + 1_000_000
+        ),
+        "{stop:?}"
+    );
 }
 
 /// Decision 17, on the real clock: a carrier stuck on its source's thread —

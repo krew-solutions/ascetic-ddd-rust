@@ -33,6 +33,10 @@ WinTimeout == <<2, 1, 1, 1>>
 WinSafety == <<"not_taken", "never", "idempotent", "never">>
 WinRetained == <<FALSE, FALSE, FALSE, FALSE>>
 WinTimes == 0..5
+\* With answers judged up to an instant after they arrive, ends come later.
+WinJudgingTimes == 0..7
+\* Judged longer than a timeout: the ends a judgement decides past a deadline.
+WinJudging2Times == 0..8
 
 (* ------------------------------------------------------------------------ *)
 (* A barrier and provenance                                                  *)
@@ -62,6 +66,7 @@ BarTimeout == <<3, 1, 1, 1>>
 BarSafety == <<"never", "idempotent", "never", "not_taken">>
 BarRetained == <<FALSE, FALSE, FALSE, FALSE>>
 BarTimes == 0..6
+BarJudgingTimes == 0..8
 
 (* ------------------------------------------------------------------------ *)
 (* The plan's own bound (ADR-0047 K1e-2): an instance whose bound turns on   *)

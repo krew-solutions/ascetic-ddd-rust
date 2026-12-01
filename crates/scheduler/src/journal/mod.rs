@@ -35,7 +35,7 @@ pub const JOURNAL_VERSION: u32 = 12;
 /// (`golden/journal.jsonl`, [`sample`]), which holds every line and variant. A
 /// change to how any line is written changes the golden journal, and so this,
 /// in the same edit.
-pub const JOURNAL: &str = "66051584d0e319ec808680c39d7425bf33117f6b8374332ac9eff62709583c43";
+pub const JOURNAL: &str = "3117f699305ee8289cd25df8441caef02197f805dd8708484122e19329327de0";
 
 /// A journal's line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1177,7 +1177,10 @@ pub struct Ended {
     /// When an attempt's bytes first left: the attempt then out's.
     #[serde(with = "u64s_option")]
     pub sent: Option<u64>,
-    /// When it ended.
+    /// When it ended: the instant of what decided its end — an answer's
+    /// arrival, a censor's deadline, a wake's due, a cause's end no earlier
+    /// than its read —, never when the machine took it, which is `at`
+    /// (ADR-0047 decision 23's amendment 10).
     #[serde(with = "u64s")]
     pub ended: u64,
     /// Attempts dispatched.

@@ -736,8 +736,10 @@ fn a_holder_is_skipped_by_a_member_failed_past_the_prefix() {
 
 /// Decision 16: a wake is re-checked at the instant it is taken. A resend due
 /// J + 1 before its deadline leaves when taken on time; taken 1 or 2 µs late
-/// it would leave within J of it, so the step ends as it stood, then. A poll's
-/// next taken past the observation's deadline ends it unknown, then.
+/// it would leave within J of it, so the step ends as it stood — at the due
+/// its plan had it leave, not when it was taken (decision 23's amendment 10).
+/// A poll's next taken past the observation's deadline ends it unknown at the
+/// deadline.
 #[test]
 fn a_late_wake_ends_its_step_as_it_stands() {
     use ascetic_ddd_scheduler::sim::run_waking_late;
@@ -767,8 +769,8 @@ fn a_late_wake_ends_its_step_as_it_stands() {
         (e.end, e.attempts, e.ended)
     };
     assert_eq!(ended(0), (End::Expected, 2, 10 + RESEND + 1));
-    assert_eq!(ended(1), (End::Unexpected, 1, 10 + RESEND + 1));
-    assert_eq!(ended(2), (End::Unexpected, 1, 10 + RESEND + 2));
+    assert_eq!(ended(1), (End::Unexpected, 1, 10 + RESEND));
+    assert_eq!(ended(2), (End::Unexpected, 1, 10 + RESEND));
     // A poll on a grid of 1,000 to 2,500, its next taken at 2,600.
     let not_yet = |_: u64, _: u32, _: &Record| Attempt {
         code: None,
@@ -782,7 +784,99 @@ fn a_late_wake_ends_its_step_as_it_stands() {
     let late = |w: u64| if w == 1_000 { 1_600 } else { 0 };
     let ran = run_waking_late(header(), &[poll], W, &|_| 0, &late, &not_yet).unwrap();
     let e = entry(&ran.entries, 2).clone();
-    assert_eq!((e.end, e.attempts, e.ended), (End::Unknown, 1, 2_600));
+    assert_eq!((e.end, e.attempts, e.ended), (End::Unknown, 1, 2_500));
+}
+
+/// Decision 23's amendment 10 (K2b-7e-6b-4): an end the machine decides when
+/// it takes a judgement past the step's due is dated by what decided it —
+/// each of the four rules that took the instant they ran at, its answer
+/// judged long after it arrived:
+/// - a dependent released at 10, its window closing at 1,010, dispatched at
+///   its cause's judgement, 5,010: unknown at 1,010, never sent, its wake
+///   its release;
+/// - a poll answered not yet at 10 and judged at 3,010, its next point 1,000
+///   before its deadline 2,500: unknown at 2,500;
+/// - a refusal at 10 licensing a resend due at 110, judged at 210 within J of
+///   the deadline: unexpected at 110, the due;
+/// - a writer's bare answer at 10 judged at 500, its reader released at 30:
+///   skipped for the missing value at 30, its release, not 500.
+#[test]
+fn an_end_is_dated_by_what_decided_it() {
+    use ascetic_ddd_scheduler::sim::run_judging;
+    let late = |judged: u64| {
+        move |line: u64, attempt: u32| if (line, attempt) == (2, 1) { judged } else { 0 }
+    };
+    let answered = |after: u64, judgement: Judgement| Attempt {
+        code: None,
+        after: None,
+        sent_after: 0,
+        answer_after: Some(after),
+        judgement,
+        conduct: Conduct::default(),
+    };
+    // A first dispatch past its deadline.
+    let cause = call("read", 1, 0, 0, 0);
+    let dependent = after(call("read", 2, 0, 0, 0), &cause.step, On::Expected);
+    let mut h = header();
+    h.operations.iter_mut().for_each(|o| o.timeout = 1_000);
+    let ran = run_judging(
+        h,
+        &[cause, dependent],
+        W,
+        &|_| 0,
+        &late(5_000),
+        &|_, _, _| answered(10, Judgement::Expected(vec![])),
+    )
+    .unwrap();
+    let e = entry(&ran.entries, 3).clone();
+    assert_eq!(
+        (e.end, e.released, e.dispatched, e.ended, e.wake),
+        (End::Unknown, 10, None, 1_010, Some(10))
+    );
+    // A poll's point before its deadline, judged past it.
+    let poll = polling(1, 0, 0, 1_000, 2_500);
+    let ran = run_judging(header(), &[poll], W, &|_| 0, &late(3_000), &|_, _, _| {
+        answered(10, Judgement::Unexpected)
+    })
+    .unwrap();
+    let e = entry(&ran.entries, 2).clone();
+    assert_eq!(
+        (e.end, e.attempts, e.ended, e.wake),
+        (End::Unknown, 1, 2_500, Some(1_000))
+    );
+    // A resend's fallback.
+    let j = 5;
+    let mut h = header_with(Safety::NotTaken);
+    h.operations
+        .iter_mut()
+        .for_each(|o| o.timeout = 10 + RESEND + j + 1);
+    h.profile.jitter = j;
+    let ran = run_judging(
+        h,
+        &[call("read", 1, 0, 0, 0)],
+        W,
+        &|_| 0,
+        &late(200),
+        &|_, _, _| answered(10, Judgement::NotTaken),
+    )
+    .unwrap();
+    let e = entry(&ran.entries, 2).clone();
+    assert_eq!(
+        (e.end, e.attempts, e.ended, e.wake),
+        (End::Unexpected, 1, 10 + RESEND, Some(10 + RESEND))
+    );
+    // A missing capture.
+    let w = captures_etag(writer(1, 0, 0), 1);
+    let r = reader(1, 0, 30, &w.step, On::Expected);
+    let ran = run_judging(header(), &[w, r], W, &|_| 0, &late(490), &|_, _, _| {
+        answered(10, Judgement::Expected(vec![]))
+    })
+    .unwrap();
+    let e = entry(&ran.entries, 3).clone();
+    assert_eq!(
+        (e.end, e.released, e.ended),
+        (End::Skipped(Skip::MissingCapture(2)), 30, 30)
+    );
 }
 
 /// K2b-7e-6b-0 (decision 23's step 3b, its review's B2): a skip's cause as

@@ -103,8 +103,10 @@ header's being 1; the model's from 1.
     log                       -> the model's constants
     input read                -> read     (at, line)
     input sent                -> sent     (at, line, attempt)
-    input ended               -> ended    (at, line, attempt, judgement): an expected answer
-                                 without the value its step captures is "bare"
+    input arrived             -> arrived  (at, line, attempt): an answer by its deadline
+    input ended               -> ended    (at, line, attempt, judgement, arrived): an expected
+                                 answer without the value its step captures is "bare"; judged at
+                                 `at`, arrived at `arrived` (ADR-0047 decision 23)
     journal                   -> Journal[line]: compared once the trace is taken
 """
 import json
@@ -454,11 +456,16 @@ def scheduler(trace, out, events):
         it = iter(journal[line + 2]["bound"])
         return [model_line(next(it)) if "step" in a else 0 for a in lines[line]["after"]]
 
+    ended = [e for e in inputs if e["input"] == "ended"]
+    if any("arrived" not in e for e in ended):
+        raise SystemExit(f"{trace.name}: an end without the instant its answer arrived")
     steps = [record(input=e["input"], at=e["at"], line=model_line(e["line"]),
                     attempt=e.get("attempt", 0), judgement=e.get("judgement", ""),
-                    after=e.get("after", 0)) for e in inputs]
+                    after=e.get("after", 0), arrived=e.get("arrived", e["at"])) for e in inputs]
     floor, jitter = log["resend"], log["jitter"]
-    waits = {0} | {e.get("after", 0) for e in inputs if e["input"] == "ended"}
+    waits = {0} | {e.get("after", 0) for e in ended}
+    # The longest an answer was judged after it arrived.
+    judging = max([e["at"] - e["arrived"] for e in ended], default=0)
     entries = []
     for line in range(len(lines)):
         j = journal[line + 2]
@@ -467,9 +474,11 @@ def scheduler(trace, out, events):
                               sent=none(j["sent"]), ended=j["ended"], attempts=j["attempts"],
                               bound=bound(line)))
     times = {0} | {e["at"] for e in inputs}
-    # The instants a resend may fall due: an answer's, plus the later of its
-    # wait and the floor (ADR-0047 decision 15).
-    times |= {e["at"] + max(e.get("after", 0), floor) for e in inputs if e["input"] == "ended"}
+    # The instants a resend may fall due: an answer's arrival, plus the later
+    # of its wait and the floor (ADR-0047 decisions 15, 23); and the latest
+    # its judgement may come.
+    times |= {e["arrived"] + max(e.get("after", 0), floor) for e in ended}
+    times |= {e["at"] + judging for e in inputs if e["input"] == "arrived"}
     for j in journal.values():
         times |= {j[f] for f in ("read", "intended", "released", "dispatched", "sent", "ended") if j[f] is not None}
     attempts = max(j["attempts"] for j in journal.values())
@@ -505,7 +514,7 @@ def scheduler(trace, out, events):
         + f"  W = {log['w']}\n  L = {log['read_ahead']}\n  Lag = {max(times) + 1}\n"
         "  Times <- TrTimes\n  Judgements <- TrJudgements\n"
         f"  MaxAttempts = {attempts + 1}\n"
-        f"  Floor = {floor}\n  Jitter = {jitter}\n  Waits <- TrWaits\n"
+        f"  Floor = {floor}\n  Jitter = {jitter}\n  Waits <- TrWaits\n  Judging = {judging}\n"
         '  Mutant = "none"\n'
         "  Trace <- TraceDef\n  Journal <- TrJournal\n"
         "INVARIANTS\n"

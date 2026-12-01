@@ -136,7 +136,9 @@ pub fn run_streaming(
             wake_lag: &|_| 0,
             judging: &|_, _| 0,
         },
-        &mut Scripted { script },
+        &mut Scripted {
+            script: &|_, line, attempt, r| script(line, attempt, r),
+        },
         false,
     )
 }
@@ -159,7 +161,9 @@ pub fn run_reading(
             wake_lag: &|_| 0,
             judging: &|_, _| 0,
         },
-        &mut Scripted { script },
+        &mut Scripted {
+            script: &|_, line, attempt, r| script(line, attempt, r),
+        },
         true,
     )
 }
@@ -184,17 +188,17 @@ pub fn run_waking_late(
             wake_lag,
             judging: &|_, _| 0,
         },
-        &mut Scripted { script },
+        &mut Scripted {
+            script: &|_, line, attempt, r| script(line, attempt, r),
+        },
         true,
     )
 }
 
 /// [`run_reading`] with each answer judged `judging(line, attempt)` µs after
-/// it arrives, a floor held meanwhile as the shell's is (ADR-0047 decision
-/// 23's step 3a): nothing stamped at or past the floor is taken until the
-/// judgement — the machine's own wakes and lines neither —, and then they are
-/// taken late, at the instant the floor ends. At no judging, [`run_reading`]
-/// exactly.
+/// it arrives (ADR-0047 decision 23): its arrival taken at A, its judgement at
+/// T, nothing held between them — what the answer says of the system read at
+/// A, what follows from it done at T. At no judging, [`run_reading`] exactly.
 pub fn run_judging(
     header: Header,
     records: &[Record],
@@ -202,6 +206,29 @@ pub fn run_judging(
     lag: &dyn Fn(Line) -> u64,
     judging: &dyn Fn(Line, u32) -> u64,
     script: &dyn Fn(Line, u32, &Record) -> Attempt,
+) -> Result<Run, LogError> {
+    run_judging_by(
+        header,
+        records,
+        read_ahead,
+        lag,
+        judging,
+        &|_, line, attempt, r| script(line, attempt, r),
+    )
+}
+
+/// [`run_judging`] with a script that sees the instant each attempt is
+/// dispatched, `script(dispatched, line, attempt, record)`: a stand whose
+/// answers depend on when it is asked — an observation not yet satisfied
+/// until an instant, which a poll dispatched late by a judgement reaches in
+/// fewer polls (ADR-0047 decision 23's amendment 8, the pair's grid).
+pub fn run_judging_by(
+    header: Header,
+    records: &[Record],
+    read_ahead: u64,
+    lag: &dyn Fn(Line) -> u64,
+    judging: &dyn Fn(Line, u32) -> u64,
+    script: &dyn Fn(u64, Line, u32, &Record) -> Attempt,
 ) -> Result<Run, LogError> {
     drive(
         header,
@@ -280,8 +307,8 @@ enum Event {
         attempt: u32,
         unsent: Unsent,
     },
-    /// An answer's judgement, its floor held since it arrived (decision 23's
-    /// step 3a): boxed, an event's size the others' (below).
+    /// An answer's judgement, to come after its arrival (decision 23):
+    /// boxed, an event's size the others' (below).
     Judged(Box<(crate::frontier::Hold, Judgement, Seen)>),
 }
 
@@ -335,8 +362,8 @@ pub(crate) struct Timeline {
     seq: u64,
     /// The virtual clock's instant: an event scripted before it happens at
     /// it, as a shell's task sleeping until an instant passed wakes at once
-    /// and stamps its now — a dispatch taken late by a floor (decision 23's
-    /// step 3a).
+    /// and stamps its now — a dispatch taken by an input stamped below the
+    /// clock, a censor at once (decision 23's step 3a).
     now: u64,
 }
 
@@ -350,17 +377,8 @@ impl Timeline {
         self.events.first_key_value().map(|(k, _)| k.0)
     }
 
-    /// Whether an answer arriving at `t` is judged after it: a floor opening
-    /// at `t`, which holds the machine's own wakes and lines there.
-    fn opens(&self, t: u64, judging: &dyn Fn(Line, u32) -> u64) -> bool {
-        self.events
-            .range((t, 0)..=(t, u64::MAX))
-            .any(|(_, e)| matches!(e, Event::Answer { line, attempt, .. } if judging(*line, *attempt) > 0))
-    }
-
     /// Everything seen up to `t`, given to the frontier in its order; an
-    /// answer judged after it arrives held there, its judgement on the
-    /// timeline.
+    /// answer judged after it arrives, its judgement on the timeline.
     fn apply(
         &mut self,
         t: u64,
@@ -403,9 +421,9 @@ impl Timeline {
                 } => {
                     let hold = frontier.arrived(at, line, attempt).map_err(below)?;
                     // Found past its deadline — taken by its carrier's
-                    // closing look, or a hand-off a floor made late (decision
-                    // 23's step 3a) —, where it was not, as the shell's
-                    // carrier reports it (K2b-7e-6b-2d).
+                    // closing look, the only late answer `sim` makes —,
+                    // where it was not, as the shell's carrier reports it
+                    // (K2b-7e-6b-2d).
                     let found = hold.late().then_some(crate::machine::Found {
                         absent,
                         deadline,
@@ -418,7 +436,7 @@ impl Timeline {
                         ..Seen::default()
                     };
                     match judging(line, attempt) {
-                        0 => frontier.ended(hold, judgement, seen).map_err(below)?,
+                        0 => frontier.ended(hold, judgement, seen, at).map_err(below)?,
                         d => self.add(
                             at.saturating_add(d),
                             Event::Judged(Box::new((hold, judgement, seen))),
@@ -427,7 +445,7 @@ impl Timeline {
                 }
                 Event::Judged(judged) => {
                     let (hold, judgement, seen) = *judged;
-                    frontier.ended(hold, judgement, seen).map_err(below)?;
+                    frontier.ended(hold, judgement, seen, at).map_err(below)?;
                 }
             }
         }
@@ -491,7 +509,7 @@ fn answer(
 }
 
 struct Scripted<'a> {
-    script: &'a dyn Fn(Line, u32, &Record) -> Attempt,
+    script: &'a dyn Fn(u64, Line, u32, &Record) -> Attempt,
 }
 
 impl Handler for Scripted<'_> {
@@ -505,7 +523,7 @@ impl Handler for Scripted<'_> {
         deadline: u64,
         timeline: &mut Timeline,
     ) {
-        let a = (self.script)(line, attempt, record);
+        let a = (self.script)(at, line, attempt, record);
         let sent = at.saturating_add(a.sent_after);
         if sent < deadline {
             timeline.add(sent, Event::Sent { line, attempt });
@@ -610,24 +628,16 @@ fn drive(
                 reason: format!("the run turned {turns} times: it loops"),
             });
         }
-        // The next instant: an input, a wake, the handler's own, or the next
-        // line's reading. An answer being judged holds a floor: the machine's
-        // own wakes and lines wait for its end, and no deadline at or past it
-        // is censored meanwhile (decision 23's step 3a, the shell's floor).
-        let floor = frontier.floor();
-        let held = floor.is_some();
-        let reading = pending
-            .as_ref()
-            .map(|(t, _)| (*t).max(machine.now()))
-            .filter(|_| !held);
+        // The next instant: an input, a wake, the handler's own, a deadline,
+        // or the next line's reading. An answer being judged holds nothing
+        // (decision 23).
+        let reading = pending.as_ref().map(|(t, _)| (*t).max(machine.now()));
         let Some(t) = [
             queue.first(),
-            wakes.first().copied().filter(|_| !held),
+            wakes.first().copied(),
             handler.next(),
             timeline.first(),
-            frontier
-                .next_deadline()
-                .filter(|d| floor.is_none_or(|f| *d < f)),
+            frontier.next_deadline(),
             reading,
         ]
         .into_iter()
@@ -639,46 +649,21 @@ fn drive(
         clock = t;
         timeline.now = clock;
         handler.advance(t, &mut timeline);
-        // A floor opening at `t` holds the machine's own there too.
-        let mut held = held || timeline.opens(t, judging);
-        // The machine's own after a floor that ended at `t`: a wake only if
-        // the machine still wants one — those it asked for under the floor
-        // and took since are gone, as the shell's turn asks the machine.
-        let mut after_floor = false;
-        loop {
-            while let Some((when, r)) = if held { None } else { pending.take() } {
-                if when.max(machine.now()) > t {
-                    pending = Some((when, r));
-                    break;
-                }
-                live.insert(line, r.clone());
-                queue.push(t, Input::Line { line, record: r });
-                line = line.saturating_add(1);
-                pending = upcoming(line, when, records);
+        while let Some((when, r)) = pending.take() {
+            if when.max(machine.now()) > t {
+                pending = Some((when, r));
+                break;
             }
-            if after_floor {
-                while wakes.first().is_some_and(|w| *w <= t) {
-                    wakes.pop_first();
-                }
-                if machine.next_wake().is_some_and(|w| w <= t) {
-                    queue.push(t, Input::Wake);
-                }
-            }
-            while !held && !after_floor && wakes.first().is_some_and(|w| *w <= t) {
-                wakes.pop_first();
-                queue.push(t, Input::Wake);
-            }
-            settle(t, &mut timeline, &mut frontier, &mut queue)?;
-            // A floor ended at `t`: the machine's own it held taken at `t`,
-            // before what the tasks it spawns stamp there — the shell's turn
-            // after a floor's end takes them, those stamps the next turn's.
-            if held && frontier.floor().is_none() && !timeline.opens(t, judging) {
-                held = false;
-                after_floor = true;
-                continue;
-            }
-            break;
+            live.insert(line, r.clone());
+            queue.push(t, Input::Line { line, record: r });
+            line = line.saturating_add(1);
+            pending = upcoming(line, when, records);
         }
+        while wakes.first().is_some_and(|w| *w <= t) {
+            wakes.pop_first();
+            queue.push(t, Input::Wake);
+        }
+        settle(t, &mut timeline, &mut frontier, &mut queue)?;
         while let Some((at, input)) = queue.pop(t) {
             let taken_input = keep.then(|| input.clone());
             if let Some(input) = &taken_input
@@ -718,8 +703,8 @@ fn drive(
                             queue.push(at, censor);
                         }
                         // Its task's first instant, the shell's hand-off: the
-                        // clock's, a dispatch taken late by a floor handed
-                        // late (decision 23's step 3a).
+                        // clock's, a dispatch taken by an input stamped
+                        // below it handed late (decision 23's step 3a).
                         frontier.handed(at.max(clock), line, attempt);
                         if let Some(record) = live.get(&line) {
                             handler.dispatch(

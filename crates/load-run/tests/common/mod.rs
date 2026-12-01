@@ -48,7 +48,8 @@ pub fn conduct(k: &Key, j: u64) -> sim::Conduct {
 
 /// `sim`'s scripted handler as a carrier: the same instants, the same
 /// judgements, reported through the attempt — each judged in `judging` µs of
-/// its clock, a floor held meanwhile (`sim` judges at once).
+/// its clock, nothing held meanwhile (ADR-0047 decision 23), as `sim`'s
+/// `run_judging` judges it.
 pub struct Scripted {
     pub script: Arc<Script>,
     pub judging: Arc<dyn Fn(u64, u32) -> u64 + Send + Sync>,

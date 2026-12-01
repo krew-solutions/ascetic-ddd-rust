@@ -1,6 +1,8 @@
 //! K1d of ADR-0047: runs of the machine in `sim`, written as traces that
 //! verify/tla/TraceScheduler.tla checks — the log, every input the machine
-//! took with its stamp, in its order, and its journal.
+//! took with its stamp, in its order, and its journal. From K2b-7e-6b-4 an
+//! answer is two inputs, its arrival and its judgement carrying it
+//! (decision 23), and one run judges answers after they arrive.
 //!
 //! With `ASCETIC_DDD_TRACE_DIR` set, each run is written there (`make
 //! traces`). Otherwise it must equal the trace the repository holds under
@@ -20,7 +22,7 @@ use ascetic_ddd_command_log::record::{
 };
 use ascetic_ddd_command_log::validate::{NoHost, holes};
 use ascetic_ddd_scheduler::machine::{Captured, End, Entry, Input, Judgement, Skip};
-use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_reading};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_judging};
 use fixture::*;
 use serde_json::{Value as Json, json};
 
@@ -213,12 +215,16 @@ fn input_json(at: u64, input: &Input, records: &[Record]) -> Json {
             "observer": "scheduler", "event": "input", "input": "sent",
             "at": at, "line": line, "attempt": attempt,
         }),
+        Input::Arrived { line, attempt } => json!({
+            "observer": "scheduler", "event": "input", "input": "arrived",
+            "at": at, "line": line, "attempt": attempt,
+        }),
         Input::Ended {
             line,
             attempt,
             judgement,
             seen,
-            ..
+            arrived,
         } => {
             let r = &records[(*line - 2) as usize];
             let j = match judgement {
@@ -231,10 +237,10 @@ fn input_json(at: u64, input: &Input, records: &[Record]) -> Json {
             json!({
                 "observer": "scheduler", "event": "input", "input": "ended",
                 "at": at, "line": line, "attempt": attempt, "judgement": j,
-                "after": seen.after.unwrap_or(0),
+                "after": seen.after.unwrap_or(0), "arrived": arrived,
             })
         }
-        Input::Arrived { .. } | Input::Wake => unreachable!("wakes and arrivals are not recorded"),
+        Input::Wake => unreachable!("wakes are not recorded"),
     }
 }
 
@@ -266,11 +272,6 @@ fn trace_text(h: &Header, records: &[Record], read_ahead: u64, ran: &Run) -> Str
     // shell's evidence, an input the machine ignores; the model's
     // `TraceScheduler` takes no input of a step already ended.
     for (at, input) in &ran.inputs {
-        // An arrival is the model's from K2b-7e-6b-4, its `Arrive` action:
-        // until then a trace carries none, as it carries no wake.
-        if matches!(input, Input::Arrived { .. }) {
-            continue;
-        }
         if matches!(input, Input::Ended { seen, .. } if seen.unsent.is_some()) {
             continue;
         }
@@ -296,13 +297,14 @@ fn trace(
     name: &str,
     read_ahead: u64,
     lag: &dyn Fn(u64) -> u64,
+    judging: &dyn Fn(u64, u32) -> u64,
     script: &dyn Fn(u64, u32, &Record) -> Attempt,
 ) -> Run {
     let h = trace_header();
     let records = log();
     let report = run_with(h.clone(), &records, &NoHost, 1_000);
     assert!(report.violations.is_empty(), "{:?}", report.violations);
-    let ran = run_reading(h.clone(), &records, read_ahead, lag, script).unwrap();
+    let ran = run_judging(h.clone(), &records, read_ahead, lag, judging, script).unwrap();
     assert_eq!(ran.entries.len(), records.len(), "{name}: every line ends");
     assert_eq!(ran.left, ran.kept, "{name}: cells left behind");
     assert_eq!(
@@ -347,7 +349,7 @@ fn retries() {
             Judgement::Expected(captures(r, line)),
         ),
     };
-    let ran = trace("retries", 3_000, &|_| 0, &script);
+    let ran = trace("retries", 3_000, &|_| 0, &|_, _| 0, &script);
     assert_eq!(entry(&ran, 2).attempts, 2);
     assert_eq!(entry(&ran, 3).attempts, 2);
     assert!(ran.entries.iter().all(|e| e.end == End::Expected));
@@ -363,7 +365,7 @@ fn skips() {
         3 => answered(10, Some(400), Judgement::Unexpected),
         _ => answered(10, Some(200), Judgement::Expected(captures(r, line))),
     };
-    let ran = trace("skips", 3_000, &|_| 0, &script);
+    let ran = trace("skips", 3_000, &|_| 0, &|_, _| 0, &script);
     assert_eq!(entry(&ran, 4).end, End::Skipped(Skip::MissingCapture(2)));
     assert_eq!(entry(&ran, 7).end, End::Skipped(Skip::Dependency(4)));
     assert_eq!(entry(&ran, 5).end, End::Expected);
@@ -379,7 +381,7 @@ fn deadline() {
         3 => answered(10, None, Judgement::Unknown),
         _ => answered(10, Some(200), Judgement::Expected(captures(r, line))),
     };
-    let ran = trace("deadline", 3_000, &|_| 0, &script);
+    let ran = trace("deadline", 3_000, &|_| 0, &|_, _| 0, &script);
     let call = entry(&ran, 3);
     assert_eq!(call.end, End::Unknown);
     assert_eq!(call.ended, call.released + TIMEOUT);
@@ -398,8 +400,81 @@ fn late_reader() {
         )
     };
     let lag = |line: u64| if line == 4 || line == 6 { 2_000 } else { 0 };
-    let ran = trace("late-reader", 0, &lag, &script);
+    let ran = trace("late-reader", 0, &lag, &|_, _| 0, &script);
     assert!(entry(&ran, 4).read > entry(&ran, 4).intended);
     assert_eq!(entry(&ran, 4).released, entry(&ran, 4).read);
     assert!(ran.entries.iter().all(|e| e.end == End::Expected));
+}
+
+/// Decision 23 (K2b-7e-6b-4): answers judged after they arrive. The writer
+/// refused at 400 and judged at 700: its reader, read at 500 between them,
+/// is skipped at its read, not at the judgement; the last step, read at
+/// 1,500, for the reader. A member's unknown at 150 judged at 400: its resend,
+/// due at 250, leaves then. Its second answer at 450 judged at 850: the
+/// member awaiting it settled is released at 600 and dispatched at 850.
+#[test]
+fn judged() {
+    let script = |line: u64, attempt: u32, r: &Record| match (line, attempt) {
+        (2, _) => answered(50, Some(350), Judgement::Unexpected),
+        (3, 1) => answered(20, Some(30), Judgement::Unknown),
+        (3, 2) => answered(20, Some(30), Judgement::Expected(captures(r, line))),
+        _ => answered(
+            20,
+            Some(30 + 10 * line),
+            Judgement::Expected(captures(r, line)),
+        ),
+    };
+    let judging = |line: u64, attempt: u32| match (line, attempt) {
+        (2, 1) => 300,
+        (3, 1) => 250,
+        (3, 2) => 400,
+        _ => 0,
+    };
+    let ran = trace("judged", 0, &|_| 0, &judging, &script);
+    let reader = entry(&ran, 4);
+    assert_eq!(reader.end, End::Skipped(Skip::Dependency(2)));
+    assert_eq!((reader.read, reader.ended), (500, 500));
+    let member = entry(&ran, 3);
+    assert_eq!((member.attempts, member.ended), (2, 450));
+    let settled = entry(&ran, 5);
+    assert_eq!((settled.released, settled.dispatched), (600, Some(850)));
+    assert_eq!(entry(&ran, 7).end, End::Skipped(Skip::Dependency(4)));
+}
+
+/// Decision 23's amendment 10 (K2b-7e-6b-4): ends a judgement decides past
+/// their due, dated by what decided them. The writer's bare answer at 400,
+/// judged at 700: its reader, released at 500, is skipped for the missing
+/// value at 500, its release, not at 700. A member's unknown at 150, judged
+/// past its deadline: its resend, due at 250, cannot leave, and the step ends
+/// unknown at 250, the due, not at the judgement.
+#[test]
+fn judged_late() {
+    let script = |line: u64, attempt: u32, r: &Record| match (line, attempt) {
+        (2, _) => answered(50, Some(350), Judgement::Expected(vec![])),
+        (3, 1) => answered(20, Some(30), Judgement::Unknown),
+        _ => answered(
+            20,
+            Some(30 + 10 * line),
+            Judgement::Expected(captures(r, line)),
+        ),
+    };
+    let judging = |line: u64, attempt: u32| match (line, attempt) {
+        (2, 1) => 300,
+        (3, 1) => TIMEOUT,
+        _ => 0,
+    };
+    let ran = trace("judged-late", 0, &|_| 0, &judging, &script);
+    let reader = entry(&ran, 4);
+    assert_eq!(reader.end, End::Skipped(Skip::MissingCapture(2)));
+    assert_eq!((reader.released, reader.ended), (500, 500));
+    let member = entry(&ran, 3);
+    assert_eq!(
+        (
+            member.end.clone(),
+            member.attempts,
+            member.ended,
+            member.wake
+        ),
+        (End::Unknown, 1, 250, Some(250))
+    );
 }

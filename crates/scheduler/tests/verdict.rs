@@ -1298,16 +1298,58 @@ fn broken_evidence_is_void() {
             Box::new(move |_, l, _| on_end(l, &|e| e.ended = 1_299)),
             "a first dispatch's wake against its release",
         ),
+        // Fold 10 (decision 23's amendment 10): an end dated when the
+        // machine took it, not by what decided it.
+        (
+            "a first dispatch's wake end at its taking",
+            "first_dispatch_taken_past_its_deadline",
+            Box::new(move |_, l, _| on_end(l, &|e| e.ended = 1_500)),
+            "a first dispatch's wake against its release",
+        ),
+        (
+            "a poll's wake end at its taking",
+            "poll_taken_late",
+            Box::new(move |_, l, _| on_end(l, &|e| e.ended = 2_501)),
+            "a poll's wake against its deadline",
+        ),
+        (
+            "a fallback's end at its taking",
+            "resend_taken_late",
+            Box::new(move |_, l, _| on_end(l, &|e| e.ended += 2)),
+            "a fallback's wake against its licence",
+        ),
+        (
+            "a missing capture's skip off its release",
+            "producer_without_its_value",
+            Box::new(move |_, l, _| {
+                on_end(l, &|e| {
+                    if e.line == 3 {
+                        e.ended -= 1;
+                    }
+                })
+            }),
+            "a missing capture's skip off its release",
+        ),
         (
             "a poll's wake past its deadline",
             "poll_taken_late",
-            Box::new(move |_, l, _| on_end(l, &|e| e.wake = Some(2_501))),
+            Box::new(move |_, l, _| {
+                on_end(l, &|e| {
+                    e.wake = Some(2_501);
+                    e.ended = 2_501;
+                })
+            }),
             "a poll's wake against its deadline",
         ),
         (
             "a poll's wake at its deadline, its end past it",
             "poll_taken_late",
-            Box::new(move |_, l, _| on_end(l, &|e| e.wake = Some(2_500))),
+            Box::new(move |_, l, _| {
+                on_end(l, &|e| {
+                    e.wake = Some(2_500);
+                    e.ended = 2_501;
+                })
+            }),
             "a poll's wake against its deadline",
         ),
         (
@@ -1319,7 +1361,12 @@ fn broken_evidence_is_void() {
         (
             "a fallback's wake off its licence",
             "resend_taken_late",
-            Box::new(move |_, l, _| on_end(l, &|e| e.wake = e.wake.map(|w| w + 1))),
+            Box::new(move |_, l, _| {
+                on_end(l, &|e| {
+                    e.wake = e.wake.map(|w| w + 1);
+                    e.ended += 1;
+                })
+            }),
             "a fallback's wake against its licence",
         ),
         (
