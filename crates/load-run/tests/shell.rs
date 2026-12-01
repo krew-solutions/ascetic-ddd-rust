@@ -1046,6 +1046,60 @@ fn a_hold_past_the_route_timeout_is_a_harness_fault() {
     );
 }
 
+/// Journal version 13 (ADR-0047 K2b-7e-6b-5b): a judgement stuck past the
+/// route timeout shows in the loop's counts before its fault — the machine's
+/// cells and when the oldest answer still judged arrived —, so a run the
+/// kernel kills under it is named by its last sample.
+#[test]
+fn a_stuck_judgement_shows_in_the_loop_s_counts() {
+    let mut h = header();
+    h.profile.route_timeout = 1_000_000;
+    let records = [call("read", 1, 0, 0, 0), call("read", 2, 0, 5, 0)];
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let (live, ran) = rt.block_on(async {
+        let clock = Arc::new(VirtualClock::start(0));
+        let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 1_024);
+        let admitted = admitted(
+            ascetic_ddd_load_run::source::Plan::assumed(Arc::new(h.clone()), Default::default()),
+            W,
+            Arc::new(Judging {
+                arrive: 10,
+                judging: None,
+                block: 0,
+            }),
+            &runtimes,
+            Journal::new(64, 0),
+        )
+        .unwrap();
+        let ready = ascetic_ddd_load_run::run::Ready::assumed(
+            admitted,
+            clock.clone(),
+            Lines::new(),
+            ascetic_ddd_command_log::fills::Namespace(1),
+        );
+        let gauges = ready.gauges().clone();
+        let ran = clock
+            .within(run(ready, Records::new(records.iter().cloned())))
+            .await
+            .unwrap();
+        (gauges.try_load(), ran)
+    });
+    // The loop's last turn, at the stuck instant: both steps' cells, both
+    // answers judged, the oldest arrived at 10.
+    let live = live.expect("a turn's counts");
+    assert_eq!((live.cells, live.judging_since), (2, Some(10)), "{live:?}");
+    assert!(
+        matches!(
+            stopped(ran).0,
+            Stop::Harness(Harness::Held { since: 10, .. })
+        ),
+        "the judgement stuck, its fault"
+    );
+}
+
 /// Decision 17, on the real clock: a carrier stuck on its source's thread —
 /// its judging synchronous, the virtual clock blind to it — is caught by the
 /// machine's own loop, on its own thread, past the route timeout.
@@ -1304,10 +1358,6 @@ fn every_fault_has_its_class() {
                 attempt: 10,
                 since: 11,
             },
-        ),
-        (
-            Harness::Backdated { at: 13, now: 14 },
-            F::Backdated { stamp: 13, now: 14 },
         ),
         (
             Harness::Disordered { at: 15, last: 16 },

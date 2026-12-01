@@ -143,6 +143,7 @@ fn sample_kinds(
     }
     options.insert(("live.wakes", s.live.wakes.is_some()));
     options.insert(("live.sockets", s.live.sockets.is_some()));
+    options.insert(("live.judging_since", s.live.judging_since.is_some()));
     options.insert(("allocator.name", s.allocator.name.is_some()));
     seen[15].insert(match s.allocator.state {
         AllocatorState::Unstated => 0,
@@ -235,19 +236,18 @@ fn fault_kind(f: &FaultClass) -> usize {
         FaultClass::Backstop { .. } => 0,
         FaultClass::Below { .. } => 1,
         FaultClass::Disordered { .. } => 2,
-        FaultClass::Backdated { .. } => 3,
-        FaultClass::Dropped { .. } => 4,
-        FaultClass::Carrier { .. } => 5,
-        FaultClass::Held { .. } => 6,
-        FaultClass::Stalled => 7,
-        FaultClass::Poisoned => 8,
-        FaultClass::Saturated { .. } => 9,
-        FaultClass::Clock => 10,
-        FaultClass::Log(LogFault::Diverged) => 11,
-        FaultClass::Log(LogFault::Truncated) => 12,
-        FaultClass::Log(LogFault::Malformed) => 13,
-        FaultClass::Log(LogFault::Io) => 14,
-        FaultClass::Gate { .. } => 15,
+        FaultClass::Dropped { .. } => 3,
+        FaultClass::Carrier { .. } => 4,
+        FaultClass::Held { .. } => 5,
+        FaultClass::Stalled => 6,
+        FaultClass::Poisoned => 7,
+        FaultClass::Saturated { .. } => 8,
+        FaultClass::Clock => 9,
+        FaultClass::Log(LogFault::Diverged) => 10,
+        FaultClass::Log(LogFault::Truncated) => 11,
+        FaultClass::Log(LogFault::Malformed) => 12,
+        FaultClass::Log(LogFault::Io) => 13,
+        FaultClass::Gate { .. } => 14,
     }
 }
 
@@ -415,7 +415,7 @@ fn the_golden_holds_every_variant() {
             Line::Trailer(_) => unreachable!("the reader hands no trailer out"),
         }
     }
-    let counts = [10, 2, 3, 4, 4, 6, 3, 16, 5, 3, 3, 2, 5, 3, 4, 4];
+    let counts = [10, 2, 3, 4, 4, 6, 3, 15, 5, 3, 3, 2, 5, 3, 4, 4];
     for (i, n) in counts.iter().enumerate() {
         assert_eq!(seen[i], (0..*n).collect(), "enum {i}");
     }
@@ -441,6 +441,7 @@ fn the_golden_holds_every_variant() {
         "binding.events",
         "live.wakes",
         "live.sockets",
+        "live.judging_since",
         "allocator.name",
     ] {
         assert!(
@@ -463,9 +464,10 @@ fn the_golden_holds_every_variant() {
         "lag",
         "released",
         "last",
-        "now",
         "since",
         "alive",
+        "cells",
+        "judging_since",
         "took",
         "cap",
     ] {

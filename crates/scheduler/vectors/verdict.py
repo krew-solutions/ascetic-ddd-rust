@@ -27,7 +27,7 @@ def table(version):
 
 # Each version's part table (K2b-7e-2b-3e): the data files the fold's own
 # tables are held equal to.
-PARTS = {10: table(10), 11: table(11), 12: table(12)}
+PARTS = {10: table(10), 11: table(11), 12: table(12), 13: table(13)}
 
 
 class Incoherent(Exception):
@@ -194,7 +194,7 @@ def fault_class(v):
 
 # The journal version this definition reads (K2b-7e-2b-3d-3b): another's
 # rules are another's, so a journal of it is no case of this one.
-VERSION = 12
+VERSION = 13
 
 
 class Run:

@@ -3411,6 +3411,8 @@ fn sample_at(at: u64) -> Line {
             pending: 0,
             past_deadline: 0,
             alive: 0,
+            cells: 0,
+            judging_since: None,
             sockets: None,
             full: 0,
             waited: 0,

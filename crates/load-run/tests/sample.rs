@@ -362,6 +362,8 @@ fn the_live_counts_read_as_one_instant() {
                     pending: n,
                     past_deadline: n,
                     alive: n,
+                    cells: n,
+                    judging_since: Some(n),
                     sockets: Some(n),
                 });
             }
@@ -374,8 +376,11 @@ fn the_live_counts_read_as_one_instant() {
             continue;
         };
         read.fetch_add(1, Ordering::Relaxed);
-        let all = [l.pending, l.past_deadline, l.alive];
-        if all.iter().any(|v| *v != l.turn) || (l.turn != 0 && l.wakes != Some(l.turn)) {
+        let all = [l.pending, l.past_deadline, l.alive, l.cells];
+        let options = [l.wakes, l.judging_since];
+        if all.iter().any(|v| *v != l.turn)
+            || (l.turn != 0 && options.iter().any(|o| *o != Some(l.turn)))
+        {
             torn.fetch_add(1, Ordering::Relaxed);
         }
     }

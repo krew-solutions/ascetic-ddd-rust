@@ -42,6 +42,8 @@ pub struct Gauges {
     pending: AtomicU64,
     past_deadline: AtomicU64,
     alive: AtomicU64,
+    cells: AtomicU64,
+    judging_since: AtomicU64,
     sockets: AtomicU64,
     full: AtomicU64,
     waited: AtomicU64,
@@ -63,6 +65,10 @@ pub struct Turn {
     pub past_deadline: u64,
     /// The attempts alive.
     pub alive: u64,
+    /// The machine's cells: the steps it holds (journal version 13).
+    pub cells: u64,
+    /// When the oldest answer in time still judged arrived (version 13).
+    pub judging_since: Option<u64>,
     /// The carrier's sockets open, by its own word.
     pub sockets: Option<u64>,
 }
@@ -80,6 +86,9 @@ impl Gauges {
         self.pending.store(t.pending, Ordering::Relaxed);
         self.past_deadline.store(t.past_deadline, Ordering::Relaxed);
         self.alive.store(t.alive, Ordering::Relaxed);
+        self.cells.store(t.cells, Ordering::Relaxed);
+        self.judging_since
+            .store(t.judging_since.unwrap_or(NONE), Ordering::Relaxed);
         self.sockets
             .store(t.sockets.unwrap_or(NONE), Ordering::Relaxed);
         self.seq.store(s.wrapping_add(2), Ordering::Release);
@@ -132,6 +141,8 @@ impl Gauges {
             pending: self.pending.load(Ordering::Relaxed),
             past_deadline: self.past_deadline.load(Ordering::Relaxed),
             alive: self.alive.load(Ordering::Relaxed),
+            cells: self.cells.load(Ordering::Relaxed),
+            judging_since: some(self.judging_since.load(Ordering::Relaxed)),
             sockets: some(self.sockets.load(Ordering::Relaxed)),
             full: self.full.load(Ordering::Relaxed),
             waited: self.waited.load(Ordering::Relaxed),
@@ -280,6 +291,8 @@ impl Sampler {
                 pending: 0,
                 past_deadline: 0,
                 alive: 0,
+                cells: 0,
+                judging_since: None,
                 sockets: None,
                 full: 0,
                 waited: 0,

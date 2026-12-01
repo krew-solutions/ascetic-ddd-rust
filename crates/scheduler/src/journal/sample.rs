@@ -441,10 +441,6 @@ pub fn lines() -> Vec<Line> {
             stamp: 1,
             last: u64::MAX,
         },
-        FaultClass::Backdated {
-            stamp: 2,
-            now: u64::MAX,
-        },
         FaultClass::Dropped {
             line: u64::MAX,
             attempt: u32::MAX,
@@ -542,6 +538,8 @@ fn samples() -> Vec<Line> {
             pending: u64::MAX,
             past_deadline: 0,
             alive: u64::MAX,
+            cells: u64::MAX,
+            judging_since: Some(u64::MAX),
             sockets: Some(u64::MAX),
             full: u64::MAX,
             waited: u64::MAX,
@@ -570,6 +568,8 @@ fn samples() -> Vec<Line> {
             pending: 0,
             past_deadline: u64::MAX,
             alive: 0,
+            cells: 0,
+            judging_since: None,
             sockets: None,
             full: 0,
             waited: 0,

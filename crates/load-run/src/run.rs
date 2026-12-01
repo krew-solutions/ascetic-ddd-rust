@@ -1572,6 +1572,11 @@ where
             pending: u64::try_from(live.len()).unwrap_or(u64::MAX),
             past_deadline: past,
             alive: u64::try_from(alive).unwrap_or(u64::MAX),
+            // The machine's cells and the oldest judgement (journal version
+            // 13): what a run the kernel kills under a stuck judgement shows
+            // (ADR-0047 K2b-7e-6b-5b).
+            cells: u64::try_from(machine.held()).unwrap_or(u64::MAX),
+            judging_since: oldest.map(|(since, ..)| since),
             sockets: carrier.sockets(),
         };
         gauges.store(turn);

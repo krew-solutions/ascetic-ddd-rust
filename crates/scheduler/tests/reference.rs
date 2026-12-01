@@ -258,6 +258,11 @@ const JOURNALS: &[(u32, u32, &str)] = &[
         7,
         "744a3d90c0341c834126b1f778939cb65df4df562b0370def1191b7e1751758a",
     ),
+    (
+        13,
+        7,
+        "064d37f0fdb91a3130ec6ebc26f19e67bae52bd96115b6be276a08516aef0fd8",
+    ),
 ];
 
 /// What the fold decided of the differential's runs, the digest of their
@@ -390,6 +395,12 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         10,
         "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
     ),
+    (
+        13,
+        7,
+        10,
+        "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
+    ),
 ];
 
 /// The judging differential's runs (ADR-0047 K2b-7e-6b-4): their journals'
@@ -397,17 +408,32 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
 /// classes' by fold revision too — what the machine and the fold decide
 /// when answers are judged after they arrive, pinned as `JOURNALS` and
 /// `CLASSES` pin the runs judged at once.
-const JUDGED_JOURNALS: &[(u32, u32, &str)] = &[(
-    12,
-    7,
-    "1fcb21f3eb882c65d781d02bd8fc43f6295e0cd8a821659d0f09a2b31c60e093",
-)];
-const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[(
-    12,
-    7,
-    10,
-    "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
-)];
+const JUDGED_JOURNALS: &[(u32, u32, &str)] = &[
+    (
+        12,
+        7,
+        "1fcb21f3eb882c65d781d02bd8fc43f6295e0cd8a821659d0f09a2b31c60e093",
+    ),
+    (
+        13,
+        7,
+        "0af323be5f1b5d0f631b735632b6963ea7ccd6592376dc88c5c3a13c98debbaf",
+    ),
+];
+const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
+    (
+        12,
+        7,
+        10,
+        "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
+    ),
+    (
+        13,
+        7,
+        10,
+        "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
+    ),
+];
 
 /// The journal written, read back, and told against the run it journals
 /// (ADR-0047 K1e-3b): every end and dispatch, every send and answer in the

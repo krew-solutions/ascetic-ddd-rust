@@ -28,14 +28,17 @@ pub mod sample;
 
 /// The version a reader accepts and a writer writes: exactly this one.
 /// Version 12 (ADR-0047 decision 23's step 3b, K2b-7e-6b-3): an answer
-/// carries its arrival beside its judgement.
-pub const JOURNAL_VERSION: u32 = 12;
+/// carries its arrival beside its judgement. Version 13 (K2b-7e-6b-5b): a
+/// sample carries the machine's cells and when the oldest answer still judged
+/// arrived; the backdated fault, raised by nothing since the judging floor
+/// went, is retired.
+pub const JOURNAL_VERSION: u32 = 13;
 
 /// The byte form's identity: the SHA-256 of the golden journal
 /// (`golden/journal.jsonl`, [`sample`]), which holds every line and variant. A
 /// change to how any line is written changes the golden journal, and so this,
 /// in the same edit.
-pub const JOURNAL: &str = "3117f699305ee8289cd25df8441caef02197f805dd8708484122e19329327de0";
+pub const JOURNAL: &str = "b01ab340e01a6c740abca8b432aafcaf636f11e888cb84726951a33b509fc751";
 
 /// A journal's line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,6 +282,15 @@ pub struct Live {
     /// The attempts alive.
     #[serde(with = "u64s")]
     pub alive: u64,
+    /// The machine's cells: the steps it holds, ended or not — what the
+    /// plan's bound counts as held (version 13, ADR-0047 K2b-7e-6b-5b).
+    #[serde(with = "u64s")]
+    pub cells: u64,
+    /// When the oldest answer in time still judged arrived: a judgement
+    /// stuck shows here before the route timeout's fault, a run the kernel
+    /// killed under it named by it (version 13).
+    #[serde(with = "u64s_option")]
+    pub judging_since: Option<u64>,
     /// The carrier's sockets open, by its own word; none where it gives
     /// none.
     #[serde(with = "u64s_option")]
@@ -1229,15 +1241,6 @@ pub enum FaultClass {
         #[serde(with = "u64s")]
         last: u64,
     },
-    /// The machine's own work stamped below the instant it was taken.
-    Backdated {
-        /// Its stamp.
-        #[serde(with = "u64s")]
-        stamp: u64,
-        /// When it was taken.
-        #[serde(with = "u64s")]
-        now: u64,
-    },
     /// An attempt's handle dropped before it ended.
     Dropped {
         /// Its step.
@@ -1318,7 +1321,6 @@ impl FaultClass {
             | FaultClass::Held { line, attempt, .. } => Some((*line, Some(*attempt))),
             FaultClass::Below { .. }
             | FaultClass::Disordered { .. }
-            | FaultClass::Backdated { .. }
             | FaultClass::Stalled
             | FaultClass::Poisoned
             | FaultClass::Saturated { .. }
@@ -2115,7 +2117,6 @@ impl Heap {
             FaultClass::Backstop { .. }
             | FaultClass::Below { .. }
             | FaultClass::Disordered { .. }
-            | FaultClass::Backdated { .. }
             | FaultClass::Dropped { .. }
             | FaultClass::Held { .. }
             | FaultClass::Stalled
