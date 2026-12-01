@@ -4,7 +4,7 @@
 
 Proposed (2026-11-21); slices K0a, K1 (K1a to K1e), K2a, K2b-0a, K2b-0b, K2b-1, K2b-2 (K2b-2a, K2b-2b) K2b-3 (K2b-3a, K2b-3b), K2b-4, K2b-5, K2b-6 (K2b-6a, K2b-6b), K2b-7a, K2b-7b, K2b-7c (K2b-7c-1, K2b-7c-2), K2b-7d, K2b-8a, K2b-8b (K2b-8b-1, K2b-8b-2), K2b-8c (K2b-8c-1 to K2b-8c-7b) and K2b-8d (K2b-8d-1, K2b-8d-2) built (§ Measured), decision 21 decided — the harness shapes at the hand-off (§ Decision 21); K2b-9a, K2b-9b-1 and K2b-9b-2 built (§ Measured); its raw-due rule refuted in two rounds, a dead end whose next question is no catch-up (§ Owed); then K2b-9b-3 to 9d; decision 22 decided (the shell's memory), K2b-7e-1, K2b-7e-2a, K2b-7e-2b-1 (K2b-7e-2b-1a to K2b-7e-2b-1c), K2b-7e-2b-2a, K2b-7e-2b-2b (K2b-7e-2b-2b-1 to K2b-7e-2b-2b-3), K2b-7e-2b-2c-1 to K2b-7e-2b-2c-4 built, K2b-7e-2b-3 decided and cut in five, K2b-7e-2b-3a-1 to K2b-7e-2b-3a-3, K2b-7e-2b-3b, K2b-7e-2b-3c-1 and K2b-7e-2b-3c-2 built, K2b-7e-2b-3d cut in four, K2b-7e-2b-3d-1 and K2b-7e-2b-3d-2 built, K2b-7e-2b-3d-3 decided and cut in two, K2b-7e-2b-3d-3a in two, K2b-7e-2b-3d-3a-1 and K2b-7e-2b-3d-3a-2 built, K2b-7e-2b-3d-3b cut in four, K2b-7e-2b-3d-3b-1 and K2b-7e-2b-3d-3b-2 built, K2b-7e-2b-3d-3b-3 cut in two, K2b-7e-2b-3d-3b-3a and K2b-7e-2b-3d-3b-3b built, K2b-7e-2b-3d-3b-4 cut in three, K2b-7e-2b-3d-3b-4a to K2b-7e-2b-3d-3b-4c built, K2b-7e-2b-3d-3b done, K2b-7e-2b-3d-4 decided and cut in three, K2b-7e-2b-3d-4a built and measured — P4 refuted as stated, its rows' guard twice "no test" —, K2b-7e-2b-3d-4b built and measured — P6 no test at idle, P10's first reader void —, K2b-7e-2b-3d-4c built and measured, K2b-7e-2b-3d-4 done (four rows owed, § Owed), K2b-7e-2b-3e decided and cut in three, K2b-7e-2b-3e-1 built, K2b-7e-2b-3e-2 cut in three, K2b-7e-2b-3e-2a to K2b-7e-2b-3e-2c built, K2b-7e-2b-3e-2 done, K2b-7e-2b-3e-3 cut in three, K2b-7e-2b-3e-3a and K2b-7e-2b-3e-3b built, K2b-7e-2b-3e-3c cut in two, K2b-7e-2b-3e-3c-1 built — the past-deadline count refuted at scale and kept behind a mark —, K2b-7e-2b-3e-3c-2 decided and built — the period and the reads' thread kept, the baseline written before the start returns —, K2b-7e-2b-3e done (its measurements owed before K2b-7e-2c, § Owed); decision 23 decided, K2b-7e-4a built, K2b-7e-4b decided and cut in three, K2b-7e-4b-1 and K2b-7e-4b-2 built, K2b-7e-4b-3 measured — four refutations, one remedy each —, K2b-7e-4b-4 and K2b-7e-4b-5 built and measured, K2b-7e-4 done (decision 23's steps 1 and 2), decision 23's step 3 as K2b-7e-6 — K2b-7e-6a (step 3a) built, K2b-7e-6b (step 3b, confirmed by the owner 2026-11-28, amended for its build 2026-11-29) decided and cut in seven, K2b-7e-6b-0 to K2b-7e-6b-2 built — M-e: the bound refuted at a burst sent and answered at one instant —, K2b-7e-6b-2b (inputs that cost what they carry, the live price's rule executed) decided and built, K2b-7e-6b-2c (a price's move costs no version; the pins' rule enforced where edits happen) decided and cut in four, K2b-7e-6b-2c-1 to K2b-7e-6b-2c-4 built, K2b-7e-6b-2c done, K2b-7e-6b-2d (answers found past their deadline: the carrier's conduct modelled, its cost the handle's, the conduct held at entry) decided and cut in three, K2b-7e-6b-2d-1 to K2b-7e-6b-2d-3 built, K2b-7e-6b-2d done, K2b-7e-6b-3 built (journal 12, fold 9, the prices at it),
 K2b-7e-6b-4 built — the floor gone, decision 23's amendment 10 decided in its round (an end dated by what decided it),
-the hold lag owed —, K2b-7e-6b-5 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+the hold lag owed —, K2b-7e-6b-5a measured (no chain accumulation), the rest of K2b-7e-6b-5 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -2541,6 +2541,17 @@ a connection of its own (retired at once); the journal folded, each Root classed
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
 
+**K2b-7e-6b-5a — the chain accumulation measured: none** (2026-12-01, test-only, K2b-7e-6b's owed): on the pair's
+grid with the floor gone — the corpus's timeouts and short ones; seeded scripts, every call answered at its deadline,
+and the stand answering an observation not yet until an instant —, `tests/pair.rs`'s
+`the_chain_accumulation_on_the_pair_s_grid` folds each run judged late (D) and at once (Z) and walks every step a Root
+at D and not at Z back along its `critical` chain, summing each link's harness lateness as the fold sums it (each
+dispatch's `at − due`). Of 1,548 runs, 7 steps are Roots at D alone and none accumulates: no chain sums past J with
+every link within it, and no link is past J. Six are calls answered exactly at their deadline (the stand's latency
+the whole window), dispatched 2-98 µs late by a judgement and censored — the harness's lateness within J, the
+system's by decision 17's precision —; one is a poll ended unknown at its deadline, its chain within J. The owed
+item's trigger is a nonzero count; it is zero, and the item closes, its harness kept on purpose (`--ignored`).
+
 **K2b-7e-6b-4 — the floor gone, and an end dated by what decided it** (2026-12-01; decision 23's step 3b as amended,
 its 6b-4, and its amendment 10, decided in the slice's own round): the frontier keeps no floor — an answer in time is
 `Arrived` at A, its early reply's `Sent` its own input there (amendment 3), and `Ended` at its judgement T carrying A;
@@ -4413,9 +4424,6 @@ only and measures move to the 12-core box.
     round on that premise — the shift's bound and its stop with the prospective σ̂, the deadline's credit, the fold
     recomputing plan dues, decision 21's sentence refusing κ = 0 on the real clock rewritten —, then K2b-9b-3 onward.
 - **K2b-7e-6b's owed** (2026-11-29, decision 23's step 3b as amended):
-  - **Chain accumulation**: on the pair's grid with a stand answering not-yet by time, a step a Root at a judging
-    delay and not at none, its `critical` chain's summed harness lateness (`Dispatch.at − due` a link) past J, every
-    link within J; a nonzero count makes the accumulation due, with its own round.
   - **A known false Root**: a poll whose first dispatch the harness delayed past J, ending by its wake at its deadline
     (`wake_late` needs the wake before the deadline).
   - **Same-source serialisation**, step 4's: on the REST carrier, two answers on one source within one judging, the
@@ -4846,6 +4854,8 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-01: K2b-7e-6b-5a measured (§ Measured): no chain accumulation on the pair's grid — 7 Roots at a judging
+  delay alone of 1,548 runs, each chain's harness lateness within J; § Owed's chain accumulation closed.
 - 2026-12-01: K2b-7e-6b-4 built (§ Measured): the judging floor gone — frontier, `sim`, the shell, the definition,
   the pair's grid with P1 asserted, TLA's `Arrive` and K1d's judged traces —; decision 23's amendment 10 decided in
   its round (an end dated by what decided it; `MACHINE_REVISION` 7, fold 10); decision 16's "then" and decision 22's

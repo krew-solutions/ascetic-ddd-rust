@@ -348,3 +348,171 @@ fn a_step_no_judgement_reaches_journals_the_same_lines() {
         first.unwrap_or_default()
     );
 }
+
+/// A run's journal folded: each line's class, from line 2.
+fn classes(
+    name: &str,
+    header: &Header,
+    records: &[Record],
+    ran: &ascetic_ddd_scheduler::sim::Run,
+) -> Vec<ascetic_ddd_scheduler::verdict::Class> {
+    use ascetic_ddd_scheduler::journal::{JOURNAL_VERSION, Reader, Writer};
+    use ascetic_ddd_scheduler::machine::MACHINE_REVISION;
+    use ascetic_ddd_scheduler::verdict::{Log, fold};
+    let log = String::from_utf8(bytes(header.clone(), records)).unwrap();
+    let identity = serde_json::from_str::<serde_json::Value>(log.lines().last().unwrap()).unwrap()
+        ["trailer"]["sha256"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let journal_header = journal::Header {
+        journal: JOURNAL_VERSION,
+        machine: MACHINE_REVISION,
+        source: "pair".to_owned(),
+        log: identity.clone(),
+        validator: "a test's validator".to_owned(),
+        read_ahead: 0,
+        jitter: header.profile.jitter,
+        resend: header.profile.resend,
+        catch_up: header.profile.reserve / 2,
+        namespace: 1,
+        t0: Some(1_763_640_000_000_000),
+        gates: Vec::new(),
+        judging: None,
+        admission: None,
+    };
+    let mut writer = Writer::new(Vec::new(), journal_header.clone()).unwrap();
+    for l in &ran.journal {
+        writer.line(l).unwrap();
+    }
+    let bytes = writer.finish().unwrap().0;
+    let open = || Reader::new(std::io::Cursor::new(bytes.clone())).unwrap();
+    let folded = fold(
+        &journal_header,
+        &Log {
+            sha256: identity,
+            records: records.len() as u64,
+        },
+        open(),
+        open(),
+    );
+    assert!(!folded.classes.is_empty(), "{name}: {:?}", folded.verdict);
+    folded.classes
+}
+
+/// The chain accumulation (decision 23's amendment 4, K2b-7e-6b's owed): on
+/// the pair's grid, a step a Root when its answers are judged late and not
+/// when judged at once, whose critical chain's harness lateness — each link's
+/// dispatches past their dues — sums past J while every link stays within
+/// it: the fold, excusing link by link, would charge the system with what the
+/// harness summed. A nonzero count makes the accumulation due, with its own
+/// round. Measured on purpose, its counts printed.
+#[test]
+#[ignore = "a measurement, run on purpose: the chain accumulation"]
+fn the_chain_accumulation_on_the_pair_s_grid() {
+    use ascetic_ddd_scheduler::machine::Critical;
+    use ascetic_ddd_scheduler::verdict::Class;
+    let mut grids: BTreeMap<&str, (u64, u64, u64, u64)> = BTreeMap::new();
+    for (name, records) in fixture::corpus::logs() {
+        let mut headers = vec![("corpus", fixture::corpus::corpus_header())];
+        if name.matches('-').count() == 1 {
+            headers.push(("short", fixture::corpus::short_header()));
+        }
+        for (hname, header) in headers {
+            let (report, _) = run_bounded(header.clone(), &records, &NoHost, 1_000);
+            if !report.violations.is_empty() {
+                continue;
+            }
+            type S = Box<dyn Fn(u64, u64, u32, &Record) -> Attempt>;
+            let seeded = |seed| -> S {
+                let s = script(seed, &name);
+                Box::new(move |_, line, attempt, r| s(line, attempt, r))
+            };
+            let at = at_deadline(header.clone());
+            let scripts: Vec<(&str, u64, S)> = vec![
+                ("seeded", 1, seeded(1)),
+                ("seeded", 2, seeded(2)),
+                (
+                    "at_deadline",
+                    0,
+                    Box::new(move |_, line, attempt, r| at(line, attempt, r)),
+                ),
+                ("not_yet", 3, Box::new(not_yet(3, &name))),
+            ];
+            for (sname, seed, s) in scripts {
+                let j = judging(seed, &name, 2_000);
+                let z =
+                    run_judging_by(header.clone(), &records, 0, &|_| 0, &|_, _| 0, &*s).unwrap();
+                let d = run_judging_by(header.clone(), &records, 0, &|_| 0, &j, &*s).unwrap();
+                let cz = classes(&name, &header, &records, &z);
+                let cd = classes(&name, &header, &records, &d);
+                // Each line's dispatches past their dues, summed as the fold
+                // sums a step's harness lateness, in the delayed run.
+                let mut late: BTreeMap<u64, u64> = BTreeMap::new();
+                for l in &d.journal {
+                    if let journal::Line::Dispatch(x) = l {
+                        *late.entry(x.line).or_default() += x.at.saturating_sub(x.due);
+                    }
+                }
+                let critical: BTreeMap<u64, Option<Critical>> =
+                    d.entries.iter().map(|e| (e.line, e.critical)).collect();
+                let jitter = header.profile.jitter;
+                let cell = grids
+                    .entry(match (hname, sname) {
+                        ("corpus", "not_yet") => "corpus/not_yet",
+                        ("corpus", _) => "corpus/other",
+                        (_, "not_yet") => "short/not_yet",
+                        _ => "short/other",
+                    })
+                    .or_default();
+                cell.0 += 1;
+                for (i, (z, dd)) in cz.iter().zip(&cd).enumerate() {
+                    if *dd != Class::Root || *z == Class::Root {
+                        continue;
+                    }
+                    cell.1 += 1;
+                    let e = d.entries.iter().find(|e| e.line == i as u64 + 2).unwrap();
+                    eprintln!(
+                        "ROOT-AT-D {name}/{hname}/{sname} line {}: {:?} at none, {:?} ended {} released {} dispatched {:?} attempts {}",
+                        i + 2,
+                        z,
+                        e.end,
+                        e.ended,
+                        e.released,
+                        e.dispatched,
+                        e.attempts
+                    );
+                    // The chain: the step, its critical dependency, theirs.
+                    let mut line = i as u64 + 2;
+                    let (mut sum, mut worst, mut links) = (0u64, 0u64, 0u64);
+                    let mut seen = std::collections::BTreeSet::new();
+                    while seen.insert(line) {
+                        let l = late.get(&line).copied().unwrap_or(0);
+                        sum += l;
+                        worst = worst.max(l);
+                        links += 1;
+                        match critical.get(&line).copied().flatten() {
+                            Some(Critical::Step(c) | Critical::Member(c)) => line = c,
+                            None => break,
+                        }
+                    }
+                    if sum > jitter && worst <= jitter {
+                        cell.2 += 1;
+                        eprintln!(
+                            "ACCUMULATED {name}/{hname}/{sname} line {}: {links} links, {sum} µs summed, the worst {worst}",
+                            i + 2
+                        );
+                    }
+                    if worst > jitter {
+                        cell.3 += 1;
+                    }
+                }
+            }
+        }
+    }
+    for (grid, (runs, roots, accumulated, one_link)) in &grids {
+        eprintln!(
+            "CHAIN {grid}: runs={runs} roots_at_d_only={roots} accumulated_past_j={accumulated} one_link_past_j={one_link}"
+        );
+    }
+}
