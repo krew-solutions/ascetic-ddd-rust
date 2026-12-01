@@ -773,6 +773,11 @@ type Held = Vec<(usize, usize)>;
 
 /// The plan run by the shell, its attempts carried by REST over the pipes, or
 /// by the scripted carrier when `scripted`.
+// The plan's records are made before the base and moved into the run, while
+// `sim` clones them past it: a share beside `sim` here is short by a record's
+// parts (K2b-7e-6b-2d-2's measurement: 1,719 B an attempt counted as `sim`
+// counts, 1,476 B here) — owed to K2b-7e-6b-3, which counts them as `sim`
+// does ([`cloned`]) and re-derives the prices by their rule (ADR-0047 § Owed).
 fn shell(n: u64, row: Row, scripted: bool) -> Held {
     let (h, records) = plan(n, row);
     let header = Arc::new(h);
@@ -810,7 +815,7 @@ fn shell(n: u64, row: Row, scripted: bool) -> Held {
         );
         if scripted {
             let carrier = common::Scripted::new(script(n, || {}));
-            go(plan, carrier, &runtimes, clock, records).await;
+            go(plan, carrier, &runtimes, clock, records.into_iter()).await;
         } else {
             let answers = Arc::new(Answers {
                 reads: answer(row, ANSWERED),
@@ -830,7 +835,7 @@ fn shell(n: u64, row: Row, scripted: bool) -> Held {
                 },
                 Config::new(RunSecret::new([7; 32])),
             );
-            go(plan, carrier, &runtimes, clock, records).await;
+            go(plan, carrier, &runtimes, clock, records.into_iter()).await;
         }
         samples
             .lock()
@@ -839,18 +844,26 @@ fn shell(n: u64, row: Row, scripted: bool) -> Held {
     })
 }
 
+/// The plan's records, each cloned as the run reads it, as `sim` reads
+/// them: the run's records are its own, allocated past the base and let go
+/// as it goes; the plan's are kept, never counted.
+fn cloned(records: Vec<Record>) -> impl Iterator<Item = Record> + Send + 'static {
+    let records = Arc::new(records);
+    (0..records.len()).map(move |i| records[i].clone())
+}
+
 async fn go<X: Carrier<VirtualClock>>(
     plan: Plan,
     carrier: X,
     runtimes: &Runtimes,
     clock: Arc<VirtualClock>,
-    records: Vec<Record>,
+    records: impl Iterator<Item = Record> + Send + 'static,
 ) {
     let admitted = admitted(plan, W, Arc::new(carrier), runtimes, Journal::new(64, 0)).unwrap();
     clock
         .within(run(
             Ready::assumed(admitted, clock.clone(), Unkept, Namespace(1)),
-            Records::new(records.into_iter()),
+            Records::new(records),
         ))
         .await
         .unwrap();
@@ -1069,6 +1082,263 @@ fn the_shell_holds_its_stated_share_an_attempt() {
     let c = costs(SMALL, (4_097, 8_193));
     within("the shell's share an attempt", c.shell, ATTEMPT, 0.8);
 }
+
+// K2b-7e-6b-2d-2: answers found past their deadline — the handle's cost.
+
+/// How far past their deadline the late plan's answers come, at their
+/// carrier's closing look: past the censor's instant, so a state between.
+const LATE_PAST: u64 = 500;
+
+/// What the late plan's answers carry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Late {
+    /// Unexpected, with a problem code of 64 bytes.
+    Coded,
+    /// Unexpected, no code.
+    Codeless,
+    /// Expected, capturing a value of [`VALUE`] bytes.
+    Captured,
+    /// Never answered: the twin whose steps end as the others' do, no
+    /// report ever made.
+    Unanswered,
+}
+
+/// A problem code of 64 bytes, a dotted name the journal takes in.
+const CODED: &str = "problem.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
+/// The states sampled past `deadline`: the censor burst taken, the handles
+/// alive past it — at once and waiting; their reports pushed, none taken
+/// (the probe's wake sorts first at its instant in `sim`, the sampler wakes
+/// after the carriers on the shell); all taken; and one more probe to keep
+/// the run open.
+fn late_states(deadline: u64) -> [u64; 6] {
+    let t = deadline + LATE_PAST;
+    [deadline - 1, deadline + 1, t - 1, t, t + 1, t + 1_000]
+}
+
+/// `n` reads at [`AT`], every answer past its deadline, and a probe at each
+/// state sampled; the reads' deadline.
+fn late_plan(n: u64, late: Late) -> (Header, Vec<Record>, u64) {
+    let mut h = header();
+    h.channels.clear();
+    h.calls.clear();
+    h.profile.jitter = 2_000;
+    let read = |g: u64| {
+        if late == Late::Captured {
+            captures_etag(call("update", g, 0, AT, 0), g)
+        } else {
+            call("read", g, 0, AT, 0)
+        }
+    };
+    let mut records: Vec<Record> = (1..=n).map(read).collect();
+    let deadline = AT + ascetic_ddd_command_log::plan::timeout(&h, &records[0].action);
+    records.extend(
+        late_states(deadline)
+            .iter()
+            .zip(1..)
+            .map(|(&at, g)| call("read", n + g, 0, at, 0)),
+    );
+    (h, records, deadline)
+}
+
+/// The late plan's script: every read answered [`LATE_PAST`] µs past its
+/// deadline, taken by its carrier's closing look; `seen` at each probe's
+/// dispatch.
+fn late_script(
+    late: Late,
+    deadline: u64,
+    seen: impl Fn() + Send + Sync + 'static,
+) -> Arc<common::Script> {
+    Arc::new(move |_: u64, _: u32, r: &Record| {
+        if r.at > AT {
+            seen();
+            return sim::Attempt::expected(10);
+        }
+        let (judgement, code) = match late {
+            Late::Coded => (
+                Judgement::Unexpected,
+                Some(ascetic_ddd_scheduler::machine::Code::of(CODED)),
+            ),
+            Late::Codeless | Late::Unanswered => (Judgement::Unexpected, None),
+            Late::Captured => {
+                let c = &r.capture[0];
+                let mut value = Vec::with_capacity(VALUE as usize);
+                value.push(b'"');
+                value.extend(std::iter::repeat_n(*b"\\\"", TAKEN).flatten());
+                value.push(b'"');
+                (
+                    Judgement::Expected(vec![Captured {
+                        subject: c.subject.clone(),
+                        slot: c.slot.clone(),
+                        value,
+                    }]),
+                    None,
+                )
+            }
+        };
+        sim::Attempt {
+            code,
+            sent_after: 0,
+            answer_after: (late != Late::Unanswered).then_some(deadline + LATE_PAST - AT),
+            judgement,
+            after: None,
+            conduct: Conduct {
+                looked: None,
+                closing: LATE_PAST,
+                decorated: false,
+            },
+        }
+    })
+}
+
+/// The machine's bytes past its start at each late state, `sim` running the
+/// late plan.
+fn late_machine(n: u64, late: Late) -> Vec<usize> {
+    let (h, records, deadline) = late_plan(n, late);
+    let samples = Arc::new(Mutex::new(Vec::with_capacity(4)));
+    let base = HELD[HARNESS].load(Relaxed);
+    let seen = {
+        let samples = samples.clone();
+        move || {
+            let now = HELD[HARNESS].load(Relaxed);
+            samples
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(now.saturating_sub(base));
+        }
+    };
+    let script = late_script(late, deadline, seen);
+    sim::run_streaming(
+        h.clone(),
+        &mut records.iter().cloned(),
+        h.read_ahead,
+        &|l, a, r| script(l, a, r),
+    )
+    .unwrap();
+    samples
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// The shell's bytes past its start at each late state, the scripted
+/// carrier carrying the late plan.
+fn late_shell(n: u64, late: Late) -> Vec<usize> {
+    let (h, records, deadline) = late_plan(n, late);
+    let header = Arc::new(h);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let base = HELD[HARNESS].load(Relaxed);
+    rt.block_on(async move {
+        let clock = Arc::new(VirtualClock::start(1_763_640_000_000_000));
+        let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 200_000);
+        let samples = Arc::new(Mutex::new(Vec::with_capacity(4)));
+        {
+            let (samples, clock) = (samples.clone(), clock.clone());
+            stand_spawn(async move {
+                for t in late_states(deadline) {
+                    clock.sleep_until(t).await;
+                    let now = HELD[HARNESS].load(Relaxed);
+                    samples
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(now.saturating_sub(base));
+                }
+            });
+        }
+        let plan = Plan::assumed(
+            header.clone(),
+            Peaks {
+                pending: n + 4,
+                sockets: vec![n + 4],
+                ..Default::default()
+            },
+        );
+        let carrier = common::Scripted::new(late_script(late, deadline, || {}));
+        go(plan, carrier, &runtimes, clock, cloned(records)).await;
+        samples
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    })
+}
+
+/// K2b-7e-6b-2d-2 of ADR-0047: an answer found past its deadline costs its
+/// handle, not a live step. Past the censor its step is ended, and the shell
+/// holds the handle — its share and its record, which admission's pool prices
+/// at `Peaks.late` (`Part::ShellAttempts` at `ATTEMPT`, `Part::Records` at the
+/// record's): beside `sim` at the same state, the records counted alike, a
+/// handle past its deadline within that, steady while it waits. Its report
+/// replaces it: pushed and not yet taken, the shell's whole heap a report less
+/// than a handle's; taken, nothing left of it beside a twin whose answers never
+/// come. A code is in a report exactly.
+#[test]
+fn a_handle_past_its_deadline_is_priced_and_its_report_replaces_it() {
+    let _alone = alone();
+    let (a, b) = SIZES_LATE;
+    let p = |x: &[usize], y: &[usize], i: usize| per(x[i], y[i], a, b);
+    // By `late_states`' index: 0 before the censor, 1 just past it, 2
+    // waiting, 3 the reports pushed, 4 taken.
+    let _ = late_shell(1, Late::Unanswered);
+    let (ua, ub) = (
+        late_shell(a, Late::Unanswered),
+        late_shell(b, Late::Unanswered),
+    );
+    let mut reports = Vec::new();
+    for late in [Late::Coded, Late::Codeless, Late::Captured] {
+        let _ = (late_machine(1, late), late_shell(1, late));
+        let (ma, mb) = (late_machine(a, late), late_machine(b, late));
+        let (sa, sb) = (late_shell(a, late), late_shell(b, late));
+        let (handle, waiting) = (
+            p(&sa, &sb, 1).saturating_sub(p(&ma, &mb, 1)),
+            p(&sa, &sb, 2).saturating_sub(p(&ma, &mb, 2)),
+        );
+        let record = late_plan(1, late).1[0].clone();
+        let stated = ATTEMPT
+            + ascetic_ddd_command_log::shape::ARC as u64
+            + ascetic_ddd_command_log::shape::parts(&ascetic_ddd_command_log::shape::shape(
+                &record,
+            ));
+        let name = format!("{late:?}: a handle past its deadline, its record beside it");
+        if late == Late::Captured {
+            // A writer's record is its cell's too, kept in the window on
+            // both sides: beside `sim`, the handle's share alone.
+            eprintln!("MEASURED {name}: {handle} B of {stated} B stated");
+            assert!(handle <= stated, "{name}: {handle} B, {stated} B stated");
+        } else {
+            within(&name, handle, stated, 0.75);
+        }
+        assert_eq!(
+            handle, waiting,
+            "{late:?}: a handle waiting past its deadline"
+        );
+        let (held, report) = (p(&sa, &sb, 2), p(&sa, &sb, 3));
+        let (taken, twin) = (p(&sa, &sb, 4), p(&ua, &ub, 4));
+        eprintln!(
+            "MEASURED {late:?}: a report {report} B a step, its handle {held} B; taken {taken} B, the unanswered twin {twin} B"
+        );
+        assert!(
+            report < held,
+            "{late:?}: a report of {report} B, its handle {held} B"
+        );
+        assert_eq!(
+            taken, twin,
+            "{late:?}: a report taken, {taken} B a step left beside the twin's {twin} B"
+        );
+        reports.push(report);
+    }
+    // The coded rows are not inert: a report holds its code exactly.
+    assert_eq!(
+        reports[0] - reports[1],
+        ascetic_ddd_scheduler::machine::CODE as u64,
+        "a code a report"
+    );
+}
+
+/// Where the late plans' sizes fall: just past powers of two.
+const SIZES_LATE: (u64, u64) = (4_097, 8_193);
 
 /// A head of one name repeated: within what REST charges an answer's head.
 #[test]
