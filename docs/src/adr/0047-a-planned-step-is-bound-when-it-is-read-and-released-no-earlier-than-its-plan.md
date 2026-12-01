@@ -7,7 +7,8 @@ K2b-7e-6b-4 built — the floor gone, decision 23's amendment 10 decided in its 
 the hold lag owed —, K2b-7e-6b-5a measured (no chain accumulation), K2b-7e-6b-5b built (journal 13: the machine's cells and the
 oldest judgement in the samples), K2b-7e-6b-5c decided in its round and built (decision 23's amendment 11: the
 header's read-ahead the bound's horizon, what it leaves past a run's the lag the run may take an end, admission
-refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), the rest of K2b-7e-6b-5
+refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
+round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), the rest of K2b-7e-6b-5
 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
@@ -205,6 +206,9 @@ Final states: **Expected**, **Unexpected** (an answer the contract defines that 
   transitively. The verdict counts a failure at its root only, and refuses "pass" when an assertion is conditional.
 - A step that awaits a dependency only `Sent` carries no measure and no `expect` beyond any answer, unless it is an
   observation whose `until` checks the dependency's effect: `Sent` is the harness's order, never the server's.
+- An observation's `until`, once it holds, holds after — the effect of a step done stays done (made explicit by
+  decision 17's amendment, K2b-7e-6b-5e): a probe's "not yet" settles every instant before it, which the verdict
+  rests on. A plan whose condition can come and go again is outside it; no gate checks it — the plan author's word.
 
 ### 7. Deadlines, and the plan's own bound
 
@@ -548,6 +552,32 @@ each refuted):
   The bracket's rule is a microsecond looser than the closing look (K2b-7e-6b-2d-3): an answer known absent at the
   deadline itself decides as one known absent past it, though only a look begun at `D + 1` closes the deadline's
   microsecond (an arrival stamped `D` is in time).
+- **Amendment (2026-12-02, K2b-7e-6b-5e, fold 11): the harness's lateness on an attempt is its displacement.** Owed
+  since K2b-7e-6b as a known false Root: a poll whose last probe the harness displaced — a judgement's T, a wake taken
+  late, a late read — ends by its wake at the deadline when its answer arrives past the grid's last point before it,
+  and no excuse saw it (`wake_late` needs a wake due before the deadline): the system was blamed. Decided in a round (a
+  blind solver and a discriminator on Fable; the maintainer's position refuted on its sum) and a narrow round on the
+  refinement a measurement forced (§ Alternatives Considered keeps what each refuted). A poll's next due is the plan's
+  grid point after its answer, or the answer's arrival plus its wait if later (`machine.rs`): the grid does not move
+  with the harness, so lateness does not chain along it as it does along a call's resends, whose dues are the answer
+  and its wait. **The harness's lateness on an attempt is its displacement**: its machine's (`at − due`), its
+  hand-off's and its thread's lag on the send path and, for an observation's first attempt, its reader's (`released −
+  intended`: an observation's deadline runs from its cause's intended start, so a late read eats its window); carried
+  to the next attempt where that one's due derives from the answer (a call's resend, a poll's `Retry-After`), reset at
+  a poll's own grid point. For a call it is the sum as before. Then **a poll whose last probe was displaced past J,
+  ended unknown by its wake at the deadline and not censored, is undecided — unless the system's own wait, counted from
+  where an on-time probe's answer would have arrived (the arrival less the displacement, plus the wait), reached the
+  deadline**: then neither harness had a next probe, and the end is the system's. Only the last attempt: decision 6's
+  premise, made explicit there — a condition, once it holds, holds after — makes a punctual "not yet" after a displaced
+  probe conclusive, as the refutation of version 3's late release already held. A censor (`censor_late`) and a
+  never-sent censor's closing report weigh the last attempt's displacement too: a poll's punctual grid probe censored
+  after an earlier one late past J is the system's — the on-time harness sends the same probe —, where the sum excused
+  it. Two coherence rules: a poll ends expected, unknown or skipped (it polls again on any other answer); an answer
+  taken in time follows its send (the frontier pushes an early reply's `Sent` at its arrival, and an attempt never sent
+  is left, not answered) — without it the displacement would lack its path, the one way toward a false Root the round
+  found. What remains errs on the safe side: without the plan's `every` the fold cannot tell whether a grid point lay
+  between a displaced probe and the deadline, so a late probe on or past the grid's last point is undecided too — a
+  void, never a false Root (§ Owed).
 
 ### 18. A run's stop, the source's thread attributed, and three stages before T0
 
@@ -1098,7 +1128,7 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
      definition `schedule.py` with judging delays, a grid with calls at their deadline, short timeouts and a stand
      answering not-yet by time — not "late by at most J between the two", which is undefined for censored ends.
   9. *A known false Root kept*, owed: a poll whose first dispatch the harness delayed past J, ending by its wake at
-     its deadline.
+     its deadline. Decided by decision 17's amendment (fold 11, K2b-7e-6b-5e).
   The inputs: `Arrived` at A for an in-time answer only, cancelling the backstop; `Ended` at T carrying `arrived`,
   taken from `Judging` or, as a censor or a closing report, from the flight; ranks Line, Sent, Arrived, Ended, Wake.
   The frontier keeps no floor, its judging set for `Held`; a late answer holds nothing. The cut, K2b-7e-6b: **6b-0**
@@ -1459,6 +1489,18 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   **the plan's instant as every raw due** (the system's latency a shift on every step).
 - **One SHA-256 a pass and a hashing thread**, **a partitioned machine for telemetry**, **ABBA and snapshots**,
   **TLA+ trace validation of the shell**: later, each on its own trigger (§ Owed).
+- **K2b-7e-6b-5e's refuted** (§ Decision 17's amendment): **a poll's lateness summed over its attempts, as a call's**
+  (the main position, `harness + reader > J`) — a poll's grid is the plan's and its lateness does not chain; summed
+  over many probes the wakes' slack passes J by accumulation, and the system's commonest observation failure, an
+  effect that never came, is voided on any live run; **any attempt displaced** (the solver) — contradicts the latch the
+  fold already rests on and buys back most of the sum's over-voiding; **the wait unshifted** (`arrived + wait ≥
+  deadline`) — a false Root across a band the displacement's width; **the exact skip test ending at the grid's last
+  point** (the narrow solver) — a false Root: a next due is the grid point or the arrival plus the wait, whichever is
+  later, so the band reaches the deadline (every 10, deadline 100, due 80 sent 82, arrived 82.5, wait 18: on time a
+  probe at 98.5 the late harness never sent); **a threshold at the deadline less J** — a poll leaves while before its
+  deadline, it has no J margin; **the round's rule unrefined** — measured, it voided eight single probes read late
+  whose answers asked to wait past the deadline, the system's own end; **a poll's deadline moved by its read** (the
+  narrow brief's premise) — false: an observation's deadline runs from its cause's intended start.
 - **K2b-7e-6b-5c's refuted** (§ Decision 23, amendment 11): **a profile field λ and the validator's counts at τ − λ**
   (the main position, and the first round's solver) — the measured identity made it the plan's horizon `L + λ` under
   another name, at the price of `FORMAT_VERSION` 5, `RULES_REVISION` 17 and every committed log, and the plan would
@@ -1603,6 +1645,7 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
 | K2b-7e-6b-1b | K2b | `scheduler`'s `tests/machine.rs`: an observation's next poll capped at its deadline and taken late ends it unknown at the deadline, a dependent read since — by a step and as a barrier's holder — skipped at its read; K2b-7e-6b-0's barrier twin now read after both failures as well as before, the barrier's first failure named either way; `tests/reference.rs`: the corpus's journals and classes under machine 6 — the classes' digest machine 5's, and under the rule with the revision held at 5 the journals' digest machine 5's too: no corpus run moves; the golden, the 31 golden runs, load-run's four headers and the admission pins re-made under machine 6, every line differing by the machine's number and a digest alone, every case's result its machine-5 line's | a step's skip at its cause's end; a holder's skip at its member's end; the barrier's last failure named (first survived: the twin read its holder before the failures, its first failure unread — read after them now); the barrier before the step waiters; the revision not raised |
 | K2b-7e-6b-2 | K2b | `scheduler`'s `tests/machine.rs` (`two_inputs`), the machine fed by hand, an answer's arrival A before its judgement T across each edge: an answer in time by its arrival judged past its deadline and its grace taken and ended at its arrival, no backstop meanwhile; an arrival asking at once for the next wake the machine has, not its backstop; an answer past its deadline ignored as late, one in time with no arrival refused, one arriving after its judgement refused, a second end of an attempt already judged refused; a dependent released at its cause's arrival and dispatched at its judgement, its due its release; a poll's grid point and its `Retry-After` from its arrival; a resend's licence from its arrival; a line read between a cause's arrival and its judgement skipped at its read; a barrier's holder skipped for the first failure processed (B2), at that failure's end; Sent, Arrived and Ended of one instant taken in that order whatever order they came in, the inputs compared, not their ranks; `tests/frontier.rs`: an early reply's Sent, arrival and end in that order; `tests/heap.rs`: what the machine holds of a plan's length; `tests/reference.rs`, `tests/verdict.rs` and the pins: the corpus's journals and classes, the golden and every pin unchanged under the floor | the in-time check, an answer's end, the poll's grid, its `Retry-After` and the resend each read at the judgement; the backstop kept (survived the end's twin — its fire is a no-op in `Judging` —, red on the next-wake twin); the backstop left in the wakes; no arrival refused; a censor refused from its flight; a second end taken; an arrival after its judgement taken; the release at the judgement; the arrival ranked after its end, in the machine and at the frontier (survived: the twins compared ranks, which a swap keeps in order — the inputs now); no arrival pushed |
 | K2b-7e-6b-2b | K2b | `scheduler`'s `tests/ordered.rs`: a release takes exactly what popping to its watermark takes, in order, the rest as it was and a push after it ordered alike — due inputs from none to past the few popped one at a time, a rest beside them, ties of stamp, line and kind, watermarks from 0 to `u64::MAX` —, and at `u64::MAX` everything; `tests/drain_costs.rs`, a binary of its own: a drain with nothing due allocates nothing, a release of 1 or 32 due over 10,000 held one allocation, a burst of 3 × 32,769 inputs drained in one allocation and moved, not copied — within a tenth of the queue it fills over the larger side —; `tests/costs.rs`: a burst sent and answered at one instant — host calls, REST reads, 4 KiB updates — and a fan-out; `LIVE_CELL` held on the worst live row, computed — held equal to pending —, its name and the eleven live rows pinned: at least 1.2 times its residue a step, the row at least 0.75 of what is counted, 0.65 while journal 11 keeps 2,944; `peak <= needed` on every row; compile-time bounds on `Input` (112 B), `Seen` (64), `Found` (32), `Unsent` (88) and the buffer's slot (144); `tests/frontier.rs`'s properties on the moved drain | the split at the watermark; its halves swapped; nothing released at the last instant; emptiness read from the rest only; no few popped; every input popped; each of the three guards dropped; each size's bound one less; every row a live one; the live price under its margin (`LIVE_CELL` 2,100); the journal bumped, the price not |
+| K2b-7e-6b-5e | K2b | `scheduler`'s `tests/verdict.rs`: twelve goldens through `sim` — a poll's last probe displaced J + 1 undecided, J a root; an earlier probe displaced and the last punctual, a root; two probes each 0.6 J late, a root; a displacement carried by two Retry-Afters, undecided; a read J + 1 late past the grid's last point, undecided, J a root; the system's wait past the deadline from the on-time arrival a root, past it only from the displaced one undecided, at the boundary a root and a microsecond short undecided; a punctual censored probe after a displaced one, a root —; `a_poll_s_displacement_is_its_last_attempt_s`: a never-sent punctual probe's report on time a root, handed J + 1 late undecided, a send handed a microsecond late undecided; incoherent: a poll ended unexpected, an answer taken with no send; `verdict.py` against the fold on every journal; `tests/reference.rs`: the corpus's classes pinned under fold 11, `undecided_poll` reached | the poll rule dropped, at J itself, summed, with a poll's chain never reset, its Retry-After never carried, the reader dropped, the send's path dropped; the system's wait unexcluded, unshifted, at the deadline not reaching it; the censor and the closing report on the sum; a poll ending unexpected and an answer with no send coherent; `verdict.py`'s poll reason, wait and coherence each undone |
 | K2b-7e-6b-5d | K2b | `load-run`'s `tests/realclock.rs`: on the real clock, an answer refused as not run and judged 5 ms after it arrived, its resend licensed at the judgement; the loop stuck on its thread from before the judgement to past the deadline, a line read in the turn that takes it — the resend dispatched at the judgement's instant, censored at once at its deadline, never sent, its closing report journaled after, the step unknown at its deadline, its dependent skipped, the run void undecided, no fault | the censor at once dated at the dispatch; the shell dropping it; the censor at once and the loop's settle after a step both gone (`Below`) — each alone equivalent, killed by the frontier's `a_deadline_already_released_is_censored_at_once` and by the shell's journal twins |
 | K2b-7e-6b-5c | K2b | `load-run`'s `tests/fitted.rs`: a run reading the header's read-ahead less its taking lag admitted, a microsecond more refused `Lag`, at its read lag admitted, a microsecond below refused `ReadLag`, a sum past `u64` refused unwrapped; `scheduler`'s `tests/bound.rs`: independent steps taken θ late at `L − θ` holding the bound's own exactly for θ up to `L`, chains no more at every read, past the slack no more than a horizon as much wider and more than the plan's own, a barrier key's members held past the count, more the later its member is taken; `tests/reference.rs`: over the corpus and four stands, judging within θ at `L − θ`, every read within the bound, and with no slack runs past it, cells and steps not ended each; TLA's `Bnd` read an instant less far ahead at `Judging = 1`, every property | `fit`'s sum without the taking lag, refused at the horizon itself, wrapped past `u64`; the read lag refused at itself, unchecked; the remedy's read-ahead off (`a_run_s_lags_fit_its_read_ahead`); `sim`'s reads one cell short, their steps not ended counting lines queued (both slack tests); the corpus judged past the slack, its run at the horizon; the constructed run at the horizon; TLA's `ReadAtTheHorizon`, each count |
 | K2b-7e-6b-5b | K2b | `load-run`'s `tests/shell.rs`: a judgement stuck past the route timeout shown in the loop's last turn — the machine's cells, the oldest arrival; `tests/sample.rs`: the two counts read as one instant with the rest; `scheduler`'s `tests/journal.rs`: the golden holding a sample with a judgement and one without, `Backdated` retired from the vocabulary; `tests/recheck.rs`: table 13 its file's; 76 pins under journal 13 | the cells or the oldest judgement not stored by the loop; the cells not kept by the gauges; the oldest judgement read from another gauge (the stuck twin; the one-instant test, its two counts equal there, does not tell it); the golden regenerated with no sample carrying a judgement |
@@ -2598,6 +2641,21 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K2b-7e-6b-5e — fold 11: a poll's displacement, not a sum** (2026-12-02; decision 17's amendment, decided in its
+round and a narrow round): the fold keeps each attempt's displacement (`Live.chain`: the machine's lateness, the
+hand-off's and the thread's lag at its first send, an observation's reader's at its first; carried where a due
+derives from the answer, reset at a poll's grid point) and weighs the last one — in a poll's new rule, in the censor's
+and in a never-sent censor's closing report; `verdict.py` mirrors it (`chain`, `wait_reaches`, the reason "poll");
+`FOLD_REVISION` 11; `Observe.until`'s doc states the latch. Measured over the four differentials, 8,912 journals: ten
+lines move. Four Root → Undecided: polls whose last probe was displaced 461-1,399 µs with no wait of the system's —
+one checked against its plan, `every` 300: an on-time probe at 1,316, answered by 2,139, leaves the grid's points
+2,216 and 2,516 before the deadline 2,816, the late one none. Six Undecided → Root: polls whose last probe, punctual on
+its grid within J (116-250 µs late), was censored, earlier probes late. The round's rule before its refinement moved
+eight more — single probes read 714-1,277 µs late whose answers asked to wait 2^62 − 1 µs, past the deadline, the
+system's own end —; the refinement returns them. The judging differential's classes are unmoved. Pinned: `CLASSES`
+(13, 7, 11) 7738e261…, `JUDGED_CLASSES` (13, 7, 11) fold 10's digest, 66 admission pins appended under fold 11, twelve
+goldens and their journals. Seventeen mutants, each alone, each red by its intended test: the poll rule dropped, at J itself, on the sum, with a poll's chain never reset (any attempt), its Retry-After never carried, the reader dropped (the goldens, each); the send's path dropped (`a_poll_s_displacement_is_its_last_attempt_s`, and decision 18's lag twin); the system's wait unexcluded, unshifted, and at the deadline not reaching it (the wait goldens); the censor on the sum (the censored golden), the closing report on it (the last-attempt test); a poll ending unexpected and an answer with no send left coherent (`broken_evidence_is_void`); `verdict.py`'s poll reason, its wait and its poll coherence each undone (the definition against the fold).
 
 **K2b-7e-6b-5d — censored at once, end to end** (2026-12-02, test-only, K2b-7e-6b-4's owed): only
 `tests/frontier.rs` executed a resend dispatched with its deadline already released. `tests/realclock.rs`'s
@@ -4542,8 +4600,6 @@ only and measures move to the 12-core box.
     round on that premise — the shift's bound and its stop with the prospective σ̂, the deadline's credit, the fold
     recomputing plan dues, decision 21's sentence refusing κ = 0 on the real clock rewritten —, then K2b-9b-3 onward.
 - **K2b-7e-6b's owed** (2026-11-29, decision 23's step 3b as amended):
-  - **A known false Root**: a poll whose first dispatch the harness delayed past J, ending by its wake at its deadline
-    (`wake_late` needs the wake before the deadline).
   - **Same-source serialisation**, step 4's: on the REST carrier, two answers on one source within one judging, the
     second's arrival against the stand's write instant.
   - **The overlap measured live** (K2b-7e-6b-2c): sim's phases against the shell's overlap, 85 %, computed; measured
@@ -4554,8 +4610,19 @@ only and measures move to the 12-core box.
     the 32/64 pair below 32 due as the noise control.
   - **The revert path**: reverting the drain change alone brings 2,506 B a step back at 43,691 steps, past the margin; a
     revert takes `Box<Seen>` with it, or is not made.
+- **K2b-7e-6b-5e's owed** (2026-12-02, its rounds):
+  - **The plan's `every` in the journal and the exact skip test**: undecided iff the displacement exceeds J and the
+    on-time harness's last possible probe lies after the last probe's send and before the deadline — that probe the
+    grid's last point before the deadline if the on-time arrival plus the wait reaches it, else that sum (the narrow
+    round's synthesis; its example pinned undecided). It closes the void of a late probe on or past the grid's last
+    point, and the carry's overstatement (a poll's Retry-After carries the whole displacement where a grid point would
+    absorb part — a void, never a false Root). Trigger: the journal-14 bump owed for the first host run (below), or a
+    nonzero count of reason "poll" on a host run — `verdict.py` counts it; the fold sets a bare bit, a counter of its
+    own owed with it.
+  - **A wait the displacement provoked** (a rate limit hit by bunched probes): the system's by decision 17 ("an answer
+    the system gave is its own"); a Distributed Systems or Operability role to try it before a launch-scale run.
 - **K2b-7e-6b-5c's owed** (2026-12-01, its rounds):
-  - **The stated lags' truth**: journal 14 carrying the header's `L` and both stated lags, and fold 11 counting, per
+  - **The stated lags' truth**: journal 14 carrying the header's `L` and both stated lags, and a later fold counting, per
     end, the latest read stamped before its `End.at` against the end's dated instant — the taking lag as the
     Distributed Systems role defines it, so the censor drain's hold flags nothing —, with the trailer's maxima of
     cells and steps not ended against the admitted counts; stage 2's judging median journaled beside them as evidence.
@@ -4963,6 +5030,11 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-02: decision 17's amendment decided in a round and a narrow round, and K2b-7e-6b-5e built (§ Measured):
+  fold 11 — an attempt's lateness its displacement, carried along dues an answer derives, reset at a poll's grid; a
+  poll whose last probe was displaced past J undecided unless the system's own wait reached the deadline; the censor
+  and the closing report on the last attempt's; a poll ending unexpected and an answer with no send incoherent;
+  decision 6's latch made explicit; § Owed's known false Root closed, `every` in the journal owed with its trigger.
 - 2026-12-02: K2b-7e-6b-5d built (§ Measured): censored at once, end to end, on the real clock; the owed item's
   `Disordered` refuted as stated — the censor at once and the loop's settle after a step each keep the order alone,
   their pair a `Below` fault; § Owed's item closed.

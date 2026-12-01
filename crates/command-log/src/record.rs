@@ -453,7 +453,11 @@ pub struct Observe {
     pub cause: StepId,
     /// How it is looked for.
     pub probe: Probe,
-    /// What must hold.
+    /// What must hold — and, once it holds, holds after: the effect of a
+    /// step done stays done. A probe's "not yet" therefore settles every
+    /// instant before it, which the run's verdict rests on (ADR-0047
+    /// decision 6; decision 17's amendment, fold 11): a plan whose condition
+    /// can come and go again is outside it.
     pub until: Vec<Predicate>,
     /// Microseconds between probes, for a polled probe.
     #[serde(with = "u64s")]

@@ -317,6 +317,9 @@ class Run:
         # poll after its dispatch); the last attempt's deadline; whether the
         # taken answer was the frontier's censor.
         harness, harness_sent, deadline, censored = 0, None, None, False
+        # Fold 11: the last attempt's displacement — carried along dues its
+        # predecessor's answer derives, reset at a poll's grid point.
+        chain = 0
         # Version 5: the late answers found for the censor, and their brackets.
         founds = []
         # Version 7: a never-sent censor's closing reports (decision 19).
@@ -358,6 +361,15 @@ class Run:
                             raise Incoherent("a poll's wake before its answer")
                     elif due != then + max(after or 0, self.floor):
                         raise Incoherent("a resend's wake not its answer's wait")
+                if v["attempt"] == 1:
+                    inherited = (u(rel["released"]) - u(rel["intended"])
+                                 if r["action"] in ("observe", "poll") else 0)
+                elif r["action"] != "poll" or (
+                        answered[2] is not None and answered[2] > 0 and due == answered[1] + answered[2]):
+                    inherited = chain
+                else:
+                    inherited = 0
+                chain = inherited + u(v["at"]) - due
                 harness += u(v["at"]) - due
                 deadline = u(v["deadline"])
                 censored = False
@@ -377,6 +389,7 @@ class Run:
                     if u(v["handed"]) < last_dispatch:
                         raise Incoherent("handed before its dispatch")
                     harness += u(v["handed"]) - last_dispatch + u(v["lag"])
+                    chain += u(v["handed"]) - last_dispatch + u(v["lag"])
                     harness_sent = harness if harness_sent is None else harness_sent
                 if v["attempt"] == attempts:
                     last_sent = u(v["at"]) if last_sent is None else last_sent
@@ -397,9 +410,10 @@ class Run:
                         raise Incoherent("an answer taken from an attempt not out")
                     if v["censored"] and u(v["at"]) != deadline:
                         raise Incoherent("a censor not at its attempt's deadline")
-                    # Taken in time: arrived by its deadline, after its bytes left.
+                    # Taken in time: arrived by its deadline, after its bytes
+                    # left — they did leave (fold 11).
                     if not v["censored"] and (
-                        u(v["arrived"]) > deadline or (last_sent is not None and last_sent > u(v["arrived"]))
+                        u(v["arrived"]) > deadline or last_sent is None or last_sent > u(v["arrived"])
                     ):
                         raise Incoherent("an answer taken past its deadline, or before its bytes left")
                     taken = v["judged"]
@@ -433,6 +447,9 @@ class Run:
         }[kind]
         if not ok:
             raise Incoherent("an end against its answers")
+        # Fold 11: a poll polls again on an answer not expected.
+        if r["action"] == "poll" and kind == "unexpected":
+            raise Incoherent("a poll ended unexpected")
         if e["fault"] != (l in self.faults):
             raise Incoherent("a backstop without its fault, or a fault without it")
         if e["fault"] and self.faults[l] != ei + 1:
@@ -458,18 +475,17 @@ class Run:
                 raise Incoherent("a missing capture's skip off its release")
         self.woke(l, r, rel, e, attempts, answered)
         found_late = self.founds(founds, e, censored, attempts, deadline, last_dispatch)
-        reader = 0
-        if r["action"] in ("observe", "poll") and rel is not None:
-            reader = u(rel["released"]) - u(rel["intended"])
         unsent_undecided = self.closing(
-            l, e, reports, founds, censored, attempts, deadline, last_dispatch, last_sent, harness,
-            reader)
+            l, e, reports, founds, censored, attempts, deadline, last_dispatch, last_sent, chain)
         if founds and unsent_undecided is not None:
             found_late = True
         self.taken_attempts = attempts
         self.facts[l] = {
             "harness": harness,
             "harness_sent": harness_sent,
+            "chain": chain,
+            "wait_reaches": (answered is not None and answered[2] is not None and rel is not None
+                             and max(answered[1] - chain, 0) + answered[2] >= u(rel["deadline"])),
             "censored": censored,
             "last_sent": last_sent,
             "found_late": found_late,
@@ -477,13 +493,13 @@ class Run:
         }
 
     def closing(self, l, e, reports, founds, censored, attempts, deadline, dispatched, last_sent,
-                harness, reader):
+                chain):
         """Decision 19, version 7: a never-sent censor — the last attempt
         censored, no send — owes one closing report in a run that ended: its
         path, after the deadline; or an answer found late for it. A Root iff
-        the attempt was ready, the peer refused it by its own act, and the
-        harness's lateness over the attempts, the hand-off, the thread's lag
-        and an observation's reader's is at most J. None for any other end."""
+        the attempt was ready, the peer refused it by its own act, and its
+        displacement (fold 11) with the hand-off and the thread's lag is at
+        most J. None for any other end."""
         never_sent = (end_kind(e) == "unknown" and attempts >= 1 and censored
                       and last_sent is None and not e["fault"])
         if not never_sent:
@@ -513,7 +529,7 @@ class Run:
                 or u(un["lag"]) > u(v["at"]) - ready
                 or (un["refused_by"] is not None) != (un["refused"] > 0)):
             raise Incoherent("a closing report against its path")
-        late = harness + (ready - dispatched) + u(un["lag"]) + reader > self.j
+        late = chain + (ready - dispatched) + u(un["lag"]) > self.j
         if handed is None:
             REACHED["unsent_unready"] += 1
             return True
@@ -645,14 +661,11 @@ class Run:
         return why
 
     def harness_late(self, l):
-        """Decision 17: the harness's lateness on a step — its attempts'
-        machine and hand-off, and for an observation its reader's — past J."""
-        r, f = self.read(l), self.facts[l]
-        rel = self.released.get(l)
-        reader = 0
-        if r["action"] in ("observe", "poll") and rel is not None:
-            reader = u(rel["released"]) - u(rel["intended"])
-        return f["harness"] + reader > self.j
+        """Decision 17, fold 11: the harness's lateness on a step's last
+        attempt — its displacement: the machine's, the hand-off's, its thread's
+        lag, an observation's reader's at its first, carried along dues an
+        answer derives, reset at a poll's grid point — past J."""
+        return self.facts[l]["chain"] > self.j
 
     def cause_late(self, c):
         """An observation's cause sent late by the harness, or never: its
@@ -689,6 +702,13 @@ class Run:
                     return "censor"
             elif self.harness_late(l):
                 return "censor"
+        # Fold 11: a poll's last probe displaced past J, ended by its wake at
+        # the deadline, unless the system's own wait from where an on-time
+        # probe's answer would have arrived reached the deadline.
+        if (r["action"] == "poll" and e["attempts"] >= 1 and not f["censored"] and rel is not None
+                and e["wake"] is not None and u(e["wake"]) == u(rel["deadline"])
+                and f["chain"] > self.j and not f["wait_reaches"]):
+            return "poll"
         if rel:
             i, rr, d = u(rel["intended"]), u(rel["released"]), u(rel["deadline"])
             if rr >= d and i < d and rr - i > self.j:

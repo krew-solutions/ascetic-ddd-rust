@@ -673,6 +673,147 @@ fn goldens() -> Vec<Golden> {
             verdict,
         });
     }
+    // Fold 11 (ADR-0047 decision 17's amendment): a poll's last probe
+    // displaced past J — its answer past the grid's last point before the
+    // deadline (every 1,000, deadline 2,500) — ended by its wake there,
+    // undecided; at J, a root. Its due at 2,000.
+    let waited = |answer_after: Option<u64>, after: Option<u64>| Attempt {
+        code: None,
+        after,
+        sent_after: 0,
+        answer_after,
+        judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
+    };
+    for (name, lag, class, verdict) in [
+        (
+            "poll_last_probe_displaced",
+            J + 1,
+            Undecided,
+            "void:undecided",
+        ),
+        ("poll_last_probe_displaced_by_j", J, Root, "fail"),
+    ] {
+        out.push(Golden {
+            name,
+            header: header_j(),
+            records: vec![polling(1, 0, 0, 1_000, 2_500)],
+            script: Box::new(move |_, _| waited(Some(10), None)),
+            lag: Box::new(|_| 0),
+            wake_lag: Box::new(move |w| if w == 2_000 { lag } else { 0 }),
+            classes: vec![class],
+            verdict,
+        });
+    }
+    // Fold 11: an earlier probe displaced past J, the last punctual on the
+    // grid — its "not yet" conclusive (a condition, once held, holds): a
+    // root; two probes each 0.6 J late, a root too — the displacement is the
+    // last attempt's, a grid point resetting it, never a sum.
+    for (name, lags) in [
+        ("poll_early_probe_displaced", vec![(1_000, J + 1)]),
+        (
+            "poll_probes_each_within_j",
+            vec![(1_000, 120), (2_000, 120)],
+        ),
+    ] {
+        out.push(Golden {
+            name,
+            header: header_j(),
+            records: vec![polling(1, 0, 0, 1_000, 2_500)],
+            script: Box::new(move |_, _| waited(Some(10), None)),
+            lag: Box::new(|_| 0),
+            wake_lag: Box::new(move |w| {
+                lags.iter()
+                    .find(|(due, _)| *due == w)
+                    .map_or(0, |(_, l)| *l)
+            }),
+            classes: vec![Root],
+            verdict: "fail",
+        });
+    }
+    // Fold 11: dues a Retry-After derives carry the displacement — 120 µs at
+    // each of two (1,110 and 2,340), 240 in all —, the last answer with no
+    // wait: undecided.
+    out.push(Golden {
+        name: "poll_displacement_carried_by_its_waits",
+        header: header_j(),
+        records: vec![polling(1, 0, 0, 1_000, 2_600)],
+        script: Box::new(move |_, attempt| waited(Some(10), (attempt < 3).then_some(1_100))),
+        lag: Box::new(|_| 0),
+        wake_lag: Box::new(|w| if w == 1_110 || w == 2_340 { 120 } else { 0 }),
+        classes: vec![Undecided],
+        verdict: "void:undecided",
+    });
+    // Fold 11: an observation read late — its reader's lateness its first
+    // probe's displacement —, the probe's answer past the grid's last point
+    // before the deadline (every 300, the window 1,000 from its plan's 1,000):
+    // J + 1 undecided, J a root.
+    for (name, late, class, verdict) in [
+        (
+            "poll_read_late_past_the_last_point",
+            J + 1,
+            Undecided,
+            "void:undecided",
+        ),
+        ("poll_read_late_by_j", J, Root, "fail"),
+    ] {
+        out.push(Golden {
+            name,
+            header: header_j(),
+            records: vec![polling(1, 0, 1_000, 300, 1_000)],
+            script: Box::new(move |_, _| waited(Some(750), None)),
+            lag: Box::new(move |line| if line == 2 { W + late } else { 0 }),
+            wake_lag: Box::new(|_| 0),
+            classes: vec![class],
+            verdict,
+        });
+    }
+    // Fold 11: the last probe displaced J + 1 (due 2,000, its answer at
+    // 2,211), the system's own wait reaching the deadline (2,500) from where
+    // an on-time probe's answer would have come (2,010) — no next probe on
+    // either harness: a root; a wait reaching it only from the displaced
+    // arrival, undecided; at the boundary, from 2,010 + 490, a root, a
+    // microsecond less undecided.
+    for (name, wait, class, verdict) in [
+        ("poll_wait_past_its_deadline", 1 << 40, Root, "fail"),
+        (
+            "poll_wait_past_it_only_when_displaced",
+            300,
+            Undecided,
+            "void:undecided",
+        ),
+        ("poll_wait_to_its_deadline_on_time", 490, Root, "fail"),
+        (
+            "poll_wait_short_of_it_on_time",
+            489,
+            Undecided,
+            "void:undecided",
+        ),
+    ] {
+        out.push(Golden {
+            name,
+            header: header_j(),
+            records: vec![polling(1, 0, 0, 1_000, 2_500)],
+            script: Box::new(move |_, attempt| waited(Some(10), (attempt == 3).then_some(wait))),
+            lag: Box::new(|_| 0),
+            wake_lag: Box::new(|w| if w == 2_000 { J + 1 } else { 0 }),
+            classes: vec![class],
+            verdict,
+        });
+    }
+    // Fold 11: the last probe punctual on the grid and censored, an earlier
+    // one displaced past J: the system's — the on-time harness sends the same
+    // probe —, a root.
+    out.push(Golden {
+        name: "poll_censored_on_time_after_a_displaced_probe",
+        header: header_j(),
+        records: vec![polling(1, 0, 0, 1_000, 2_500)],
+        script: Box::new(move |_, attempt| waited((attempt < 3).then_some(10), None)),
+        lag: Box::new(|_| 0),
+        wake_lag: Box::new(|w| if w == 1_000 { J + 1 } else { 0 }),
+        classes: vec![Root],
+        verdict: "fail",
+    });
     out
 }
 
@@ -815,6 +956,8 @@ fn every_golden_run_folds_as_the_hand_wrote() {
         "undecided_cause",
         "undecided_backstop",
         "undecided_wake",
+        // Fold 11: a poll's last probe displaced past J.
+        "undecided_poll",
         "producer_root",
         "consequent",
         "root",
@@ -1374,6 +1517,18 @@ fn broken_evidence_is_void() {
             "resend_taken_late",
             Box::new(|h, _, _| h.jitter = 201),
             "a fallback's wake against its licence",
+        ),
+        (
+            "a poll ended unexpected",
+            "poll_unsatisfied_at_its_deadline",
+            Box::new(move |_, l, _| on_end(l, &|e| e.end = journal::End::Unexpected)),
+            "a poll ended unexpected",
+        ),
+        (
+            "an answer taken with no send",
+            "clean",
+            Box::new(|_, l, _| l.retain(|x| !matches!(x, Line::Sent(s) if s.line == 2))),
+            "an answer taken past its deadline, or before its bytes left",
         ),
         (
             "an intended start before its plan",
@@ -2231,6 +2386,122 @@ fn never_sent() -> (journal::Header, Vec<Line>, Log) {
     .unwrap();
     let log = log_of(&h, &records);
     (journal_header(&h, &log), ran.journal, log)
+}
+
+/// Fold 11 (ADR-0047 decision 17's amendment): a poll's displacement is its
+/// last attempt's, with that attempt's hand-off and its thread's lag — a
+/// probe punctual on the grid after one displaced past J, never sent and
+/// closed by a ready, refused, on-time report, is a root, its report handed
+/// J + 1 late undecided; a last probe displaced J by its wake, a root, its
+/// send handed a microsecond later undecided.
+#[test]
+fn a_poll_s_displacement_is_its_last_attempt_s() {
+    use Class::*;
+    let h = header_j();
+    let records = vec![polling(1, 0, 0, 1_000, 2_500)];
+    let ran = run_waking_late(
+        h.clone(),
+        &records,
+        W,
+        &|_| 0,
+        &|w| if w == 1_000 { J + 1 } else { 0 },
+        &|_, attempt, _| {
+            if attempt < 3 {
+                answer(0, Some(10), Judgement::Unexpected)
+            } else {
+                answer(TIMEOUT, None, Judgement::Unknown)
+            }
+        },
+    )
+    .unwrap();
+    let log = log_of(&h, &records);
+    let header = journal_header(&h, &log);
+    let last = ran
+        .journal
+        .iter()
+        .rev()
+        .find_map(|l| match l {
+            Line::Dispatch(d) => Some((d.attempt, d.due, d.at)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        last,
+        (3, 2_000, 2_000),
+        "the last probe punctual on the grid"
+    );
+    let mut cases = Vec::new();
+    let mut check = |name: &str, lines: &[Line], verdict: &str, class: Class| {
+        let bytes = write(&header, lines);
+        let folded = fold_bytes(&bytes, &log);
+        assert_eq!(
+            (verdict_name(&folded.verdict), folded.classes.as_slice()),
+            (verdict, [class].as_slice()),
+            "{name}"
+        );
+        cases.push(case(name, &bytes, &log, &folded));
+    };
+    let report = ran
+        .journal
+        .iter()
+        .find_map(|l| match l {
+            Line::Answer(a) => a.unsent.clone(),
+            _ => None,
+        })
+        .expect("sim's closing report");
+    assert!(report.handed.is_some() && report.refused >= 1, "{report:?}");
+    check(
+        "a punctual probe never sent, reported on time",
+        &ran.journal,
+        "fail",
+        Root,
+    );
+    let mut late = ran.journal.clone();
+    reported(&mut late, &|a| {
+        a.unsent.as_mut().unwrap().handed = Some(2_000 + J + 1)
+    });
+    check(
+        "its report handed J + 1 late",
+        &late,
+        "void:undecided",
+        Undecided,
+    );
+    // The last probe displaced J by its wake (due 2,000, sent 2,200).
+    let goldens = golden_journals();
+    let at_j = goldens
+        .iter()
+        .find(|g| g.name == "poll_last_probe_displaced_by_j")
+        .unwrap();
+    let r = Reader::new(Cursor::new(at_j.bytes.clone())).unwrap();
+    let (gh, lines): (journal::Header, Vec<Line>) =
+        (r.header().clone(), r.collect::<Result<_, _>>().unwrap());
+    let bytes = write(&gh, &lines);
+    let folded = fold_bytes(&bytes, &at_j.log);
+    assert_eq!(folded.classes, vec![Root]);
+    let mut handed = lines.clone();
+    for l in &mut handed {
+        if let Line::Sent(s) = l
+            && s.attempt == 3
+        {
+            s.handed += 1;
+            s.connected = s.handed;
+            s.at = s.handed;
+        }
+    }
+    let bytes = write(&gh, &handed);
+    let folded = fold_bytes(&bytes, &at_j.log);
+    assert_eq!(
+        (verdict_name(&folded.verdict), folded.classes.as_slice()),
+        ("void:undecided", [Undecided].as_slice()),
+        "its send handed a microsecond later"
+    );
+    cases.push(case(
+        "its send handed a microsecond later",
+        &bytes,
+        &at_j.log,
+        &folded,
+    ));
+    by_definition(&cases);
 }
 
 /// The report of `lines`, edited.

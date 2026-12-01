@@ -35,7 +35,13 @@ use crate::machine::Line as Number;
 /// what decided it — a first dispatch's or a poll's wake end at its deadline
 /// (no earlier than the release), a fallback at its wake's due, a missing
 /// capture at the release —, never by when the machine took it.
-pub const FOLD_REVISION: u32 = 10;
+/// Revision 11 (K2b-7e-6b-5e, decision 17's amendment): the harness's
+/// lateness on an attempt is its displacement — carried along dues an
+/// answer derives, reset at a poll's own grid —; a poll whose last probe was
+/// displaced past J, ended by its wake at its deadline, is undecided; a
+/// censor and a closing report weigh the last attempt's displacement; a poll
+/// ends expected, unknown or skipped.
+pub const FOLD_REVISION: u32 = 11;
 
 /// A line's class (decision 14), by precedence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -203,6 +209,14 @@ struct Live {
     harness: u64,
     /// That lateness by its first send: the cause's, for its observation.
     harness_sent: Option<u64>,
+    /// The last attempt's displacement (decision 17's amendment, fold 11):
+    /// how far the harness sent it from where an on-time harness would have —
+    /// its machine's and hand-off's lateness and its thread's lag, an
+    /// observation's first its reader's too —, carried from the attempt
+    /// before where its due derives from that attempt's answer (a call's
+    /// resend, a poll's `Retry-After`), reset at a poll's own grid point,
+    /// which the plan fixes whatever came before.
+    chain: u64,
     /// A late answer found for its censor (version 5): once a censor.
     found: bool,
     /// That answer read more than J after the shell last knew it absent,
@@ -216,9 +230,9 @@ struct Censor {
     attempt: u32,
     deadline: u64,
     dispatched: u64,
-    /// Never sent (decision 19): the harness's lateness over the step's
-    /// attempts and an observation's reader's, its closing report owed.
-    unsent: Option<(u64, u64)>,
+    /// Never sent (decision 19): its last attempt's displacement (fold 11),
+    /// its closing report owed.
+    unsent: Option<u64>,
 }
 
 struct First {
@@ -346,6 +360,7 @@ impl First {
                         last_deadline: 0,
                         harness: 0,
                         harness_sent: None,
+                        chain: 0,
                         found: false,
                         found_late: false,
                     },
@@ -418,6 +433,29 @@ impl First {
                         return Err(incoherent(d.line, "a resend against its wake"));
                     }
                 }
+                // Fold 11: what this attempt inherits — an observation's
+                // first its reader's lateness; a later one the displacement
+                // before it where its due derives from that attempt's answer
+                // (a call's resend at the answer and its wait, a poll's at its
+                // `Retry-After`), none at a poll's grid point, which the plan
+                // fixes.
+                let inherited = if d.attempt == 1 {
+                    match lv.action {
+                        Action::Poll | Action::Observe => {
+                            lv.released.map_or(0, |(i, r, _)| r.saturating_sub(i))
+                        }
+                        _ => 0,
+                    }
+                } else if lv.action != Action::Poll
+                    || lv.answered.is_some_and(|(_, at, after)| {
+                        after.is_some_and(|w| w > 0 && d.due == at.saturating_add(w))
+                    })
+                {
+                    lv.chain
+                } else {
+                    0
+                };
+                lv.chain = inherited.saturating_add(d.at.saturating_sub(d.due));
                 lv.attempts = d.attempt;
                 lv.last_deadline = d.deadline;
                 lv.harness = lv.harness.saturating_add(d.at.saturating_sub(d.due));
@@ -453,10 +491,12 @@ impl First {
                             // The hand-off, the harness's (decision 17), and
                             // its source thread's lag on the send path
                             // (decision 18).
-                            lv.harness = lv
-                                .harness
-                                .saturating_add(t.handed.saturating_sub(lv.last_dispatch))
+                            let path = t
+                                .handed
+                                .saturating_sub(lv.last_dispatch)
                                 .saturating_add(t.lag);
+                            lv.harness = lv.harness.saturating_add(path);
+                            lv.chain = lv.chain.saturating_add(path);
                             lv.harness_sent.get_or_insert(lv.harness);
                         }
                         if t.attempt == lv.attempts {
@@ -497,10 +537,14 @@ impl First {
                             return Err(incoherent(a.line, "a censor off its deadline"));
                         }
                         // An answer taken in time arrived by its deadline,
-                        // after its bytes left (decision 23's step 3b).
+                        // after its bytes left (decision 23's step 3b) — they
+                        // did leave: the frontier pushes an early reply's
+                        // `Sent` at its arrival (amendment 3), and an attempt
+                        // never sent is left, not answered (decision 19). Fold
+                        // 11: a displacement without its path is understated.
                         if !a.censored
                             && (a.arrived > lv.last_deadline
-                                || lv.last_sent.is_some_and(|s| s > a.arrived))
+                                || lv.last_sent.is_none_or(|s| s > a.arrived))
                         {
                             return Err(incoherent(
                                 a.line,
@@ -616,9 +660,9 @@ impl First {
 
     /// A never-sent censor's closing report (decision 19, version 7): after
     /// its censor, of its attempt, once; its path ordered. A Root iff the
-    /// attempt was ready, the peer refused it by its own act, and the
-    /// harness's lateness — its attempts', the hand-off's, its thread's lag
-    /// and an observation's reader's — is at most J; else undecided.
+    /// attempt was ready, the peer refused it by its own act, and its
+    /// displacement (fold 11) with the hand-off's and its thread's lag is at
+    /// most J; else undecided.
     fn unsent(&mut self, a: &Answer, u: &Unsent) -> Result<(), Void> {
         let bad = |why| Err(incoherent(a.line, why));
         if a.ignored.is_none()
@@ -632,7 +676,7 @@ impl First {
         let Some(c) = self.censors.get(&a.line) else {
             return bad("a closing report without its never-sent censor");
         };
-        let Some((harness, reader)) = c.unsent else {
+        let Some(chain) = c.unsent else {
             return bad("a closing report without its never-sent censor");
         };
         if a.attempt != c.attempt || a.at <= c.deadline {
@@ -647,10 +691,9 @@ impl First {
         {
             return bad("a closing report against its path");
         }
-        let late = harness
+        let late = chain
             .saturating_add(ready.saturating_sub(c.dispatched))
             .saturating_add(u.lag)
-            .saturating_add(reader)
             > self.jitter;
         self.censors.remove(&a.line);
         if u.handed.is_none() || u.refused == 0 || late {
@@ -693,6 +736,11 @@ impl First {
         };
         if !answered {
             return Err(incoherent(e.line, "an end against its answers"));
+        }
+        // Fold 11: a poll polls again on an answer not expected; it ends
+        // expected, unknown at its deadline, or skipped.
+        if lv.action == Action::Poll && e.end == End::Unexpected {
+            return Err(incoherent(e.line, "a poll ended unexpected"));
         }
         let failed = |b: Option<u8>| b.is_some_and(|b| !matches!(b & END, 0 | EXPECTED));
         // Fold 9: a skip at the later of its cause's end and its own read —
@@ -751,15 +799,6 @@ impl First {
         }
         let j = self.jitter;
         self.wake(e, &lv)?;
-        // Decision 17: the harness's lateness is the machine's and the
-        // hand-off's over the attempts, and an observation's reader's; the
-        // stand's connect and write are not the harness's.
-        let reader = match lv.action {
-            Action::Poll | Action::Observe => {
-                lv.released.map_or(0, |(i, r, _)| r.saturating_sub(i))
-            }
-            _ => 0,
-        };
         // An observation's cause sent late by the harness, or never.
         let late = e.sent.is_none()
             || lv
@@ -769,14 +808,17 @@ impl First {
                 > j;
         // Only an end the harness could have caused: the last attempt
         // censored at its deadline, or never sent — an answer the system gave
-        // is its own, however late it was sent.
-        // A never-sent censor's is its closing report's to decide (decision
-        // 19).
+        // is its own, however late it was sent —, its displacement past J
+        // (decision 17: the machine's and the hand-off's lateness, its
+        // thread's lag, an observation's reader's; fold 11: the last
+        // attempt's, a poll's grid resetting it). The stand's connect and
+        // write are not the harness's. A never-sent censor's is its closing
+        // report's to decide (decision 19).
         let censor_late = e.end == End::Unknown
             && lv.attempts >= 1
             && lv.censored
             && lv.last_sent.is_some()
-            && lv.harness.saturating_add(reader) > j;
+            && lv.chain > j;
         let read_late = lv
             .released
             .is_some_and(|(i, r, d)| r >= d && i < d && r.saturating_sub(i) > j);
@@ -786,11 +828,37 @@ impl First {
             && !e.fault
             && e.wake
                 .is_some_and(|w| lv.released.is_some_and(|(_, _, d)| w < d));
+        // Fold 11: a poll whose last probe the harness displaced past J ended
+        // by its wake at the deadline — no next probe before it —, unless the
+        // system's own wait, counted from where an on-time probe's answer
+        // would have arrived, reached the deadline: then neither harness had
+        // a next probe, and the end is the system's. Only the last: a
+        // punctual "not yet" after a displaced probe is conclusive (a
+        // condition, once held, holds; decision 6). Without the plan's
+        // `every` the fold cannot tell whether a grid point lay between, so
+        // a late probe on or past the grid's last point is undecided too: a
+        // void, never a false Root (§ Owed).
+        let wait_reaches = lv.answered.is_some_and(|(_, arrived, after)| {
+            after.is_some_and(|w| {
+                lv.released.is_some_and(|(_, _, d)| {
+                    arrived.saturating_sub(lv.chain).saturating_add(w) >= d
+                })
+            })
+        });
+        let poll_late = lv.action == Action::Poll
+            && !wait_reaches
+            && e.end == End::Unknown
+            && !e.fault
+            && lv.attempts >= 1
+            && !lv.censored
+            && lv.released.is_some_and(|(_, _, d)| e.wake == Some(d))
+            && lv.chain > j;
         let mut byte = end_code(e.end);
         if late {
             byte |= LATE;
         }
-        if (e.end == End::Unknown && (e.fault || censor_late || read_late || lv.found_late))
+        if (e.end == End::Unknown
+            && (e.fault || censor_late || read_late || lv.found_late || poll_late))
             || wake_late
         {
             byte |= UNDECIDED;
@@ -803,7 +871,7 @@ impl First {
                     attempt: lv.attempts,
                     deadline: lv.last_deadline,
                     dispatched: lv.last_dispatch,
-                    unsent: (lv.last_sent.is_none() && !e.fault).then_some((lv.harness, reader)),
+                    unsent: (lv.last_sent.is_none() && !e.fault).then_some(lv.chain),
                 },
             );
         }
@@ -978,7 +1046,9 @@ impl Second {
             }
             // A cause the harness sent late delays the effect itself; an
             // observation's own late start removes only polls whose effect
-            // was absent anyway, and is the censor's to excuse (decision 17).
+            // was absent anyway — a condition, once held, holds (decision 6)
+            // —, and a probe displaced across the grid's last point is the
+            // end's own rule's to excuse (decision 17, fold 11).
             late_cause = cause != r.line && b & LATE != 0;
         }
         if must_skip && end != SKIPPED {

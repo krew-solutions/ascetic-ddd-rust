@@ -401,6 +401,12 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         10,
         "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
     ),
+    (
+        13,
+        7,
+        11,
+        "7738e261bd4f67f7da057b14c1c6ecb59ef3b510a43ecbce5f0a58fb53e4a151",
+    ),
 ];
 
 /// The judging differential's runs (ADR-0047 K2b-7e-6b-4): their journals'
@@ -431,6 +437,12 @@ const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
         13,
         7,
         10,
+        "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
+    ),
+    (
+        13,
+        7,
+        11,
         "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
     ),
 ];
@@ -964,6 +976,9 @@ fn the_machine_is_the_scheduler_by_definition() {
         "undecided_censor",
         "undecided_cause",
         "undecided_read",
+        // Fold 11: a poll read late past J, its probe's answer past the
+        // grid's last point (log-4 under the short timeouts).
+        "undecided_poll",
         "producer_root",
         "root",
         "consequent",
