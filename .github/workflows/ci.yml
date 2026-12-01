@@ -67,6 +67,50 @@ jobs:
       - name: make all
         run: make all
 
+  vault:
+    name: the tests a Vault dev server serves, on ${{ matrix.kms }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The KMS products the host runs, its default and its variant (the
+        # host's ADR-0112 decision 8): a credential's login and the Transit
+        # adapter are proved on each (ADR-0048).
+        kms: ["openbao/openbao:2.7.2", "hashicorp/vault:1.21.4"]
+    services:
+      kms:
+        image: ${{ matrix.kms }}
+        env:
+          BAO_DEV_ROOT_TOKEN_ID: test-root-token
+          VAULT_DEV_ROOT_TOKEN_ID: test-root-token
+        ports:
+          - 8200:8200
+        options: --cap-add=IPC_LOCK
+    env:
+      ASCETIC_DDD_TEST_VAULT_ADDR: http://localhost:8200
+      ASCETIC_DDD_TEST_VAULT_TOKEN: test-root-token
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: cargo-registry-${{ hashFiles('Cargo.lock', 'verify/**/Cargo.lock') }}
+      - name: Enable Transit on the dev server
+        run: |
+          for _ in $(seq 1 60); do
+            curl -sf -H "X-Vault-Token: $ASCETIC_DDD_TEST_VAULT_TOKEN" "$ASCETIC_DDD_TEST_VAULT_ADDR/v1/auth/token/lookup-self" > /dev/null && break
+            sleep 1
+          done
+          curl -sf -H "X-Vault-Token: $ASCETIC_DDD_TEST_VAULT_TOKEN" -X POST -d '{"type":"transit"}' \
+            "$ASCETIC_DDD_TEST_VAULT_ADDR/v1/sys/mounts/transit"
+      - name: make test-vault
+        run: make test-vault
+
   traces:
     name: traces recorded again by the live tests, checked against the models
     runs-on: ubuntu-24.04

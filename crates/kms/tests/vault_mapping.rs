@@ -41,9 +41,12 @@ impl Scripted {
 
 impl VaultTransport for Scripted {
     async fn send(&self, request: VaultRequest<'_>) -> Result<VaultResponse, BoxError> {
+        // A call under the mount by its path there; any other, such as a
+        // token's own `lookup-self`, by its path under `/v1/`.
         let path = request
             .url
             .strip_prefix("http://vault/v1/transit")
+            .or_else(|| request.url.strip_prefix("http://vault/v1/"))
             .unwrap_or(&request.url)
             .to_owned();
         self.asked
@@ -56,10 +59,7 @@ impl VaultTransport for Scripted {
             .position(|(method, scripted, _, _)| *method == request.method && *scripted == path)
             .unwrap_or_else(|| panic!("no answer scripted for {} {path}", request.method));
         let (_, _, status, body) = answers.remove(at);
-        Ok(VaultResponse {
-            status,
-            body: Some(body),
-        })
+        Ok(VaultResponse::new(status, Some(body)))
     }
 }
 
@@ -93,6 +93,25 @@ where
 }
 
 const ED25519: SignatureAlgorithm = SignatureAlgorithm::Ed25519;
+
+/// A token's own read of itself, where every refusal is first read
+/// (seedwork ADR-0048).
+const LOOKUP_SELF: &str = "auth/token/lookup-self";
+
+/// The KMS still takes the token: a `403` is the policy's.
+fn token_alive() -> (&'static str, &'static str, u16, Value) {
+    ("GET", LOOKUP_SELF, 200, json!({ "data": { "ttl": 3600 } }))
+}
+
+/// The KMS no longer takes the token: expired, revoked or unknown.
+fn token_dead() -> (&'static str, &'static str, u16, Value) {
+    (
+        "GET",
+        LOOKUP_SELF,
+        403,
+        json!({ "errors": ["permission denied"] }),
+    )
+}
 
 #[tokio::test]
 async fn a_signature_is_asked_in_jws_marshaling_and_parsed_from_its_versioned_text() {
@@ -443,22 +462,29 @@ async fn a_refusal_of_a_pinned_signature_is_explained_by_one_read_of_the_key() {
     );
 }
 
+/// A `403` the key's read cannot explain — the read refused too — is read
+/// by the token's own `lookup-self` (seedwork ADR-0048): dead, the caller's
+/// credentials, as it came; alive, the policy's.
 #[tokio::test]
-async fn a_403_on_the_read_too_and_any_other_status_are_left_as_they_came() {
-    let transport = Scripted::answering(vec![
-        (
-            "POST",
-            "/sign/t.sign.ed25519",
-            403,
-            json!({ "errors": ["permission denied"] }),
-        ),
-        (
-            "GET",
-            "/keys/t.sign.ed25519",
-            403,
-            json!({ "errors": ["permission denied"] }),
-        ),
-    ]);
+async fn a_403_on_the_read_too_is_the_token_s_when_it_is_dead_and_the_policy_s_when_alive() {
+    let refused = |lookup: (&'static str, &'static str, u16, Value)| {
+        Scripted::answering(vec![
+            (
+                "POST",
+                "/sign/t.sign.ed25519",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            (
+                "GET",
+                "/keys/t.sign.ed25519",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            lookup,
+        ])
+    };
+    let transport = refused(token_dead());
     let outcome = with(&transport, |tx, kms| async move {
         kms.sign_with_version(&tx, "t", ED25519, version(1), b"hi")
             .await
@@ -468,6 +494,24 @@ async fn a_403_on_the_read_too_and_any_other_status_are_left_as_they_came() {
         matches!(outcome, Err(Error::Vault { status: 403, .. })),
         "{outcome:?}"
     );
+    assert!(outcome.unwrap_err().unauthorized());
+    let transport = refused(token_alive());
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.sign_with_version(&tx, "t", ED25519, version(1), b"hi")
+            .await
+    })
+    .await;
+    assert!(
+        matches!(
+            outcome,
+            Err(Error::Forbidden {
+                operation: "sign",
+                ..
+            })
+        ),
+        "{outcome:?}"
+    );
+    assert!(!outcome.unwrap_err().unauthorized());
     // A Vault unavailable is not read again.
     let transport = Scripted::answering(vec![(
         "POST",
@@ -876,50 +920,72 @@ async fn a_403_on_decrypt_is_forbidden_when_the_key_is_there() {
         "{outcome:?}"
     );
     // The key is not there, but Vault checks the policy before it looks
-    // the key up (measured, Vault 1.21.4): a 403 proves nothing of the key,
-    // and stays as it came — never a key not there, which would read a
-    // policy's drift as the Tenant shredded (seedwork ADR-0039).
-    let transport = Scripted::answering(vec![
-        (
-            "POST",
-            "/decrypt/t",
-            403,
-            json!({ "errors": ["permission denied"] }),
-        ),
-        ("GET", "/keys/t", 404, json!({ "errors": [] })),
-    ]);
-    let outcome = with(&transport, |tx, kms| async move {
-        kms.decrypt_dek(&tx, "t", b"vault:v1:abc").await
-    })
-    .await;
-    assert!(
-        matches!(outcome, Err(Error::Vault { status: 403, .. })),
-        "{outcome:?}"
-    );
-    assert_eq!(outcome.unwrap_err().class(), Class::Moment);
-    // The read is refused too: the 403 as it came, for the operator.
-    let transport = Scripted::answering(vec![
-        (
-            "POST",
-            "/decrypt/t",
-            403,
-            json!({ "errors": ["permission denied"] }),
-        ),
-        (
-            "GET",
-            "/keys/t",
-            403,
-            json!({ "errors": ["permission denied"] }),
-        ),
-    ]);
-    let outcome = with(&transport, |tx, kms| async move {
-        kms.decrypt_dek(&tx, "t", b"vault:v1:abc").await
-    })
-    .await;
-    assert!(
-        matches!(outcome, Err(Error::Vault { status: 403, .. })),
-        "{outcome:?}"
-    );
+    // the key up (measured, Vault 1.21.4): a 403 proves nothing of the key —
+    // never a key not there, which would read a policy's drift as the
+    // Tenant shredded (seedwork ADR-0039). The token's own read says whose
+    // it is (seedwork ADR-0048): alive, the policy's; dead, the caller's
+    // credentials, as it came.
+    for (lookup, alive) in [(token_alive(), true), (token_dead(), false)] {
+        let transport = Scripted::answering(vec![
+            (
+                "POST",
+                "/decrypt/t",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            ("GET", "/keys/t", 404, json!({ "errors": [] })),
+            lookup,
+        ]);
+        let outcome = with(&transport, |tx, kms| async move {
+            kms.decrypt_dek(&tx, "t", b"vault:v1:abc").await
+        })
+        .await;
+        let error = outcome.unwrap_err();
+        if alive {
+            assert!(
+                matches!(
+                    error,
+                    Error::Forbidden {
+                        operation: "decrypt",
+                        ..
+                    }
+                ),
+                "{error:?}"
+            );
+        } else {
+            assert!(
+                matches!(error, Error::Vault { status: 403, .. }),
+                "{error:?}"
+            );
+            assert_eq!(error.class(), Class::Moment);
+            assert!(error.unauthorized());
+        }
+    }
+    // The read is refused too: read the same way.
+    for (lookup, alive) in [(token_alive(), true), (token_dead(), false)] {
+        let transport = Scripted::answering(vec![
+            (
+                "POST",
+                "/decrypt/t",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            (
+                "GET",
+                "/keys/t",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            lookup,
+        ]);
+        let outcome = with(&transport, |tx, kms| async move {
+            kms.decrypt_dek(&tx, "t", b"vault:v1:abc").await
+        })
+        .await;
+        let error = outcome.unwrap_err();
+        assert_eq!(matches!(error, Error::Forbidden { .. }), alive, "{error:?}");
+        assert_eq!(error.unauthorized(), !alive, "{error:?}");
+    }
 }
 
 #[tokio::test]
@@ -1292,12 +1358,15 @@ async fn whether_a_tenant_has_a_key_is_one_read_that_makes_none() {
 /// is its tenant's — and a `403` of it is the caller's credentials.
 #[tokio::test]
 async fn an_unexplained_refusal_names_no_path_and_a_403_is_unauthorized() {
-    let transport = Scripted::answering(vec![(
-        "GET",
-        "/keys/tenant-secret",
-        403,
-        json!({ "errors": ["permission denied"] }),
-    )]);
+    let transport = Scripted::answering(vec![
+        (
+            "GET",
+            "/keys/tenant-secret",
+            403,
+            json!({ "errors": ["permission denied"] }),
+        ),
+        token_dead(),
+    ]);
     let error = with(&transport, |tx, kms| async move {
         kms.key_exists(&tx, "tenant-secret").await
     })
@@ -1337,4 +1406,236 @@ async fn a_quota_s_answer_names_no_tenant() {
     assert_eq!(refused.class(), Class::Unavailable, "{refused}");
     assert!(!refused.to_string().contains(TENANT), "{refused}");
     assert!(refused.to_string().contains("<key>"), "{refused}");
+}
+
+/// A making refused is read by the token's own `lookup-self`, as every
+/// other refusal is (seedwork ADR-0048): alive, the policy's — the custody
+/// is not this identity's; dead, the caller's credentials, as it came;
+/// never "any 403 is forbidden", which read a dead token as a policy's
+/// drift, for good.
+#[tokio::test]
+async fn a_making_refused_is_the_policy_s_only_under_a_live_token() {
+    for (lookup, alive) in [(token_alive(), true), (token_dead(), false)] {
+        let transport = Scripted::answering(vec![
+            (
+                "POST",
+                "/keys/t",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            lookup,
+        ]);
+        let error = with(&transport, |tx, kms| async move {
+            kms.create_kek(&tx, "t", &KekOptions::default()).await
+        })
+        .await
+        .unwrap_err();
+        if alive {
+            assert!(
+                matches!(
+                    error,
+                    Error::Forbidden {
+                        operation: "create",
+                        ..
+                    }
+                ),
+                "{error:?}"
+            );
+        } else {
+            assert!(
+                matches!(error, Error::Vault { status: 403, .. }),
+                "{error:?}"
+            );
+            assert!(error.unauthorized());
+        }
+    }
+    // A Vault that cannot answer is not read.
+    let transport = Scripted::answering(vec![(
+        "POST",
+        "/keys/t",
+        503,
+        json!({ "errors": ["sealed"] }),
+    )]);
+    let error = with(&transport, |tx, kms| async move {
+        kms.create_kek(&tx, "t", &KekOptions::default()).await
+    })
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(error, Error::Vault { status: 503, .. }),
+        "{error:?}"
+    );
+    assert_eq!(transport.asked().len(), 1);
+}
+
+/// A deletion refused after the key's read found it is read the same way:
+/// never forbidden under a dead token (F-a of the round behind seedwork
+/// ADR-0048).
+#[tokio::test]
+async fn a_deletion_refused_is_the_policy_s_only_under_a_live_token() {
+    for (lookup, alive) in [(token_alive(), true), (token_dead(), false)] {
+        let transport = Scripted::answering(vec![
+            ("GET", "/keys/t", 200, key_description(1, 1, false)),
+            (
+                "POST",
+                "/keys/t/config",
+                403,
+                json!({ "errors": ["permission denied"] }),
+            ),
+            lookup,
+        ]);
+        let error = with(&transport, |tx, kms| async move {
+            kms.delete_kek(&tx, "t").await
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(
+            matches!(
+                error,
+                Error::Forbidden {
+                    operation: "delete",
+                    ..
+                }
+            ),
+            alive,
+            "{error:?}"
+        );
+        assert_eq!(error.unauthorized(), !alive, "{error:?}");
+    }
+}
+
+/// Every operation under a token the KMS refuses everything, its own
+/// `lookup-self` too: the caller's credentials, never a key gone, never a
+/// refusal of the key (E5 of seedwork ADR-0048).
+#[tokio::test]
+async fn under_a_dead_token_no_operation_reads_as_a_key_gone() {
+    /// Answers `403` to every call.
+    struct Denying;
+    impl VaultTransport for Denying {
+        async fn send(&self, _request: VaultRequest<'_>) -> Result<VaultResponse, BoxError> {
+            Ok(VaultResponse::new(
+                403,
+                Some(json!({ "errors": ["permission denied"] })),
+            ))
+        }
+    }
+    let pool = RestSessionPool::new(Denying);
+    let kms = Arc::new(VaultTransitService::new("http://vault", "dead"));
+    let label = KeyLabel::new("etag").unwrap();
+    let key = ascetic_ddd_kms::Algorithm::Aes256Gcm
+        .generate_key()
+        .unwrap();
+    let signature = Signature::new(ED25519, 1, vec![1; 64]);
+    let outcomes: Vec<(String, Result<(), Error>)> = pool
+        .session(async |session| {
+            session
+                .atomic(async |tx| {
+                    let k = &kms;
+                    let outcomes: Vec<(String, Result<(), Error>)> = vec![
+                        (
+                            "key_exists".to_owned(),
+                            k.key_exists(&tx, "t").await.map(drop),
+                        ),
+                        (
+                            "encrypt".to_owned(),
+                            k.encrypt_dek(&tx, "t", &key).await.map(drop),
+                        ),
+                        (
+                            "decrypt".to_owned(),
+                            k.decrypt_dek(&tx, "t", b"vault:v1:a").await.map(drop),
+                        ),
+                        (
+                            "datakey".to_owned(),
+                            k.generate_dek(&tx, "t").await.map(drop),
+                        ),
+                        (
+                            "rewrap".to_owned(),
+                            k.rewrap_dek(&tx, "t", b"vault:v1:a").await.map(drop),
+                        ),
+                        (
+                            "create".to_owned(),
+                            k.create_kek(&tx, "t", &KekOptions::default())
+                                .await
+                                .map(drop),
+                        ),
+                        ("rotate".to_owned(), k.rotate_kek(&tx, "t").await.map(drop)),
+                        (
+                            "retire".to_owned(),
+                            k.retire_kek_versions_before(&tx, "t", 2).await,
+                        ),
+                        ("delete".to_owned(), k.delete_kek(&tx, "t").await),
+                        (
+                            "sign".to_owned(),
+                            k.sign(&tx, "t", ED25519, b"m").await.map(drop),
+                        ),
+                        (
+                            "sign pinned".to_owned(),
+                            k.sign_with_version(&tx, "t", ED25519, version(1), b"m")
+                                .await
+                                .map(drop),
+                        ),
+                        (
+                            "verify".to_owned(),
+                            k.verify(&tx, "t", b"m", &signature).await,
+                        ),
+                        (
+                            "public keys".to_owned(),
+                            k.public_keys(&tx, "t", ED25519).await.map(drop),
+                        ),
+                        (
+                            "create signing".to_owned(),
+                            k.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+                                .await
+                                .map(drop),
+                        ),
+                        (
+                            "rotate signing".to_owned(),
+                            k.rotate_signing_key(&tx, "t", ED25519).await.map(drop),
+                        ),
+                        (
+                            "retire signing".to_owned(),
+                            k.retire_signing_versions_before(&tx, "t", ED25519, 2).await,
+                        ),
+                        (
+                            "delete signing".to_owned(),
+                            k.delete_signing_key(&tx, "t", ED25519).await,
+                        ),
+                        (
+                            "mac".to_owned(),
+                            k.mac(&tx, "t", &label, b"m").await.map(drop),
+                        ),
+                        (
+                            "create mac".to_owned(),
+                            k.create_mac_key(&tx, "t", &label, &KeyOptions::default())
+                                .await
+                                .map(drop),
+                        ),
+                        (
+                            "rotate mac".to_owned(),
+                            k.rotate_mac_key(&tx, "t", &label).await.map(drop),
+                        ),
+                        (
+                            "retire mac".to_owned(),
+                            k.retire_mac_versions_before(&tx, "t", &label, 2).await,
+                        ),
+                        (
+                            "delete mac".to_owned(),
+                            k.delete_mac_key(&tx, "t", &label).await,
+                        ),
+                    ];
+                    Ok::<_, Error>(outcomes)
+                })
+                .await
+        })
+        .await
+        .unwrap();
+    for (operation, outcome) in outcomes {
+        let error = outcome.expect_err(&operation);
+        assert_ne!(error.class(), Class::Gone, "{operation}: {error:?}");
+        assert!(error.unauthorized(), "{operation}: {error:?}");
+        assert!(
+            !matches!(error, Error::Forbidden { .. }),
+            "{operation}: {error:?}"
+        );
+    }
 }

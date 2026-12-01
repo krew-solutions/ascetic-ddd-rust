@@ -2,11 +2,22 @@
 //!
 //! Vault keeps the keys and does the cryptography; nothing but a DEK in the
 //! clear crosses into this process. A wrapped DEK is Vault's own ciphertext
-//! text, `vault:v1:…`, carried as bytes and opaque here. The HTTP client is
-//! the session's ([`HttpAccess`]), and every call goes through
-//! [`HttpAccess::request`] so that the session's observer times it; the
-//! client speaks to Vault through [`VaultTransport`], implemented for
-//! `reqwest::Client` under the `reqwest` feature.
+//! text, `vault:v1:…`, carried as bytes and opaque here. The service speaks
+//! under a [`Credential`]: the KMS's address, its tokens, and the transport
+//! a login's calls go out through — for a fixed token, the session's client
+//! ([`HttpAccess`]). Every call goes through [`HttpAccess::request`] so that
+//! the session's observer times it; a client speaks to Vault through
+//! [`VaultTransport`], implemented for `reqwest::Client` under the
+//! `reqwest` feature.
+//!
+//! An operation takes one token and sends every call of its own under it —
+//! the call, the read that explains a refusal, the steps that follow
+//! (seedwork ADR-0048). A `403` is read first by the token's own
+//! `lookup-self`: refused it, the token is dead — expired, revoked,
+//! unknown — and the operation runs once more under a newer token, when
+//! the credential has one; answered, the token is alive and the `403` is
+//! the policy's, [`Error::Forbidden`], after the key's read below says
+//! whether the key is there at all.
 //!
 //! One mount holds a tenant's keys of every kind, told apart by name: the
 //! KEK is the tenant's id, percent-encoded (what the Python and Go ports
@@ -49,6 +60,9 @@
 //! [`Error::KekNotFound`] on every wrap; the key is made by whoever has
 //! custody, [`KeyCustody`].
 
+mod credential;
+#[cfg(feature = "login")]
+pub mod login;
 #[cfg(feature = "reqwest")]
 mod reqwest;
 pub mod transport;
@@ -75,6 +89,7 @@ use crate::port::{
     PublicKeyService, SigningKeyCustody, SigningService,
 };
 
+pub use self::credential::{Credential, Token};
 pub use self::transport::{VaultRequest, VaultResponse, VaultTransport};
 
 /// A key name in a path: everything but the unreserved characters is
@@ -85,10 +100,60 @@ const KEY_NAME: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'.')
     .remove(b'~');
 
+/// Runs an operation's body under one token of the service's credential,
+/// and once more under a newer one when the KMS refused the first as dead
+/// (seedwork ADR-0048): `|token| async { … }`, the body an async block over
+/// `token`, run at most twice, inline — no closure, so that the port's
+/// futures stay `Send` without naming their lifetimes.
+macro_rules! under_one_token {
+    ($service:expr, $session:expr, $tenant:expr, $operation:literal, |$token:ident| $run:expr) => {{
+        let service = $service;
+        let first = service.credential.source().token().await?;
+        let outcome = {
+            let $token = &first;
+            $run.await
+        };
+        match outcome {
+            Err(refused @ Error::Vault { status: 403, .. }) => {
+                match service
+                    .after_refusal($session, $tenant, $operation, &first, refused)
+                    .await
+                {
+                    Rerun::Under(newer) => {
+                        let outcome = {
+                            let $token = &newer;
+                            $run.await
+                        };
+                        match outcome {
+                            Err(refused @ Error::Vault { status: 403, .. }) => {
+                                service
+                                    .after_second_refusal(
+                                        $session, $tenant, $operation, &newer, refused,
+                                    )
+                                    .await
+                            }
+                            outcome => outcome,
+                        }
+                    }
+                    Rerun::Not(error) => Err(error),
+                }
+            }
+            outcome => outcome,
+        }
+    }};
+}
+
+/// What follows a refusal of an operation's first run.
+enum Rerun {
+    /// Run it once more, under this newer token.
+    Under(Token),
+    /// Stop, with this.
+    Not(Error),
+}
+
 /// The key management service over a Vault Transit mount.
 pub struct VaultTransitService {
-    addr: String,
-    token: String,
+    credential: Credential,
     mount: String,
     key_type: String,
     context: Option<String>,
@@ -96,13 +161,20 @@ pub struct VaultTransitService {
 }
 
 impl VaultTransitService {
-    /// A service over the Vault at `addr` with `token`, on the `transit`
-    /// mount, making keys of type `aes256-gcm96`.
+    /// A service over the Vault at `addr` with a fixed `token`, sent
+    /// through the session's client, on the `transit` mount, making keys of
+    /// type `aes256-gcm96`: [`VaultTransitService::over`] a
+    /// [`Credential::fixed`], for tests and development.
     pub fn new(addr: impl Into<String>, token: impl Into<String>) -> Self {
-        let addr = addr.into();
+        Self::over(Credential::fixed(addr, token))
+    }
+
+    /// A service under `credential`, on the `transit` mount, making keys of
+    /// type `aes256-gcm96`. The services of one process share one
+    /// credential per KMS (seedwork ADR-0048).
+    pub fn over(credential: Credential) -> Self {
         VaultTransitService {
-            addr: addr.trim_end_matches('/').to_owned(),
-            token: token.into(),
+            credential,
             mount: "transit".to_owned(),
             key_type: "aes256-gcm96".to_owned(),
             context: None,
@@ -206,6 +278,7 @@ impl VaultTransitService {
     fn transit<'a, S>(
         &'a self,
         session: &'a S,
+        token: &'a Token,
         method: &'static str,
         path: &'a str,
         body: Option<Value>,
@@ -215,17 +288,8 @@ impl VaultTransitService {
         S::Client: VaultTransport,
     {
         Box::pin(async move {
-            let url = format!("{}/v1/{}{}", self.addr, self.mount, path);
-            let call = session.http().send(VaultRequest {
-                method,
-                url: url.clone(),
-                token: &self.token,
-                body,
-            });
-            let response = session
-                .request(method, &url, call)
-                .await
-                .map_err(Error::Transport)?;
+            let url = format!("{}/v1/{}{}", self.credential.addr(), self.mount, path);
+            let response = self.send(session, token, method, url, body).await?;
             match response.status {
                 204 => Ok(json!({})),
                 status if (200..300).contains(&status) => {
@@ -241,15 +305,138 @@ impl VaultTransitService {
         })
     }
 
+    /// One call under `token`, through the credential's transport or, for a
+    /// fixed token, the session's client; timed by the session's observer
+    /// either way. Boxed, as [`VaultTransitService::transit`] is: the
+    /// client's future is checked `Send` here, where its lifetimes are
+    /// known, and not by every caller up the chain.
+    fn send<'a, S>(
+        &'a self,
+        session: &'a S,
+        token: &'a Token,
+        method: &'static str,
+        url: String,
+        body: Option<Value>,
+    ) -> BoxFuture<'a, Result<VaultResponse, Error>>
+    where
+        S: Session + HttpAccess + Sync,
+        S::Client: VaultTransport,
+    {
+        Box::pin(async move {
+            let observed = url.clone();
+            let response = match self.credential.source().transport() {
+                Some(transport) => {
+                    let call = transport.send_owned(method, url, token.clone(), body);
+                    session.request(method, &observed, call).await
+                }
+                None => {
+                    let call =
+                        session
+                            .http()
+                            .send(VaultRequest::new(method, url, token.expose(), body));
+                    session.request(method, &observed, call).await
+                }
+            };
+            response.map_err(Error::Transport)
+        })
+    }
+
+    /// Whether the KMS still takes `token`, by its own `lookup-self`: every
+    /// service's policy grants it, so a `403` there is the token's, not a
+    /// policy's — expired, revoked or unknown (measured, Vault 1.21.4 and
+    /// OpenBao 2.7.2, seedwork ADR-0048). Anything else is the KMS's, as it
+    /// came.
+    async fn alive<S>(&self, session: &S, token: &Token) -> Result<bool, Error>
+    where
+        S: Session + HttpAccess + Sync,
+        S::Client: VaultTransport,
+    {
+        let url = format!("{}/v1/auth/token/lookup-self", self.credential.addr());
+        let response = self.send(session, token, "GET", url, None).await?;
+        match response.status {
+            status if (200..300).contains(&status) => Ok(true),
+            403 => Ok(false),
+            status => Err(Error::Vault {
+                status,
+                method: "GET",
+                path: "auth/token/lookup-self".to_owned(),
+                message: errors_of(response.body.as_ref()),
+            }),
+        }
+    }
+
+    /// What follows a `403` an operation left as it came, under `token`
+    /// (seedwork ADR-0048): the token's own `lookup-self` reads it. Alive,
+    /// the policy refuses `operation` on the tenant's key,
+    /// [`Error::Forbidden`]; dead, the credential is told so, and a newer
+    /// token it gives runs the operation once more — safe, since Vault
+    /// refuses a call before it executes it, and every step of an operation
+    /// converges when run again (a rotation makes one version more, which
+    /// serves as well); none, the `403` as it came, the caller's
+    /// credentials.
+    async fn after_refusal<S>(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        operation: &'static str,
+        token: &Token,
+        refused: Error,
+    ) -> Rerun
+    where
+        S: Session + HttpAccess + Sync,
+        S::Client: VaultTransport,
+    {
+        match self.alive(session, token).await {
+            Ok(true) => Rerun::Not(forbidden(tenant_id, operation)),
+            Ok(false) => match self.credential.source().after_dead(token).await {
+                Some(Ok(newer)) => Rerun::Under(newer),
+                Some(Err(error)) => Rerun::Not(error),
+                None => Rerun::Not(refused),
+            },
+            Err(error) => Rerun::Not(error),
+        }
+    }
+
+    /// What follows a `403` the operation's second run left as it came:
+    /// read the same way, never a third run.
+    async fn after_second_refusal<S, T>(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        operation: &'static str,
+        token: &Token,
+        refused: Error,
+    ) -> Result<T, Error>
+    where
+        S: Session + HttpAccess + Sync,
+        S::Client: VaultTransport,
+    {
+        match self.alive(session, token).await {
+            Ok(true) => Err(forbidden(tenant_id, operation)),
+            Ok(false) => {
+                self.credential.source().dead(token);
+                Err(refused)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// `POST keys/{name}` with `body`: makes the key, or does nothing to one
     /// that exists.
-    async fn ensure_named<S>(&self, session: &S, name: &str, body: Value) -> Result<(), Error>
+    async fn ensure_named<S>(
+        &self,
+        session: &S,
+        token: &Token,
+        name: &str,
+        body: Value,
+    ) -> Result<(), Error>
     where
         S: Session + HttpAccess + Sync,
         S::Client: VaultTransport,
     {
         let path = format!("/keys/{name}");
-        self.transit(session, "POST", &path, Some(body)).await?;
+        self.transit(session, token, "POST", &path, Some(body))
+            .await?;
         Ok(())
     }
 
@@ -258,13 +445,18 @@ impl VaultTransitService {
     /// mount serves `404` with "no handler for route" (measured, Vault
     /// 1.21.4, seedwork ADR-0039): only the first is a key not there; the
     /// second is a missing or misnamed mount, and stays the refusal it is.
-    async fn read_named<S>(&self, session: &S, name: &str) -> Result<Option<Value>, Error>
+    async fn read_named<S>(
+        &self,
+        session: &S,
+        token: &Token,
+        name: &str,
+    ) -> Result<Option<Value>, Error>
     where
         S: Session + HttpAccess + Sync,
         S::Client: VaultTransport,
     {
         let path = format!("/keys/{name}");
-        match self.transit(session, "GET", &path, None).await {
+        match self.transit(session, token, "GET", &path, None).await {
             Ok(answer) => Ok(Some(answer)),
             Err(Error::Vault {
                 status: 404,
@@ -286,6 +478,7 @@ impl VaultTransitService {
     async fn create_named<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         name: &str,
         key_type: &str,
@@ -301,18 +494,11 @@ impl VaultTransitService {
             object.insert("auto_rotate_period".to_owned(), json!(period.as_secs()));
         }
         let path = format!("/keys/{name}");
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            // A making refused under this identity is the policy's, whether
-            // the key is there or not: no read explains more.
-            Err(Error::Vault { status: 403, .. }) => {
-                return Err(Error::Forbidden {
-                    tenant_id: tenant_id.to_owned(),
-                    operation: "create",
-                });
-            }
-            Err(error) => return Err(error),
-        };
+        // A making refused is left as it came: the token's own read tells
+        // the policy's refusal from a token's death (seedwork ADR-0048).
+        let answer = self
+            .transit(session, token, "POST", &path, Some(body))
+            .await?;
         let answer = if answer
             .get("data")
             .and_then(|data| data.get("type"))
@@ -320,9 +506,11 @@ impl VaultTransitService {
         {
             answer
         } else {
-            self.read_named(session, name).await?.ok_or_else(|| {
-                Error::Malformed(format!("key `{name}` vanished while being made"))
-            })?
+            self.read_named(session, token, name)
+                .await?
+                .ok_or_else(|| {
+                    Error::Malformed(format!("key `{name}` vanished while being made"))
+                })?
         };
         let data = answer.get("data");
         let found_type = data
@@ -355,6 +543,7 @@ impl VaultTransitService {
                 let path = format!("/keys/{name}/config");
                 self.transit(
                     session,
+                    token,
                     "POST",
                     &path,
                     Some(json!({ "auto_rotate_period": period.as_secs() })),
@@ -372,6 +561,7 @@ impl VaultTransitService {
     async fn rotate_named<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         name: &str,
         missing: Error,
@@ -381,11 +571,14 @@ impl VaultTransitService {
         S::Client: VaultTransport,
     {
         let path = format!("/keys/{name}/rotate");
-        let answer = match self.transit(session, "POST", &path, Some(json!({}))).await {
+        let answer = match self
+            .transit(session, token, "POST", &path, Some(json!({})))
+            .await
+        {
             Ok(answer) => answer,
             Err(error) => {
                 return Err(self
-                    .explain_custody(session, tenant_id, name, "rotate", missing, error)
+                    .explain_custody(session, token, tenant_id, name, "rotate", missing, error)
                     .await);
             }
         };
@@ -393,7 +586,7 @@ impl VaultTransitService {
             return Ok(version);
         }
         let answer = self
-            .read_named(session, name)
+            .read_named(session, token, name)
             .await?
             .ok_or_else(|| Error::Malformed(format!("key `{name}` vanished while rotating")))?;
         version_field(&answer, "latest_version")
@@ -411,6 +604,7 @@ impl VaultTransitService {
     async fn retire_named<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         name: &str,
         version: u32,
@@ -420,7 +614,7 @@ impl VaultTransitService {
         S: Session + HttpAccess + Sync,
         S::Client: VaultTransport,
     {
-        let Some(answer) = self.read_named(session, name).await? else {
+        let Some(answer) = self.read_named(session, token, name).await? else {
             return Err(missing);
         };
         let latest = version_field(&answer, "latest_version")?;
@@ -439,10 +633,13 @@ impl VaultTransitService {
             object.insert("min_encryption_version".to_owned(), json!(version));
         }
         let path = format!("/keys/{name}/config");
-        match self.transit(session, "POST", &path, Some(body)).await {
+        match self
+            .transit(session, token, "POST", &path, Some(body))
+            .await
+        {
             Ok(_) => Ok(()),
             Err(error) => Err(self
-                .explain_custody(session, tenant_id, name, "retire", missing, error)
+                .explain_custody(session, token, tenant_id, name, "retire", missing, error)
                 .await),
         }
     }
@@ -453,9 +650,11 @@ impl VaultTransitService {
     /// custody; a `400` with the key there, the request's own fault,
     /// [`Error::Malformed`] with Vault's words. Anything else, and a read
     /// refused, as it came.
+    #[allow(clippy::too_many_arguments)]
     async fn explain_custody<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         name: &str,
         operation: &'static str,
@@ -474,7 +673,7 @@ impl VaultTransitService {
         else {
             return error;
         };
-        match self.read_named(session, name).await {
+        match self.read_named(session, token, name).await {
             Ok(None) => missing,
             Ok(Some(_)) if status == 403 => Error::Forbidden {
                 tenant_id: tenant_id.to_owned(),
@@ -486,40 +685,33 @@ impl VaultTransitService {
     }
 
     /// Deletes the named key, every version; none is not an error. A
-    /// refusal under this identity, the key there, is [`Error::Forbidden`].
-    async fn delete_named<S>(&self, session: &S, tenant_id: &str, name: &str) -> Result<(), Error>
+    /// refusal is left as it came: under a token the KMS still takes, it is
+    /// the policy's, [`Error::Forbidden`]; under a dead one, the token's
+    /// (seedwork ADR-0048).
+    async fn delete_named<S>(&self, session: &S, token: &Token, name: &str) -> Result<(), Error>
     where
         S: Session + HttpAccess + Sync,
         S::Client: VaultTransport,
     {
-        if self.read_named(session, name).await?.is_none() {
+        if self.read_named(session, token, name).await?.is_none() {
             return Ok(());
         }
-        let forbidden = |error: Error| match error {
-            Error::Vault { status: 403, .. } => Error::Forbidden {
-                tenant_id: tenant_id.to_owned(),
-                operation: "delete",
-            },
-            error => error,
-        };
         let path = format!("/keys/{name}/config");
         self.transit(
             session,
+            token,
             "POST",
             &path,
             Some(json!({ "deletion_allowed": true })),
         )
-        .await
-        .map_err(forbidden)?;
+        .await?;
         let path = format!("/keys/{name}");
-        self.transit(session, "DELETE", &path, None)
-            .await
-            .map_err(forbidden)?;
+        self.transit(session, token, "DELETE", &path, None).await?;
         Ok(())
     }
 
     /// Makes the tenant's KEK unless the keys are managed elsewhere.
-    async fn ensure_key<S>(&self, session: &S, tenant_id: &str) -> Result<(), Error>
+    async fn ensure_key<S>(&self, session: &S, token: &Token, tenant_id: &str) -> Result<(), Error>
     where
         S: Session + HttpAccess + Sync,
         S::Client: VaultTransport,
@@ -528,7 +720,7 @@ impl VaultTransitService {
             return Ok(());
         }
         let path = format!("/keys/{}", Self::key_name(tenant_id));
-        self.transit(session, "POST", &path, Some(self.kek_body()))
+        self.transit(session, token, "POST", &path, Some(self.kek_body()))
             .await?;
         Ok(())
     }
@@ -552,6 +744,7 @@ impl VaultTransitService {
     async fn explain_kek<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         key_version: Option<u32>,
         operation: &'static str,
@@ -567,7 +760,7 @@ impl VaultTransitService {
                 status: 400,
                 ref message,
                 ..
-            } => match self.read_named(session, &name).await {
+            } => match self.read_named(session, token, &name).await {
                 Ok(None) => Error::KekNotFound {
                     tenant_id: tenant_id.to_owned(),
                     key_version: None,
@@ -579,13 +772,15 @@ impl VaultTransitService {
                 },
                 Err(_) => error,
             },
-            Error::Vault { status: 403, .. } => match self.read_named(session, &name).await {
-                Ok(Some(_)) => Error::Forbidden {
-                    tenant_id: tenant_id.to_owned(),
-                    operation,
-                },
-                Ok(None) | Err(_) => error,
-            },
+            Error::Vault { status: 403, .. } => {
+                match self.read_named(session, token, &name).await {
+                    Ok(Some(_)) => Error::Forbidden {
+                        tenant_id: tenant_id.to_owned(),
+                        operation,
+                    },
+                    Ok(None) | Err(_) => error,
+                }
+            }
             error => error,
         }
     }
@@ -609,6 +804,7 @@ impl VaultTransitService {
     async fn explain_use<S>(
         &self,
         session: &S,
+        token: &Token,
         tenant_id: &str,
         name: &str,
         operation: &'static str,
@@ -628,7 +824,7 @@ impl VaultTransitService {
         else {
             return error;
         };
-        match self.read_named(session, name).await {
+        match self.read_named(session, token, name).await {
             Ok(None) => missing,
             Ok(Some(_)) if status == 403 => Error::Forbidden {
                 tenant_id: tenant_id.to_owned(),
@@ -930,28 +1126,35 @@ where
     S::Client: VaultTransport,
 {
     async fn key_exists(&self, session: &S, tenant_id: &str) -> Result<bool, Error> {
-        Ok(self
-            .read_named(session, &Self::key_name(tenant_id))
-            .await?
-            .is_some())
+        under_one_token!(self, session, tenant_id, "read", |token| async {
+            Ok(self
+                .read_named(session, token, &Self::key_name(tenant_id))
+                .await?
+                .is_some())
+        })
     }
 
     async fn encrypt_dek(&self, session: &S, tenant_id: &str, dek: &Key) -> Result<Vec<u8>, Error> {
-        self.ensure_key(session, tenant_id).await?;
-        let path = format!("/encrypt/{}", Self::key_name(tenant_id));
-        let body = self.in_context(json!({ "plaintext": BASE64.encode(dek.as_bytes()) }));
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_kek(session, tenant_id, None, "encrypt", error)
-                    .await);
-            }
-        };
-        Ok(text_field(&answer, "ciphertext")
-            .map_err(unread("POST", &path))?
-            .as_bytes()
-            .to_vec())
+        under_one_token!(self, session, tenant_id, "encrypt", |token| async {
+            self.ensure_key(session, token, tenant_id).await?;
+            let path = format!("/encrypt/{}", Self::key_name(tenant_id));
+            let body = self.in_context(json!({ "plaintext": BASE64.encode(dek.as_bytes()) }));
+            let answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_kek(session, token, tenant_id, None, "encrypt", error)
+                        .await);
+                }
+            };
+            Ok(text_field(&answer, "ciphertext")
+                .map_err(unread("POST", &path))?
+                .as_bytes()
+                .to_vec())
+        })
     }
 
     async fn decrypt_dek(
@@ -960,39 +1163,56 @@ where
         tenant_id: &str,
         encrypted_dek: &[u8],
     ) -> Result<Key, Error> {
-        let text = ciphertext_text(encrypted_dek)?;
-        let (key_version, _) = versioned(text, "ciphertext")?;
-        let path = format!("/decrypt/{}", Self::key_name(tenant_id));
-        let body = self.in_context(json!({ "ciphertext": text }));
-        let mut answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_kek(session, tenant_id, Some(key_version), "decrypt", error)
-                    .await);
-            }
-        };
-        plaintext_of(&mut answer).map_err(unread("POST", &path))
+        under_one_token!(self, session, tenant_id, "decrypt", |token| async {
+            let text = ciphertext_text(encrypted_dek)?;
+            let (key_version, _) = versioned(text, "ciphertext")?;
+            let path = format!("/decrypt/{}", Self::key_name(tenant_id));
+            let body = self.in_context(json!({ "ciphertext": text }));
+            let mut answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_kek(
+                            session,
+                            token,
+                            tenant_id,
+                            Some(key_version),
+                            "decrypt",
+                            error,
+                        )
+                        .await);
+                }
+            };
+            plaintext_of(&mut answer).map_err(unread("POST", &path))
+        })
     }
 
     async fn generate_dek(&self, session: &S, tenant_id: &str) -> Result<(Key, Vec<u8>), Error> {
-        self.ensure_key(session, tenant_id).await?;
-        let path = format!("/datakey/plaintext/{}", Self::key_name(tenant_id));
-        let body = self.in_context(json!({ "bits": 256 }));
-        let mut answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_kek(session, tenant_id, None, "datakey", error)
-                    .await);
-            }
-        };
-        let encrypted_dek = text_field(&answer, "ciphertext")
-            .map_err(unread("POST", &path))?
-            .as_bytes()
-            .to_vec();
-        let dek = plaintext_of(&mut answer).map_err(unread("POST", &path))?;
-        Ok((dek, encrypted_dek))
+        under_one_token!(self, session, tenant_id, "datakey", |token| async {
+            self.ensure_key(session, token, tenant_id).await?;
+            let path = format!("/datakey/plaintext/{}", Self::key_name(tenant_id));
+            let body = self.in_context(json!({ "bits": 256 }));
+            let mut answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_kek(session, token, tenant_id, None, "datakey", error)
+                        .await);
+                }
+            };
+            let encrypted_dek = text_field(&answer, "ciphertext")
+                .map_err(unread("POST", &path))?
+                .as_bytes()
+                .to_vec();
+            let dek = plaintext_of(&mut answer).map_err(unread("POST", &path))?;
+            Ok((dek, encrypted_dek))
+        })
     }
 
     async fn rewrap_dek(
@@ -1001,22 +1221,34 @@ where
         tenant_id: &str,
         encrypted_dek: &[u8],
     ) -> Result<Vec<u8>, Error> {
-        let text = ciphertext_text(encrypted_dek)?;
-        let (key_version, _) = versioned(text, "ciphertext")?;
-        let path = format!("/rewrap/{}", Self::key_name(tenant_id));
-        let body = self.in_context(json!({ "ciphertext": text }));
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_kek(session, tenant_id, Some(key_version), "rewrap", error)
-                    .await);
-            }
-        };
-        Ok(text_field(&answer, "ciphertext")
-            .map_err(unread("POST", &path))?
-            .as_bytes()
-            .to_vec())
+        under_one_token!(self, session, tenant_id, "rewrap", |token| async {
+            let text = ciphertext_text(encrypted_dek)?;
+            let (key_version, _) = versioned(text, "ciphertext")?;
+            let path = format!("/rewrap/{}", Self::key_name(tenant_id));
+            let body = self.in_context(json!({ "ciphertext": text }));
+            let answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_kek(
+                            session,
+                            token,
+                            tenant_id,
+                            Some(key_version),
+                            "rewrap",
+                            error,
+                        )
+                        .await);
+                }
+            };
+            Ok(text_field(&answer, "ciphertext")
+                .map_err(unread("POST", &path))?
+                .as_bytes()
+                .to_vec())
+        })
     }
 }
 
@@ -1035,26 +1267,32 @@ where
         tenant_id: &str,
         options: &KekOptions,
     ) -> Result<u32, Error> {
-        self.create_named(
-            session,
-            tenant_id,
-            &Self::key_name(tenant_id),
-            &self.key_type,
-            options.derived,
-            options.auto_rotate_period,
-            json!({ "type": self.key_type, "derived": options.derived }),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "create", |token| async {
+            self.create_named(
+                session,
+                token,
+                tenant_id,
+                &Self::key_name(tenant_id),
+                &self.key_type,
+                options.derived,
+                options.auto_rotate_period,
+                json!({ "type": self.key_type, "derived": options.derived }),
+            )
+            .await
+        })
     }
 
     async fn rotate_kek(&self, session: &S, tenant_id: &str) -> Result<u32, Error> {
-        self.rotate_named(
-            session,
-            tenant_id,
-            &Self::key_name(tenant_id),
-            kek_not_found(tenant_id),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "rotate", |token| async {
+            self.rotate_named(
+                session,
+                token,
+                tenant_id,
+                &Self::key_name(tenant_id),
+                kek_not_found(tenant_id),
+            )
+            .await
+        })
     }
 
     /// `min_decryption_version` of the key raised to `version`, never
@@ -1065,19 +1303,33 @@ where
         tenant_id: &str,
         version: u32,
     ) -> Result<(), Error> {
-        self.retire_named(
-            session,
-            tenant_id,
-            &Self::key_name(tenant_id),
-            version,
-            kek_not_found(tenant_id),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "retire", |token| async {
+            self.retire_named(
+                session,
+                token,
+                tenant_id,
+                &Self::key_name(tenant_id),
+                version,
+                kek_not_found(tenant_id),
+            )
+            .await
+        })
     }
 
     async fn delete_kek(&self, session: &S, tenant_id: &str) -> Result<(), Error> {
-        self.delete_named(session, tenant_id, &Self::key_name(tenant_id))
-            .await
+        under_one_token!(self, session, tenant_id, "delete", |token| async {
+            self.delete_named(session, token, &Self::key_name(tenant_id))
+                .await
+        })
+    }
+}
+
+/// The policy's refusal of `operation` on the tenant's key: a `403` under
+/// a token the KMS still takes.
+fn forbidden(tenant_id: &str, operation: &'static str) -> Error {
+    Error::Forbidden {
+        tenant_id: tenant_id.to_owned(),
+        operation,
     }
 }
 
@@ -1117,31 +1369,38 @@ where
         algorithm: SignatureAlgorithm,
         message: &[u8],
     ) -> Result<Signature, Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        if !self.managed_keys {
-            self.ensure_named(
-                session,
-                &name,
-                json!({ "type": transit_key_type(algorithm) }),
-            )
-            .await?;
-        }
-        let path = format!("/sign/{name}");
-        let body = with_input(signing_parameters(algorithm), message);
-        match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => signature_of(algorithm, &answer).map_err(unread("POST", &path)),
-            Err(error) => Err(self
-                .explain_use(
+        under_one_token!(self, session, tenant_id, "sign", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            if !self.managed_keys {
+                self.ensure_named(
                     session,
-                    tenant_id,
+                    token,
                     &name,
-                    "sign",
-                    None,
-                    signing_key_not_found(tenant_id, algorithm),
-                    error,
+                    json!({ "type": transit_key_type(algorithm) }),
                 )
-                .await),
-        }
+                .await?;
+            }
+            let path = format!("/sign/{name}");
+            let body = with_input(signing_parameters(algorithm), message);
+            match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => signature_of(algorithm, &answer).map_err(unread("POST", &path)),
+                Err(error) => Err(self
+                    .explain_use(
+                        session,
+                        token,
+                        tenant_id,
+                        &name,
+                        "sign",
+                        None,
+                        signing_key_not_found(tenant_id, algorithm),
+                        error,
+                    )
+                    .await),
+            }
+        })
     }
 
     async fn sign_with_version(
@@ -1152,37 +1411,43 @@ where
         key_version: NonZeroU32,
         message: &[u8],
     ) -> Result<Signature, Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        let path = format!("/sign/{name}");
-        let mut body = with_input(signing_parameters(algorithm), message);
-        if let Some(object) = body.as_object_mut() {
-            object.insert("key_version".to_owned(), json!(key_version.get()));
-        }
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_use(
-                        session,
-                        tenant_id,
-                        &name,
-                        "sign",
-                        Some(Asked::Signs(key_version.get())),
-                        signing_key_not_found(tenant_id, algorithm),
-                        error,
-                    )
-                    .await);
+        under_one_token!(self, session, tenant_id, "sign", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            let path = format!("/sign/{name}");
+            let mut body = with_input(signing_parameters(algorithm), message);
+            if let Some(object) = body.as_object_mut() {
+                object.insert("key_version".to_owned(), json!(key_version.get()));
             }
-        };
-        let signature = signature_of(algorithm, &answer).map_err(unread("POST", &path))?;
-        if signature.key_version() == key_version.get() {
-            Ok(signature)
-        } else {
-            Err(Error::Malformed(format!(
-                "vault signed with v{}, v{key_version} was asked",
-                signature.key_version()
-            )))
-        }
+            let answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_use(
+                            session,
+                            token,
+                            tenant_id,
+                            &name,
+                            "sign",
+                            Some(Asked::Signs(key_version.get())),
+                            signing_key_not_found(tenant_id, algorithm),
+                            error,
+                        )
+                        .await);
+                }
+            };
+            let signature = signature_of(algorithm, &answer).map_err(unread("POST", &path))?;
+            if signature.key_version() == key_version.get() {
+                Ok(signature)
+            } else {
+                Err(Error::Malformed(format!(
+                    "vault signed with v{}, v{key_version} was asked",
+                    signature.key_version()
+                )))
+            }
+        })
     }
 
     async fn verify(
@@ -1192,47 +1457,53 @@ where
         message: &[u8],
         signature: &Signature,
     ) -> Result<(), Error> {
-        let algorithm = signature.algorithm();
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        let path = format!("/verify/{name}");
-        let mut body = with_input(signing_parameters(algorithm), message);
-        if let Some(object) = body.as_object_mut() {
-            object.insert(
-                "signature".to_owned(),
-                Value::String(format!(
-                    "vault:v{}:{}",
-                    signature.key_version(),
-                    BASE64_URL.encode(signature.as_bytes())
-                )),
-            );
-        }
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_use(
-                        session,
-                        tenant_id,
-                        &name,
-                        "verify",
-                        Some(Asked::Serves(signature.key_version())),
-                        signing_key_not_found(tenant_id, algorithm),
-                        error,
-                    )
-                    .await);
+        under_one_token!(self, session, tenant_id, "verify", |token| async {
+            let algorithm = signature.algorithm();
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            let path = format!("/verify/{name}");
+            let mut body = with_input(signing_parameters(algorithm), message);
+            if let Some(object) = body.as_object_mut() {
+                object.insert(
+                    "signature".to_owned(),
+                    Value::String(format!(
+                        "vault:v{}:{}",
+                        signature.key_version(),
+                        BASE64_URL.encode(signature.as_bytes())
+                    )),
+                );
             }
-        };
-        match answer
-            .get("data")
-            .and_then(|data| data.get("valid"))
-            .and_then(Value::as_bool)
-        {
-            Some(true) => Ok(()),
-            Some(false) => Err(Error::InvalidSignature),
-            None => Err(Error::Malformed(
-                "vault answered without `data.valid`".into(),
-            )),
-        }
+            let answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_use(
+                            session,
+                            token,
+                            tenant_id,
+                            &name,
+                            "verify",
+                            Some(Asked::Serves(signature.key_version())),
+                            signing_key_not_found(tenant_id, algorithm),
+                            error,
+                        )
+                        .await);
+                }
+            };
+            match answer
+                .get("data")
+                .and_then(|data| data.get("valid"))
+                .and_then(Value::as_bool)
+            {
+                Some(true) => Ok(()),
+                Some(false) => Err(Error::InvalidSignature),
+                None => Err(Error::Malformed(
+                    "vault answered without `data.valid`".into(),
+                )),
+            }
+        })
     }
 }
 
@@ -1250,18 +1521,21 @@ where
         algorithm: SignatureAlgorithm,
         options: &KeyOptions,
     ) -> Result<u32, Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        let key_type = transit_key_type(algorithm);
-        self.create_named(
-            session,
-            tenant_id,
-            &name,
-            key_type,
-            false,
-            options.auto_rotate_period,
-            json!({ "type": key_type }),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "create", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            let key_type = transit_key_type(algorithm);
+            self.create_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                key_type,
+                false,
+                options.auto_rotate_period,
+                json!({ "type": key_type }),
+            )
+            .await
+        })
     }
 
     async fn rotate_signing_key(
@@ -1270,14 +1544,17 @@ where
         tenant_id: &str,
         algorithm: SignatureAlgorithm,
     ) -> Result<u32, Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        self.rotate_named(
-            session,
-            tenant_id,
-            &name,
-            signing_key_not_found(tenant_id, algorithm),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "rotate", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            self.rotate_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                signing_key_not_found(tenant_id, algorithm),
+            )
+            .await
+        })
     }
 
     async fn retire_signing_versions_before(
@@ -1287,15 +1564,18 @@ where
         algorithm: SignatureAlgorithm,
         version: u32,
     ) -> Result<(), Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        self.retire_named(
-            session,
-            tenant_id,
-            &name,
-            version,
-            signing_key_not_found(tenant_id, algorithm),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "retire", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            self.retire_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                version,
+                signing_key_not_found(tenant_id, algorithm),
+            )
+            .await
+        })
     }
 
     async fn delete_signing_key(
@@ -1304,8 +1584,10 @@ where
         tenant_id: &str,
         algorithm: SignatureAlgorithm,
     ) -> Result<(), Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        self.delete_named(session, tenant_id, &name).await
+        under_one_token!(self, session, tenant_id, "delete", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            self.delete_named(session, token, &name).await
+        })
     }
 }
 
@@ -1322,15 +1604,17 @@ where
         tenant_id: &str,
         algorithm: SignatureAlgorithm,
     ) -> Result<PublicKeyring, Error> {
-        let name = Self::signing_key_name(tenant_id, algorithm)?;
-        let answer =
-            self.read_named(session, &name)
+        under_one_token!(self, session, tenant_id, "read", |token| async {
+            let name = Self::signing_key_name(tenant_id, algorithm)?;
+            let answer = self
+                .read_named(session, token, &name)
                 .await?
                 .ok_or_else(|| Error::SigningKeyNotFound {
                     tenant_id: tenant_id.to_owned(),
                     algorithm,
                 })?;
-        public_keyring(algorithm, &answer)
+            public_keyring(algorithm, &answer)
+        })
     }
 }
 
@@ -1346,36 +1630,43 @@ where
         purpose: &KeyLabel,
         message: &[u8],
     ) -> Result<Mac, Error> {
-        let name = Self::mac_key_name(tenant_id, purpose)?;
-        if !self.managed_keys {
-            self.ensure_named(session, &name, mac_key_body()).await?;
-        }
-        let path = format!("/hmac/{name}");
-        let body = with_input(json!({ "algorithm": "sha2-256" }), message);
-        let answer = match self.transit(session, "POST", &path, Some(body)).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                return Err(self
-                    .explain_use(
-                        session,
-                        tenant_id,
-                        &name,
-                        "hmac",
-                        None,
-                        mac_key_not_found(tenant_id, purpose),
-                        error,
-                    )
-                    .await);
+        under_one_token!(self, session, tenant_id, "hmac", |token| async {
+            let name = Self::mac_key_name(tenant_id, purpose)?;
+            if !self.managed_keys {
+                self.ensure_named(session, token, &name, mac_key_body())
+                    .await?;
             }
-        };
-        let read = || {
-            let (key_version, payload) = versioned(text_field(&answer, "hmac")?, "hmac")?;
-            let bytes = BASE64.decode(payload).map_err(|error| {
-                Error::Malformed(format!("vault's hmac is not base64: {error}"))
-            })?;
-            Ok(Mac::new(key_version, bytes))
-        };
-        read().map_err(unread("POST", &path))
+            let path = format!("/hmac/{name}");
+            let body = with_input(json!({ "algorithm": "sha2-256" }), message);
+            let answer = match self
+                .transit(session, token, "POST", &path, Some(body))
+                .await
+            {
+                Ok(answer) => answer,
+                Err(error) => {
+                    return Err(self
+                        .explain_use(
+                            session,
+                            token,
+                            tenant_id,
+                            &name,
+                            "hmac",
+                            None,
+                            mac_key_not_found(tenant_id, purpose),
+                            error,
+                        )
+                        .await);
+                }
+            };
+            let read = || {
+                let (key_version, payload) = versioned(text_field(&answer, "hmac")?, "hmac")?;
+                let bytes = BASE64.decode(payload).map_err(|error| {
+                    Error::Malformed(format!("vault's hmac is not base64: {error}"))
+                })?;
+                Ok(Mac::new(key_version, bytes))
+            };
+            read().map_err(unread("POST", &path))
+        })
     }
 }
 
@@ -1398,17 +1689,20 @@ where
         purpose: &KeyLabel,
         options: &KeyOptions,
     ) -> Result<u32, Error> {
-        let name = Self::mac_key_name(tenant_id, purpose)?;
-        self.create_named(
-            session,
-            tenant_id,
-            &name,
-            "hmac",
-            false,
-            options.auto_rotate_period,
-            mac_key_body(),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "create", |token| async {
+            let name = Self::mac_key_name(tenant_id, purpose)?;
+            self.create_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                "hmac",
+                false,
+                options.auto_rotate_period,
+                mac_key_body(),
+            )
+            .await
+        })
     }
 
     async fn rotate_mac_key(
@@ -1417,14 +1711,17 @@ where
         tenant_id: &str,
         purpose: &KeyLabel,
     ) -> Result<u32, Error> {
-        let name = Self::mac_key_name(tenant_id, purpose)?;
-        self.rotate_named(
-            session,
-            tenant_id,
-            &name,
-            mac_key_not_found(tenant_id, purpose),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "rotate", |token| async {
+            let name = Self::mac_key_name(tenant_id, purpose)?;
+            self.rotate_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                mac_key_not_found(tenant_id, purpose),
+            )
+            .await
+        })
     }
 
     async fn retire_mac_versions_before(
@@ -1434,15 +1731,18 @@ where
         purpose: &KeyLabel,
         version: u32,
     ) -> Result<(), Error> {
-        let name = Self::mac_key_name(tenant_id, purpose)?;
-        self.retire_named(
-            session,
-            tenant_id,
-            &name,
-            version,
-            mac_key_not_found(tenant_id, purpose),
-        )
-        .await
+        under_one_token!(self, session, tenant_id, "retire", |token| async {
+            let name = Self::mac_key_name(tenant_id, purpose)?;
+            self.retire_named(
+                session,
+                token,
+                tenant_id,
+                &name,
+                version,
+                mac_key_not_found(tenant_id, purpose),
+            )
+            .await
+        })
     }
 
     async fn delete_mac_key(
@@ -1451,8 +1751,10 @@ where
         tenant_id: &str,
         purpose: &KeyLabel,
     ) -> Result<(), Error> {
-        let name = Self::mac_key_name(tenant_id, purpose)?;
-        self.delete_named(session, tenant_id, &name).await
+        under_one_token!(self, session, tenant_id, "delete", |token| async {
+            let name = Self::mac_key_name(tenant_id, purpose)?;
+            self.delete_named(session, token, &name).await
+        })
     }
 }
 
@@ -1470,7 +1772,7 @@ mod tests {
     #[test]
     fn a_trailing_slash_in_the_address_is_dropped() {
         let service = VaultTransitService::new("http://vault:8200/", "t");
-        assert_eq!(service.addr, "http://vault:8200");
+        assert_eq!(service.credential.addr(), "http://vault:8200");
     }
 
     #[test]

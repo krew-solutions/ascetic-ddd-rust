@@ -503,9 +503,10 @@ async fn the_keyring_is_what_transit_publishes_for_both_algorithms() {
 }
 
 /// ADR-0010's grant — `update` on the key's `sign` path and `read` on the
-/// key, nothing else: the pinned signature and the keyring are served, the
-/// latest-signing's ensure and a rotation are refused; a token that may
-/// only read is `Forbidden` to sign.
+/// key, nothing else — and its own `lookup-self`, as every token's: the
+/// pinned signature and the keyring are served, the latest-signing's ensure
+/// and a rotation are refused as the policy's; a token that may only read
+/// is `Forbidden` to sign.
 #[tokio::test]
 #[ignore = "needs a Vault dev server"]
 async fn a_token_that_may_only_sign_and_read_signs_at_the_version_named() {
@@ -524,7 +525,7 @@ async fn a_token_that_may_only_sign_and_read_signs_at_the_version_named() {
         reqwest::Method::PUT,
         &format!("sys/policies/acl/{mint}"),
         serde_json::json!({ "policy": format!(
-            "path \"transit/sign/{name}\" {{ capabilities = [\"update\"] }}\npath \"transit/keys/{name}\" {{ capabilities = [\"read\"] }}\n"
+            "path \"transit/sign/{name}\" {{ capabilities = [\"update\"] }}\npath \"transit/keys/{name}\" {{ capabilities = [\"read\"] }}\npath \"auth/token/lookup-self\" {{ capabilities = [\"read\"] }}\n"
         ) }),
     )
     .await;
@@ -532,7 +533,7 @@ async fn a_token_that_may_only_sign_and_read_signs_at_the_version_named() {
         reqwest::Method::PUT,
         &format!("sys/policies/acl/{read}"),
         serde_json::json!({ "policy": format!(
-            "path \"transit/keys/{name}\" {{ capabilities = [\"read\"] }}\n"
+            "path \"transit/keys/{name}\" {{ capabilities = [\"read\"] }}\npath \"auth/token/lookup-self\" {{ capabilities = [\"read\"] }}\n"
         ) }),
     )
     .await;
@@ -557,8 +558,10 @@ async fn a_token_that_may_only_sign_and_read_signs_at_the_version_named() {
             kms.sign(&tx, &tenant, P256, b"hello").await
         })
         .await;
+    // The token is alive, so the ensure's refusal is the policy's
+    // (ADR-0048): `Forbidden`, no longer the `403` as it came.
     assert!(
-        matches!(latest, Err(Error::Vault { status: 403, .. })),
+        matches!(latest, Err(Error::Forbidden { operation: "sign", .. })),
         "the ensure of `sign` is refused: {latest:?}"
     );
     let tenant = f.tenant.clone();
@@ -756,10 +759,13 @@ async fn a_holder_s_token_signs_and_macs_and_holds_no_custody() {
     f.operator(
         reqwest::Method::PUT,
         &format!("sys/policies/acl/{holder}"),
+        // A token reads itself, as every service's does: its refusals are
+        // the policy's only while the KMS still takes it (ADR-0048).
         serde_json::json!({ "policy": concat!(
             "path \"transit/keys/+\" { capabilities = [\"read\"] }\n",
             "path \"transit/sign/+\" { capabilities = [\"update\"] }\n",
             "path \"transit/hmac/+\" { capabilities = [\"update\"] }\n",
+            "path \"auth/token/lookup-self\" { capabilities = [\"read\"] }\n",
         ) }),
     )
     .await;

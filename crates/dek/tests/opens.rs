@@ -296,24 +296,28 @@ async fn a_key_gone_is_told_for_good_unless_the_sentinel_is_gone_too() {
     assert_eq!(unavailable(&refused).scope(), BusScope::Stage);
 }
 
-/// A wrapped key the KMS refused is told for good under the cause of its
-/// remedy, `kms.forbidden` here, and remembered: asked again within its
-/// memory, no unwrap, and still under that cause; the tenant's other keys
-/// still unwrap.
+/// A wrapped key the policy refuses to unwrap is the deployment's, never
+/// the message's: held over the stage under `kms.forbidden`, never told
+/// for good, and opened once the refusal is gone (seedwork ADR-0048,
+/// amending ADR-0040 decision 3 for this one case). Red when a policy's
+/// refusal parks the row.
 #[tokio::test(start_paused = true)]
-async fn a_refused_wrapped_key_is_remembered_and_the_tenant_s_others_open() {
+async fn a_wrapped_key_the_policy_refuses_is_held_not_parked() {
     let kms = Scripted::new([Unwrap::Forbidden]);
     let stage = stage(&kms, Duration::from_secs(2));
     let refused = sealed(&stage, "a", 1).await;
-    let other = sealed(&stage, "a", 2).await;
-    for _ in 0..3 {
-        assert_eq!(
-            cause_of_permanent(&stage.inbound(refused.clone()).await),
-            Some("kms.forbidden")
-        );
-    }
-    assert_eq!(stage.inbound(other).await.unwrap().payload(), b"payload 2");
-    assert_eq!(kms.unwraps(), 2, "the refused one unwrapped once");
+    let held = stage.inbound(refused.clone()).await;
+    assert_eq!(cause_of_permanent(&held), None, "never for good");
+    let held = unavailable(&held);
+    assert_eq!(
+        (held.cause().as_str(), held.scope()),
+        ("kms.forbidden", BusScope::Stage)
+    );
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(
+        stage.inbound(refused).await.unwrap().payload(),
+        b"payload 1"
+    );
 }
 
 /// A KMS out of reach backs the tenant off: the next open is refused at

@@ -602,6 +602,11 @@ fn refused(what: String) -> BoxError {
 fn verdict(error: KmsError) -> BoxError {
     let cause = causes::of(&error);
     match error.class() {
+        // A policy's refusal holds the row, as at the unwrap (seedwork
+        // ADR-0048).
+        Class::Refused if matches!(error, KmsError::Forbidden { .. }) => {
+            Unavailable::new(cause, Scope::Stage, None, error).into()
+        }
         Class::Gone | Class::Refused => Permanent::because(cause, error).into(),
         Class::Unavailable => Unavailable::new(cause, Scope::Stage, None, error).into(),
         Class::Moment => error.into(),
@@ -692,13 +697,23 @@ mod tests {
             gone.downcast_ref::<Permanent>().map(Permanent::cause),
             Some(causes::GONE)
         );
-        let refused = verdict(KmsError::Forbidden {
+        // A policy's refusal is the deployment's: held over the stage, never
+        // for good (seedwork ADR-0048).
+        let forbidden = verdict(KmsError::Forbidden {
             tenant_id: "t".into(),
             operation: "decrypt",
         });
+        let forbidden = forbidden
+            .downcast_ref::<Unavailable>()
+            .expect("unavailable, the stage's");
+        assert_eq!(
+            (forbidden.cause(), forbidden.scope()),
+            (causes::FORBIDDEN, Scope::Stage)
+        );
+        let refused = verdict(KmsError::Decrypt);
         assert_eq!(
             refused.downcast_ref::<Permanent>().map(Permanent::cause),
-            Some(causes::FORBIDDEN)
+            Some(causes::CIPHERTEXT)
         );
         let away = verdict(KmsError::Session(SessionError::Acquire("down".into())));
         let away = away

@@ -424,6 +424,17 @@ where
                             (Outcome::Unavailable, Landed::Unavailable)
                         }
                     }
+                    // A policy's refusal at the opening is the deployment's,
+                    // never the message's: the context is the stage's
+                    // channel, and a deploy mends it. It holds the row over
+                    // the stage instead of telling it for good (seedwork
+                    // ADR-0048, amending ADR-0040 decision 3 for this one
+                    // case): a policy's drift, or a token revoked and read
+                    // on a standby that had not yet seen the revocation,
+                    // must not park every row it meets.
+                    Class::Refused if matches!(error, KmsError::Forbidden { .. }) => {
+                        (Outcome::Unavailable, Landed::Unavailable)
+                    }
                     Class::Refused => (Outcome::Refused, Landed::Refused),
                     Class::Unavailable => (Outcome::Unavailable, Landed::Unavailable),
                     Class::Moment => (Outcome::Moment, Landed::Moment),
