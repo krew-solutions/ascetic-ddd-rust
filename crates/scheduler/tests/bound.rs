@@ -16,7 +16,7 @@ use ascetic_ddd_command_log::shape::Shape;
 use ascetic_ddd_command_log::validate::{Kept, NoHost, Peaks};
 use ascetic_ddd_scheduler::fits::needed;
 use ascetic_ddd_scheduler::machine::{End, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, Run, run};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run};
 use fixture::*;
 
 /// T: every host call's timeout.
@@ -70,6 +70,7 @@ fn stalled(s: Option<u64>) -> impl Fn(u64, u32, &Record) -> Attempt {
         sent_after: 0,
         answer_after: s,
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     }
 }
 
@@ -317,6 +318,7 @@ fn a_reader_lets_go_of_its_producer_when_its_release_is_decided() {
                 })
                 .collect(),
         ),
+        conduct: Conduct::default(),
     };
     let ran = run(h, &records, 300, &script).unwrap();
     assert!(ran.entries.iter().all(|e| e.end == End::Expected));

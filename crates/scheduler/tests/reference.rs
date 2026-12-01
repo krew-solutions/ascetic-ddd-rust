@@ -17,7 +17,7 @@ use ascetic_ddd_scheduler::journal::{self, JOURNAL_VERSION, Judged};
 use ascetic_ddd_scheduler::machine::{
     Captured, Critical, End, Entry, Input, Judgement, MACHINE_REVISION, Skip,
 };
-use ascetic_ddd_scheduler::sim::{Attempt, Run, run_reading, run_waking_late};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_reading, run_waking_late};
 use ascetic_ddd_scheduler::verdict::{FOLD_REVISION, Log, fold};
 use fixture::*;
 use serde_json::{Value as Json, json};
@@ -64,6 +64,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
             judgement,
+            conduct: Conduct::default(),
         }
     }
 }
@@ -90,6 +91,7 @@ fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
                 })
                 .collect(),
         ),
+        conduct: Conduct::default(),
     }
 }
 
@@ -916,6 +918,15 @@ fn the_machine_is_the_scheduler_by_definition() {
             "{counter}: {reached}"
         );
     }
+    // Decision 17's rule over an answer found past its deadline sees none
+    // here: every script takes nothing past it (K2b-7e-6b-2d-1); its twin,
+    // `answers_found_past_their_deadline_are_decided_by_their_bracket`, does.
+    for counter in ["fired_found", "undecided_found"] {
+        assert!(
+            !reached.contains(&format!("'{counter}'")),
+            "{counter} with no answer taken past its deadline: {reached}"
+        );
+    }
     // Decision 17's wake rule sees only a wake taken late: with none, it never
     // fires.
     assert!(
@@ -1013,6 +1024,7 @@ fn late_wakes_are_the_harness_s_lateness() {
                 sent_after: draw("sent", 50),
                 answer_after: Some(draw("answer", 300)),
                 judgement,
+                conduct: Conduct::default(),
             }
         }
     };
@@ -1108,4 +1120,168 @@ fn late_wakes_are_the_harness_s_lateness() {
     assert!(runs > 100, "{runs} runs");
     assert!(reached.contains("'undecided_wake'"), "{reached}");
     eprintln!("{reached}");
+}
+
+/// K2b-7e-6b-2d-1: decision 17's rule over an answer found past its deadline,
+/// the fold against its definition — the corpus's answers taken past their
+/// deadline as each attempt's carrier's drawn conduct says: no look but the
+/// hand-off, an earlier look before the deadline or past it, a closing look
+/// on time or begun late by up to three jitters. Every cell of the rule
+/// reached — known absent before the deadline or not, found within J of that
+/// or not —, and both of the definition's counters; the pinned corpus,
+/// taking nothing past a deadline, reaches neither (above).
+#[test]
+fn answers_found_past_their_deadline_are_decided_by_their_bracket() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    use ascetic_ddd_scheduler::verdict::{Verdict, Void};
+
+    let verdict_py = concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/verdict.py");
+    let mut verdicts = Command::new("python3")
+        .args(["-I", verdict_py])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("python3, which the library's gate requires");
+    let mut verdicts_in = verdicts.stdin.take().unwrap();
+    let mut runs = 0;
+    let mut cells = [[0u64; 2]; 2];
+    // Deadlines a few answers long: the script's answers, up to 3 ms after
+    // their bytes leave, often come past them.
+    let mut header = fixture::corpus::corpus_header();
+    for o in &mut header.operations {
+        o.timeout = 2_000;
+    }
+    for c in &mut header.channels {
+        c.timeout = 2_000;
+    }
+    for c in &mut header.calls {
+        c.timeout = 2_000;
+    }
+    let j = header.profile.jitter;
+    for (name, records) in fixture::corpus::logs() {
+        let (report, _) = run_bounded(header.clone(), &records, &NoHost, 1_000);
+        if !report.violations.is_empty() {
+            continue;
+        }
+        for seed in 1..=2u64 {
+            let base = script(seed, &name);
+            let root = Key::root(Seed(seed)).child("conduct").child(&name);
+            let s = move |line: u64, attempt: u32, r: &Record| Attempt {
+                conduct: conduct(&root.at(line).at(u64::from(attempt)), j),
+                ..base(line, attempt, r)
+            };
+            let ran = run_reading(header.clone(), &records, 1_000, &|_| 0, &s).unwrap();
+            for l in &ran.journal {
+                if let journal::Line::Answer(a) = l
+                    && let Some(f) = a.found
+                {
+                    let before = f.absent < f.deadline;
+                    let wide = a.at.saturating_sub(f.absent) > j;
+                    cells[usize::from(before)][usize::from(wide)] += 1;
+                }
+            }
+            let log = String::from_utf8(bytes(header.clone(), &records)).unwrap();
+            let identity = serde_json::from_str::<Json>(log.lines().last().unwrap()).unwrap()
+                ["trailer"]["sha256"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let journal_header = journal::Header {
+                journal: JOURNAL_VERSION,
+                machine: MACHINE_REVISION,
+                source: "answers found past their deadline".to_owned(),
+                log: identity.clone(),
+                // A test's input, not the machine's: pinned journals do not move
+                // with the validator's revision.
+                validator: "a test's validator".to_owned(),
+                read_ahead: 1_000,
+                jitter: j,
+                resend: header.profile.resend,
+                catch_up: header.profile.reserve / 2,
+                namespace: 1,
+                t0: Some(1_763_640_000_000_000),
+                gates: Vec::new(),
+                judging: None,
+                admission: None,
+            };
+            let mut w = journal::Writer::new(Vec::new(), journal_header.clone()).unwrap();
+            for l in &ran.journal {
+                w.line(l).unwrap();
+            }
+            let bytes = w.finish().unwrap().0;
+            dumped(&format!("found/{j}/{}", journal_header.log), &bytes);
+            let open = || journal::Reader::new(std::io::Cursor::new(bytes.clone())).unwrap();
+            let log_id = Log {
+                sha256: identity,
+                records: records.len() as u64,
+            };
+            let folded = fold(&journal_header, &log_id, open(), open());
+            assert!(
+                !matches!(
+                    folded.verdict,
+                    Verdict::Void(Void::Incoherent { .. } | Void::Fault { .. })
+                ),
+                "{name}/{seed}: {:?}",
+                folded.verdict
+            );
+            let parsed: Vec<Json> = std::str::from_utf8(&bytes)
+                .unwrap()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect();
+            let names: Vec<&str> = folded.classes.iter().map(|c| c.name()).collect();
+            let case = json!({
+                "name": format!("{name}/{seed}"),
+                "log": {"sha256": log_id.sha256, "records": log_id.records},
+                "journal": parsed,
+                "verdict": folded.verdict.name(),
+                "classes": names,
+            });
+            let _ = writeln!(verdicts_in, "{case}");
+            runs += 1;
+        }
+    }
+    drop(verdicts_in);
+    let out = verdicts.wait_with_output().unwrap();
+    let reached = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{reached}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(runs > 100, "{runs} runs");
+    for counter in ["fired_found", "undecided_found"] {
+        assert!(
+            reached.contains(&format!("'{counter}'")),
+            "{counter}: {reached}"
+        );
+    }
+    assert!(
+        cells.iter().flatten().all(|&n| n > 0),
+        "the rule's cells, [before the deadline][found past J of it]: {cells:?}"
+    );
+    eprintln!("{reached}\nthe rule's cells, [before the deadline][found past J of it]: {cells:?}");
+}
+
+/// One attempt's carrier's conduct past its deadline, drawn by `k`, its jitter
+/// `j` — as `load-run`'s shell differentials draw it: half take nothing past
+/// the deadline; the rest a closing look due at D + 1 and an earlier look due
+/// at D − J/2 or none, each begun late by up to three jitters.
+fn conduct(k: &Key, j: u64) -> Conduct {
+    let draw = |label: &str, m: u64| k.child(label).unit().raw() % m;
+    if draw("takes", 2) == 0 {
+        return Conduct::default();
+    }
+    let late = |label: &str| [0, 1, j / 2, j, j + 1, 3 * j][draw(label, 6) as usize];
+    let signed = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+    let looked = (draw("looks", 3) != 0).then(|| signed(late("looked late")) - signed(j / 2));
+    let closing = 1 + late("closing late") + looked.map_or(0, |l| l.max(0).unsigned_abs());
+    Conduct {
+        looked,
+        closing,
+        decorated: draw("decorated", 2) == 0,
+    }
 }

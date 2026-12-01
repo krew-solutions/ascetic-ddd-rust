@@ -42,7 +42,7 @@ use ascetic_ddd_load_run::stand::{Connect, Egress, Route, Stand, Unfit};
 use ascetic_ddd_scheduler::fits::VALUE;
 use ascetic_ddd_scheduler::journal::{self, JournalError};
 use ascetic_ddd_scheduler::machine::Judgement;
-use ascetic_ddd_scheduler::sim;
+use ascetic_ddd_scheduler::sim::{self, Conduct};
 use fixture::*;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
@@ -706,6 +706,7 @@ fn script(n: u64, seen: impl Fn() + Send + Sync + 'static) -> Arc<common::Script
                     value,
                 }]),
                 after: None,
+                conduct: Conduct::default(),
             };
         }
         let read = r.at < PROBES[0];
@@ -719,6 +720,7 @@ fn script(n: u64, seen: impl Fn() + Send + Sync + 'static) -> Arc<common::Script
             answer_after: Some(if read { ANSWERED } else { 10 }),
             judgement: Judgement::Expected(vec![]),
             after: None,
+            conduct: Conduct::default(),
         }
     })
 }

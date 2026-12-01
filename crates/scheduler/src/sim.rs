@@ -1,7 +1,8 @@
 //! A deterministic stand (ADR-0047 § Executors): the machine driven in
 //! virtual time by a script that says, for each attempt, when its bytes leave,
 //! when its answer comes and how it is judged. A handler that does not answer
-//! by the deadline reports unknown at it, as the shell's will.
+//! by the deadline reports unknown at it, as the shell's will; an answer past
+//! it is taken only as its carrier's conduct says ([`Conduct`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -31,6 +32,30 @@ pub struct Attempt {
     /// Its answer's problem code, as the journal may carry it: the most an
     /// answer's facts hold beside its judgement (ADR-0047 K2b-7e-6b-2c-4).
     pub code: Option<Code>,
+    /// What its carrier does past its deadline (ADR-0047 K2b-7e-6b-2d).
+    pub conduct: Conduct,
+}
+
+/// What a carrier does past its attempt's deadline (ADR-0047 K2b-7e-6b-2d):
+/// its looks — each due at an instant, each finding the answer or not. An
+/// answer past the deadline is taken up to the closing look, and its bracket
+/// (decision 17) runs from the last instant it was known absent: the later of
+/// the hand-off and the last earlier look that found nothing. The default
+/// takes nothing past the deadline — the model every script stated before.
+/// REST's: an earlier look at `D − J/2`, the closing one at `D + 1`, its
+/// hand-off decorated (`crates/load-run`'s `rest.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Conduct {
+    /// Its last look before the closing one, in microseconds from the
+    /// deadline — before it if negative; none, no look but the hand-off. A
+    /// look before the answer finds it absent there.
+    pub looked: Option<i64>,
+    /// Its closing look, in microseconds past the deadline: an answer by
+    /// then is taken, found past its deadline; 0 takes none.
+    pub closing: u64,
+    /// Whether its hand-off is decorated (decision 21): a bracket then
+    /// carries the hand-off's instant.
+    pub decorated: bool,
 }
 
 impl Attempt {
@@ -43,6 +68,7 @@ impl Attempt {
             judgement: Judgement::Expected(vec![]),
             after: None,
             code: None,
+            conduct: Conduct::default(),
         }
     }
 }
@@ -239,10 +265,14 @@ enum Event {
         after: Option<u64>,
         /// Its problem's code: boxed, rare, an event's size the others'.
         code: Option<Box<Code>>,
-        /// Its attempt's deadline, and the instant it was handed off: what a
-        /// late answer carries (decision 17), as the shell's does.
+        /// Its attempt's deadline, the instant it was handed off, the last
+        /// instant it was known absent and whether the hand-off was
+        /// decorated: what an answer found past its deadline carries
+        /// (decision 17), as the shell's does.
         deadline: u64,
         handed: u64,
+        absent: u64,
+        decorated: bool,
     },
     /// A never-sent attempt's closing report (ADR-0047 decision 19).
     Left {
@@ -368,16 +398,18 @@ impl Timeline {
                     code,
                     deadline,
                     handed,
+                    absent,
+                    decorated,
                 } => {
                     let hold = frontier.arrived(at, line, attempt).map_err(below)?;
-                    // Found past its deadline — a hand-off a floor made late
-                    // (decision 23's step 3a) —, where it was not, as the
-                    // shell's scripted carrier reports it: no look but its
-                    // hand-off, no decoration.
+                    // Found past its deadline — taken by its carrier's
+                    // closing look, or a hand-off a floor made late (decision
+                    // 23's step 3a) —, where it was not, as the shell's
+                    // carrier reports it (K2b-7e-6b-2d).
                     let found = hold.late().then_some(crate::machine::Found {
-                        absent: handed,
+                        absent,
                         deadline,
-                        handed: None,
+                        handed: decorated.then_some(handed),
                     });
                     let seen = Seen {
                         after,
@@ -404,33 +436,43 @@ impl Timeline {
 }
 
 /// What an answer says: its judgement, the `Retry-After` it asks for, its
-/// problem's code.
+/// problem's code; and what its carrier does past the deadline.
 struct Said {
     judgement: Judgement,
     after: Option<u64>,
     code: Option<Code>,
+    conduct: Conduct,
 }
 
-/// The answer of an attempt answered at `answered`, saying `said`: on
-/// the timeline if it comes by the deadline. `sim` models no answer past it:
-/// the frontier censors the attempt at its deadline.
+/// The answer of an attempt handed off at `handed` and answered at
+/// `answered`, saying `said`: on the timeline if it comes by the deadline,
+/// or past it by the carrier's closing look — the frontier then censors the
+/// attempt at its deadline and holds the answer late, its bracket from the
+/// last instant the carrier knew it absent (K2b-7e-6b-2d).
 fn answer(
     timeline: &mut Timeline,
     line: Line,
     attempt: u32,
     answered: Option<u64>,
     deadline: u64,
+    handed: u64,
     said: Said,
 ) {
     let Said {
         judgement,
         after,
         code,
+        conduct,
     } = said;
     if let Some(t) = answered
-        && t <= deadline
+        && t <= deadline.saturating_add(conduct.closing)
     {
-        let handed = timeline.now;
+        // The earlier look found it absent only if it came before it.
+        let absent = conduct
+            .looked
+            .and_then(|o| deadline.checked_add_signed(o))
+            .filter(|&l| l < t)
+            .map_or(handed, |l| l.max(handed));
         timeline.add(
             t,
             Event::Answer {
@@ -441,6 +483,8 @@ fn answer(
                 code: code.map(Box::new),
                 deadline,
                 handed,
+                absent,
+                decorated: conduct.decorated,
             },
         );
     }
@@ -473,16 +517,19 @@ impl Handler for Scripted<'_> {
             .then_some(a.answer_after)
             .flatten()
             .map(|d| sent.saturating_add(d));
+        let handed = timeline.now;
         answer(
             timeline,
             line,
             attempt,
             answered,
             deadline,
+            handed,
             Said {
                 judgement: a.judgement,
                 after: a.after,
                 code: a.code,
+                conduct: a.conduct,
             },
         );
     }
@@ -924,16 +971,19 @@ impl Handler for Stand<'_> {
             .filter(|(l, _)| *l == line && attempt == 1)
             .map(|(_, f)| f);
         if failure == Some(Failure::LostRequest) {
+            let handed = timeline.now;
             answer(
                 timeline,
                 line,
                 attempt,
                 None,
                 deadline,
+                handed,
                 Said {
                     judgement: Judgement::Unknown,
                     after: None,
                     code: None,
+                    conduct: Conduct::default(),
                 },
             );
             return;
@@ -964,12 +1014,17 @@ impl Handler for Stand<'_> {
                 Some(Failure::LostAnswer) => (self.process(line, &captured), false),
                 Some(Failure::LostRequest) | None => (self.process(line, &captured), true),
             };
+            // The stand takes nothing past the deadline: its hand-off is
+            // read here, at the request's arrival — a bracket's start only
+            // the day the stand takes an answer past it (ADR-0047 § Owed).
+            let handed = timeline.now;
             answer(
                 timeline,
                 line,
                 attempt,
                 answered.then(|| arrived.saturating_add(back)),
                 deadline,
+                handed,
                 Said {
                     judgement: if answered {
                         judgement
@@ -978,6 +1033,7 @@ impl Handler for Stand<'_> {
                     },
                     after: None,
                     code: None,
+                    conduct: Conduct::default(),
                 },
             );
         }

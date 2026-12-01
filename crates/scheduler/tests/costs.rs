@@ -19,7 +19,7 @@ use ascetic_ddd_command_log::validate::{Kept, Peaks};
 use ascetic_ddd_scheduler::fits;
 use ascetic_ddd_scheduler::journal::JOURNAL_VERSION;
 use ascetic_ddd_scheduler::machine::{self, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, Run, run_streaming};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_streaming};
 use fixture::*;
 
 /// The system allocator, counting the bytes it holds and their peak.
@@ -232,6 +232,7 @@ fn costs(
                     .collect(),
             )
         },
+        conduct: Conduct::default(),
     };
     let before = NOW.load(Relaxed);
     PEAK.store(before, Relaxed);

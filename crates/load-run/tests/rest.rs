@@ -907,7 +907,7 @@ use ascetic_ddd_faker::{Key, Seed};
 use ascetic_ddd_load_run::carrier::Carrier;
 use ascetic_ddd_load_run::stamps::Attempt;
 use ascetic_ddd_scheduler::machine::{Captured, Judgement};
-use ascetic_ddd_scheduler::sim::{self, run_reading};
+use ascetic_ddd_scheduler::sim::{self, Conduct, run_reading};
 use common::{Script, Scripted};
 
 const ATTEMPTS: u32 = 16;
@@ -966,12 +966,26 @@ fn rest_script(
             (Judgement::NotTaken, n) if n > 0 => Some(n * 1_000_000),
             _ => None,
         };
+        // A REST step's conduct is REST's (`Looks`): an earlier look at
+        // D − J/2, the closing one at D + 1, the hand-off decorated; the
+        // scripted steps' drawn (K2b-7e-6b-2d-1).
+        let j = header.profile.jitter;
+        let conduct = if over_rest(r) {
+            Conduct {
+                looked: Some(-i64::try_from(j / 2).unwrap_or(i64::MAX)),
+                closing: 1,
+                decorated: true,
+            }
+        } else {
+            common::conduct(&k.child("conduct"), j)
+        };
         sim::Attempt {
             code: None,
             after,
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
             judgement,
+            conduct,
         }
     }
 }
@@ -1394,15 +1408,21 @@ impl Clock for Lagging {
     }
 }
 
-/// A call at 0, its deadline 10,000, J 2,000: the looks due at 9,000 and
-/// 10,001, `lags` putting them off, the stub answering at `answer`.
-fn looked(lags: &[(u64, u64)], answer: Answer) -> Vec<Line> {
+/// The header of [`looked`]'s call: its deadline 10,000, J 2,000.
+fn looked_header() -> Header {
     let mut header = rest_header();
     header.profile.jitter = 2_000;
     header
         .operations
         .iter_mut()
         .for_each(|o| o.timeout = 10_000);
+    header
+}
+
+/// A call at 0, its deadline 10,000, J 2,000: the looks due at 9,000 and
+/// 10,001, `lags` putting them off, the stub answering at `answer`.
+fn looked(lags: &[(u64, u64)], answer: Answer) -> Vec<Line> {
+    let header = looked_header();
     let records = [call("read", 1, 0, 0, 0)];
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -1506,6 +1526,45 @@ fn a_late_answer_carries_where_it_was_not() {
     );
     // In time, no bracket.
     assert_eq!(found(&looked(&[(10_001, 5_000)], at(9_500))), None);
+    // On time, the closing look at 10,001 takes an answer in by then,
+    // absent since the early look (K2b-7e-6b-2d-1); one later it leaves.
+    assert_eq!(
+        found(&looked(&[], at(10_001))),
+        Some((10_001, bracket(9_000, 10_000)))
+    );
+    assert_eq!(found(&looked(&[], at(10_002))), None);
+    assert_eq!(found(&looked(&[], at(10_000))), None);
+}
+
+/// K2b-7e-6b-2d-1: REST's conduct past the deadline is a value of `sim`'s —
+/// an earlier look at D − J/2, the closing one at D + 1, the hand-off
+/// decorated: answered at the deadline, a microsecond past it and two, the
+/// shell's journal `sim`'s line for line.
+#[test]
+fn rest_s_conduct_past_the_deadline_is_a_value_of_sim_s() {
+    let header = looked_header();
+    let records = [call("read", 1, 0, 0, 0)];
+    for t in [10_000, 10_001, 10_002] {
+        let shelled = looked(&[], ok(t, 0));
+        let script = move |_: u64, _: u32, _: &Record| sim::Attempt {
+            sent_after: 0,
+            answer_after: Some(t),
+            judgement: Judgement::Expected(vec![]),
+            after: None,
+            code: None,
+            conduct: Conduct {
+                looked: Some(-1_000),
+                closing: 1,
+                decorated: true,
+            },
+        };
+        let ran = run_reading(header.clone(), &records, W, &|_| 0, &script).unwrap();
+        assert_eq!(
+            projected(&ran.journal),
+            projected(&shelled),
+            "answered at {t}"
+        );
+    }
 }
 
 use ascetic_ddd_command_log::record::{Field, Hole, Safety, TimeBase, TimeRendering, Value};

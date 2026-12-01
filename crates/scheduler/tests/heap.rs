@@ -23,7 +23,7 @@ use ascetic_ddd_command_log::record::{Header, On, Record, Value};
 use ascetic_ddd_command_log::validate::NoHost;
 use ascetic_ddd_faker::{Key, Seed};
 use ascetic_ddd_scheduler::machine::{Captured, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, Run, run_streaming};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_streaming};
 use fixture::*;
 
 /// The system allocator, counting the bytes it holds and their peak.
@@ -149,6 +149,7 @@ fn script(line: u64, attempt: u32, r: &Record) -> Attempt {
         sent_after: draw("sent", 100),
         answer_after: Some(200 + draw("answer", 1_000)),
         judgement,
+        conduct: Conduct::default(),
     }
 }
 

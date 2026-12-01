@@ -20,7 +20,7 @@ use ascetic_ddd_command_log::record::{
 };
 use ascetic_ddd_command_log::validate::{NoHost, holes};
 use ascetic_ddd_scheduler::machine::{Captured, End, Entry, Input, Judgement, Skip};
-use ascetic_ddd_scheduler::sim::{Attempt, Run, run_reading};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_reading};
 use fixture::*;
 use serde_json::{Value as Json, json};
 
@@ -99,6 +99,7 @@ fn answered(sent: u64, after: Option<u64>, judgement: Judgement) -> Attempt {
         sent_after: sent,
         answer_after: after,
         judgement,
+        conduct: Conduct::default(),
     }
 }
 

@@ -16,7 +16,7 @@ use ascetic_ddd_scheduler::machine::{
     Captured, Critical, End, Entry, GRACE, Input, Judgement, Machine, Output, Seen, Skip,
 };
 use ascetic_ddd_scheduler::order::Ordered;
-use ascetic_ddd_scheduler::sim::{Attempt, run};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, run};
 use fixture::*;
 
 /// A group's update, writing its ETag.
@@ -69,6 +69,7 @@ fn expected_after(latency: u64) -> impl Fn(u64, u32, &Record) -> Attempt {
         sent_after: 0,
         answer_after: Some(latency),
         judgement: Judgement::Expected(captures(r)),
+        conduct: Conduct::default(),
     }
 }
 
@@ -118,6 +119,7 @@ fn scripted(line: u64, attempt: u32, r: &Record) -> Attempt {
         sent_after: k.child("sent").unit().raw() % 200,
         answer_after: Some(k.child("answer").unit().raw() % 2_000),
         judgement: Judgement::Expected(captures(r)),
+        conduct: Conduct::default(),
     }
 }
 
@@ -181,6 +183,7 @@ fn a_dependency_is_met_by_its_strength() {
         sent_after: if line == 2 { 50 } else { 0 },
         answer_after: Some(if line == 2 { 100 } else { 0 }),
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     };
     let sent = run(header(), &after_a(On::Sent), W, &slow).unwrap();
     assert_eq!(entry(&sent.entries, 3).intended, 50);
@@ -194,6 +197,7 @@ fn a_dependency_is_met_by_its_strength() {
         sent_after: 0,
         answer_after: Some(100),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let skipped = run(header(), &after_a(On::Expected), W, &refused).unwrap();
     assert_eq!(
@@ -239,6 +243,7 @@ fn a_barrier_waits_for_its_members_by_prefix() {
         sent_after: 0,
         answer_after: Some(if line == 2 { 500 } else { 0 }),
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &records, W, &script).unwrap();
     let h = entry(&ran.entries, 4);
@@ -291,6 +296,7 @@ fn a_stale_read_takes_its_producer_s_value() {
                 })
                 .collect(),
         ),
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &[w0, w1, stale], W, &by_line).unwrap();
     let (_, _, _, captured) = ran.dispatches.iter().find(|d| d.1 == 4).unwrap();
@@ -316,6 +322,7 @@ fn an_attempt_is_resent_by_its_safety() {
             } else {
                 Judgement::Expected(vec![])
             },
+            conduct: Conduct::default(),
         }
     };
     let ends = |safety: Safety, j: Judgement| {
@@ -360,6 +367,7 @@ fn a_resend_waits_and_never_crowds_its_deadline() {
             } else {
                 Judgement::Expected(vec![])
             },
+            conduct: Conduct::default(),
         }
     };
     let second = |safety: Safety, timeout: u64, jitter: u64, j: Judgement, after: Option<u64>| {
@@ -599,6 +607,7 @@ fn a_skip_names_the_dependency_that_failed_first() {
         sent_after: 0,
         answer_after: Some(if line == 2 { 500 } else { 100 }),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &[a, b, c], 0, &refused).unwrap();
     assert_eq!(
@@ -618,6 +627,7 @@ fn polls_keep_to_their_grid() {
         sent_after: 0,
         answer_after: Some(0),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &[r], W, &not_yet).unwrap();
     let at: Vec<u64> = ran.dispatches.iter().map(|d| d.0).collect();
@@ -638,6 +648,7 @@ fn an_observation_read_late_polls_on_its_plan_s_grid() {
         sent_after: 0,
         answer_after: Some(0),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let polls = |read: u64| {
         let r = polling(1, 0, 0, 100, 1_000);
@@ -661,6 +672,7 @@ fn observations_read_late_together_keep_their_own_grids() {
         sent_after: 0,
         answer_after: Some(0),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let records = [polling(1, 0, 0, 100, 1_000), polling(2, 0, 50, 100, 1_000)];
     // Both read at 620: a line is read at `at − L + lag`.
@@ -713,6 +725,7 @@ fn a_holder_is_skipped_by_a_member_failed_past_the_prefix() {
         } else {
             Judgement::Expected(vec![])
         },
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &records, 0, &script).unwrap();
     let h = entry(&ran.entries, 4);
@@ -739,6 +752,7 @@ fn a_late_wake_ends_its_step_as_it_stands() {
         } else {
             Judgement::Expected(vec![])
         },
+        conduct: Conduct::default(),
     };
     let j = 5;
     // Answered at 10, the resend due at 110: the deadline J + 1 past it.
@@ -762,6 +776,7 @@ fn a_late_wake_ends_its_step_as_it_stands() {
         sent_after: 0,
         answer_after: Some(10),
         judgement: Judgement::Unexpected,
+        conduct: Conduct::default(),
     };
     let poll = polling(1, 0, 0, 1_000, 2_500);
     let late = |w: u64| if w == 1_000 { 1_600 } else { 0 };
@@ -812,6 +827,7 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
             } else {
                 Judgement::Unexpected
             },
+            conduct: Conduct::default(),
         };
         let ran = run(header(), &records, ahead, &script).unwrap();
         let h = entry(&ran.entries, 4);
@@ -847,6 +863,7 @@ fn a_skip_s_cause_is_the_first_failure_the_machine_processed() {
         } else {
             Judgement::Expected(vec![])
         },
+        conduct: Conduct::default(),
     };
     let ran = run(header(), &records, W, &script).unwrap();
     let dd = entry(&ran.entries, 4);
@@ -875,6 +892,7 @@ fn a_skip_is_never_before_its_own_read() {
         } else {
             Judgement::Expected(vec![])
         },
+        conduct: Conduct::default(),
     };
     // Polled at 1,000 and 2,000, its next capped at its deadline 2,500 and
     // taken at 2,900.

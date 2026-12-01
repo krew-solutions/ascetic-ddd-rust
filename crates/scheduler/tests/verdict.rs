@@ -18,7 +18,7 @@ use std::sync::Arc;
 use ascetic_ddd_command_log::record::{Dep, Header, On, Record, Safety, StepId};
 use ascetic_ddd_scheduler::journal::{self, Ended, JOURNAL_VERSION, Line, Reader, Writer};
 use ascetic_ddd_scheduler::machine::{Input, Judgement, MACHINE_REVISION, Machine, Output};
-use ascetic_ddd_scheduler::sim::{Attempt, run_waking_late};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, run_waking_late};
 use ascetic_ddd_scheduler::verdict::{Class, FOLD_REVISION, Folded, Log, Verdict, Void, fold};
 use fixture::*;
 
@@ -152,6 +152,7 @@ fn answer(sent_after: u64, answer_after: Option<u64>, judgement: Judgement) -> A
         sent_after,
         answer_after,
         judgement,
+        conduct: Conduct::default(),
     }
 }
 

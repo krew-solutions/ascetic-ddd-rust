@@ -18,7 +18,7 @@ use ascetic_ddd_command_log::validate::{NoHost, holes};
 use ascetic_ddd_faker::{Key, Seed};
 use ascetic_ddd_scheduler::journal;
 use ascetic_ddd_scheduler::machine::{Captured, End, Judgement};
-use ascetic_ddd_scheduler::sim::{Attempt, run_judging, run_reading};
+use ascetic_ddd_scheduler::sim::{Attempt, Conduct, run_judging, run_reading};
 use fixture::*;
 
 /// The reference's script (`tests/reference.rs`): mostly expected, refusals
@@ -56,6 +56,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
             judgement,
+            conduct: Conduct::default(),
         }
     }
 }
@@ -78,6 +79,7 @@ fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
                 })
                 .collect(),
         ),
+        conduct: Conduct::default(),
     }
 }
 

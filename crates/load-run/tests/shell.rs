@@ -24,7 +24,7 @@ use ascetic_ddd_load_run::source::{LineSource, Records};
 use ascetic_ddd_load_run::stamps::{Attempt, Harness};
 use ascetic_ddd_scheduler::journal;
 use ascetic_ddd_scheduler::machine::{Captured, Judgement, Seen};
-use ascetic_ddd_scheduler::sim::{self, run_judging, run_reading};
+use ascetic_ddd_scheduler::sim::{self, Conduct, run_judging, run_reading};
 use fixture::*;
 
 mod common;
@@ -145,6 +145,7 @@ fn script(
             sent_after: draw("sent", 300),
             answer_after: (draw("silent", 30) != 0).then(|| draw("answer", 3_000)),
             judgement,
+            conduct: Conduct::default(),
         }
     }
 }
@@ -166,11 +167,51 @@ fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> sim::Attempt + S
                 })
                 .collect(),
         ),
+        conduct: Conduct::default(),
+    }
+}
+
+/// What a differential reached of the fold's rule over an answer found past
+/// its deadline (ADR-0047 decision 17, K2b-7e-6b-2d): by whether it was known
+/// absent before its deadline, then whether it was found within J of that
+/// instant; and how many of them were judged after they arrived.
+#[derive(Debug, Default)]
+struct Reach {
+    cells: [[u64; 2]; 2],
+    judged: u64,
+}
+
+impl Reach {
+    fn count(&mut self, journal: &[journal::Line], jitter: u64, judging: &dyn Fn(u64, u32) -> u64) {
+        for l in journal {
+            if let journal::Line::Answer(a) = l
+                && let Some(f) = a.found
+            {
+                let before = f.absent < f.deadline;
+                let wide = a.at.saturating_sub(f.absent) > jitter;
+                self.cells[usize::from(before)][usize::from(wide)] += 1;
+                if judging(a.line, a.attempt) > 0 {
+                    self.judged += 1;
+                }
+            }
+        }
+    }
+
+    /// Every cell of the rule reached.
+    fn whole(&self) -> bool {
+        self.cells.iter().flatten().all(|&n| n > 0)
     }
 }
 
 /// The shell's journal and `sim`'s, line for line.
-fn same(name: &str, header: &Header, records: &[Record], read_ahead: u64, s: Arc<Script>) -> usize {
+fn same(
+    name: &str,
+    header: &Header,
+    records: &[Record],
+    read_ahead: u64,
+    s: Arc<Script>,
+    reach: &mut Reach,
+) -> usize {
     let ran = run_reading(header.clone(), records, read_ahead, &|_| 0, &*s).unwrap();
     let shelled = shell(header, records, read_ahead, Scripted::new(s))
         .unwrap_or_else(|e| panic!("{name}/{read_ahead}: {e}"));
@@ -184,13 +225,19 @@ fn same(name: &str, header: &Header, records: &[Record], read_ahead: u64, s: Arc
         );
     }
     assert_eq!(shelled.held, ran.left, "{name}/{read_ahead}: cells held");
+    reach.count(&ran.journal, header.profile.jitter, &|_, _| 0);
     ran.journal.len()
 }
 
+/// K2b-7e-6b-2d-1: the seeded scripts' carriers take answers past the
+/// deadline as their drawn conduct says, the shell's journal still `sim`'s —
+/// every cell of the fold's rule over an answer found past its deadline
+/// reached.
 #[test]
 fn the_shell_journals_what_sim_journals() {
     let mut runs = 0;
     let mut lines = 0;
+    let mut reach = Reach::default();
     for (name, records) in fixture::corpus::logs() {
         let mut cases = vec![(name.clone(), fixture::corpus::corpus_header())];
         if name.matches('-').count() == 1 {
@@ -201,22 +248,70 @@ fn the_shell_journals_what_sim_journals() {
             if !report.violations.is_empty() {
                 continue;
             }
+            let j = header.profile.jitter;
             let scripts: Vec<(String, Arc<Script>)> = vec![
-                (format!("{name}/1"), Arc::new(script(1, &name))),
-                (format!("{name}/2"), Arc::new(script(2, &name))),
-                (format!("{name}/3"), Arc::new(script(3, &name))),
+                (
+                    format!("{name}/1"),
+                    common::conducted(Arc::new(script(1, &name)), 1, &name, j),
+                ),
+                (
+                    format!("{name}/2"),
+                    common::conducted(Arc::new(script(2, &name)), 2, &name, j),
+                ),
+                (
+                    format!("{name}/3"),
+                    common::conducted(Arc::new(script(3, &name)), 3, &name, j),
+                ),
                 (format!("{name}/at"), Arc::new(at_deadline(header.clone()))),
             ];
             for (name, s) in scripts {
                 for read_ahead in [0, W / 2, header.read_ahead] {
-                    lines += same(&name, &header, &records, read_ahead, s.clone());
+                    lines += same(&name, &header, &records, read_ahead, s.clone(), &mut reach);
                     runs += 1;
                 }
             }
         }
     }
     assert!(runs > 300, "{runs} runs");
-    eprintln!("{runs} runs, {lines} journal lines equal");
+    assert!(reach.whole(), "{reach:?}");
+    eprintln!("{runs} runs, {lines} journal lines equal; {reach:?}");
+}
+
+/// K2b-7e-6b-2d-1: a look's instant — an answer that comes at it is found by
+/// it, not seen absent there: the scripted carrier's bracket `sim`'s on
+/// either side of an earlier look past the deadline and at it, line for line.
+#[test]
+fn an_answer_at_its_look_s_instant_is_found_by_it() {
+    let header = fixture::header();
+    let records = [call("read", 1, 0, 0, 0)];
+    let deadline = ascetic_ddd_command_log::plan::timeout(&header, &records[0].action);
+    // An earlier look 5 µs past the deadline, the closing one at 10.
+    for (past, absent) in [(4, 0), (5, 0), (6, deadline + 5)] {
+        let s: Arc<Script> = Arc::new(move |_, _, _: &Record| sim::Attempt {
+            sent_after: 0,
+            answer_after: Some(deadline + past),
+            judgement: Judgement::Expected(vec![]),
+            after: None,
+            code: None,
+            conduct: Conduct {
+                looked: Some(5),
+                closing: 10,
+                decorated: false,
+            },
+        });
+        let ran = run_reading(header.clone(), &records, W, &|_| 0, &*s).unwrap();
+        let shelled = shell(&header, &records, W, Scripted::new(s)).unwrap();
+        assert_eq!(ran.journal, shelled.journal, "answered {past} µs past");
+        let found = ran.journal.iter().find_map(|l| match l {
+            journal::Line::Answer(a) => a.found.map(|f| (a.at, f.absent)),
+            _ => None,
+        });
+        assert_eq!(
+            found,
+            Some((deadline + past, absent)),
+            "answered {past} µs past"
+        );
+    }
 }
 
 /// Each answer judged a drawn time after it arrives — none for a quarter of
@@ -242,9 +337,13 @@ fn same_judging(
     read_ahead: u64,
     s: Arc<Script>,
     judging: Arc<dyn Fn(u64, u32) -> u64 + Send + Sync>,
+    reach: &mut Reach,
 ) -> usize {
     let ran = run_judging(header.clone(), records, read_ahead, &|_| 0, &*judging, &*s).unwrap();
-    let carrier = Scripted { script: s, judging };
+    let carrier = Scripted {
+        script: s,
+        judging: judging.clone(),
+    };
     let shelled = shell(header, records, read_ahead, carrier)
         .unwrap_or_else(|e| panic!("{name}/{read_ahead}: {e}"));
     if let Some(i) = (0..ran.journal.len().max(shelled.journal.len()))
@@ -267,6 +366,7 @@ fn same_judging(
         );
     }
     assert_eq!(shelled.held, ran.left, "{name}/{read_ahead}: cells held");
+    reach.count(&ran.journal, header.profile.jitter, &*judging);
     ran.journal.len()
 }
 
@@ -277,6 +377,7 @@ fn same_judging(
 fn the_shell_journals_what_sim_journals_while_judging() {
     let mut runs = 0;
     let mut lines = 0;
+    let mut reach = Reach::default();
     for (name, records) in fixture::corpus::logs() {
         let header = fixture::corpus::corpus_header();
         let (report, _) = run_bounded(header.clone(), &records, &NoHost, 1_000);
@@ -284,7 +385,12 @@ fn the_shell_journals_what_sim_journals_while_judging() {
             continue;
         }
         for seed in [1, 2] {
-            let s: Arc<Script> = Arc::new(script(seed, &name));
+            let s = common::conducted(
+                Arc::new(script(seed, &name)),
+                seed,
+                &name,
+                header.profile.jitter,
+            );
             let j = Arc::new(judging(seed, &name));
             for read_ahead in [0, header.read_ahead] {
                 lines += same_judging(
@@ -294,12 +400,17 @@ fn the_shell_journals_what_sim_journals_while_judging() {
                     read_ahead,
                     s.clone(),
                     j.clone(),
+                    &mut reach,
                 );
                 runs += 1;
             }
         }
     }
     assert!(runs > 100, "{runs} runs");
+    // Answers found past their deadline judged after they arrived, under
+    // the floor (K2b-7e-6b-2d-1).
+    assert!(reach.judged > 0, "{reach:?}");
+    eprintln!("{reach:?}");
     // At no judging, the judging run is the reading run.
     let (name, records) = fixture::corpus::logs().into_iter().next().unwrap();
     let header = fixture::corpus::corpus_header();
@@ -322,8 +433,16 @@ fn a_line_after_an_idle_gap_is_read_on_time() {
         sent_after: 5,
         answer_after: Some(20),
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     });
-    same("idle gap", &header, &records, W, quick.clone());
+    same(
+        "idle gap",
+        &header,
+        &records,
+        W,
+        quick.clone(),
+        &mut Reach::default(),
+    );
     let ran = shell(&header, &records, W, Scripted::new(quick)).unwrap();
     let read = ran.journal.iter().find_map(|l| match l {
         journal::Line::Read(r) if r.line == 3 => Some(r.at),
@@ -609,6 +728,7 @@ fn stress<C: Clock>(make: impl Fn(u64) -> C, seeds: u64, calls: u64) {
                     1 => Judgement::Unexpected,
                     _ => Judgement::Expected(vec![]),
                 },
+                conduct: Conduct::default(),
             }
         });
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -722,6 +842,7 @@ fn an_answer_being_judged_holds_the_machine_s_own_work() {
         sent_after: 0,
         answer_after: Some(100),
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     });
     let carrier = Scripted {
         script: quick,
@@ -1259,6 +1380,7 @@ fn a_log_failing_mid_run_stops_it() {
             sent_after: 5,
             answer_after: Some(20),
             judgement: Judgement::Expected(vec![]),
+            conduct: Conduct::default(),
         });
         let ran = shell_from(&header(), source, W, Scripted::new(quick)).unwrap();
         assert_eq!(ran.running, 0);
@@ -1602,6 +1724,7 @@ fn a_source_with_no_runtime_stops_the_run_at_its_dispatch() {
         sent_after: 5,
         answer_after: Some(20),
         judgement: Judgement::Expected(vec![]),
+        conduct: Conduct::default(),
     });
     let (stop, _) = stopped(shell(&header(), &records, W, Scripted::new(quick)).unwrap());
     assert!(
@@ -1708,6 +1831,7 @@ fn capturing(taken: impl Fn(&Record) -> Vec<Captured> + Send + Sync + 'static) -
         sent_after: 5,
         answer_after: Some(20),
         judgement: Judgement::Expected(taken(r)),
+        conduct: Conduct::default(),
     }))
 }
 
