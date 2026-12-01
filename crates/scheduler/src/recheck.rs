@@ -152,6 +152,11 @@ pub const PARTS_11: [Row; 27] = {
     rows
 };
 
+/// Version 12's table (K2b-7e-6b-3), its data file `schema/parts-12.json`:
+/// version 11's rows, its rules version 10's — the journal's line grew, no
+/// part moved.
+pub const PARTS_12: [Row; 27] = PARTS_11;
+
 /// Every code a refusal of version 10's rules gives, in the order the rules
 /// are checked.
 pub const WHYS_10: [&str; 17] = [
@@ -199,6 +204,7 @@ pub fn admission(version: u32, catch_up: u32, a: &Admission) -> Result<(), &'sta
     match version {
         10 => rules_10(&PARTS_10, catch_up, a),
         11 => rules_10(&PARTS_11, catch_up, a),
+        12 => rules_10(&PARTS_12, catch_up, a),
         _ => Err("admission_version"),
     }
 }

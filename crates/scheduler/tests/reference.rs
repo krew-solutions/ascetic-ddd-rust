@@ -247,6 +247,11 @@ const JOURNALS: &[(u32, u32, &str)] = &[
         6,
         "a71b47e842e5b559fb99910d957cc37c1089dcf2b002f733081130d9ed87b60f",
     ),
+    (
+        12,
+        6,
+        "2964f6ecb4e6b38808a23e6715063ad7744b750a11b29f34eba86ed30dc772ec",
+    ),
 ];
 
 /// What the fold decided of the differential's runs, the digest of their
@@ -365,6 +370,12 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         11,
         6,
         8,
+        "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
+    ),
+    (
+        12,
+        6,
+        9,
         "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
     ),
 ];

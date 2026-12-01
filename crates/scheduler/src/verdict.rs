@@ -27,8 +27,11 @@ use crate::machine::Line as Number;
 
 /// What the fold decides, as a number: raised whenever the classes or the
 /// verdict it gives a journal change, which the goldens' and the differential's
-/// classes pin beside it.
-pub const FOLD_REVISION: u32 = 8;
+/// classes pin beside it. Revision 9 (ADR-0047 decision 23's step 3b,
+/// K2b-7e-6b-3): an answer's arrival read — no later than its judgement, a
+/// taken one sent before it and by its deadline, a resend's licence and wake
+/// from it; a skip at the later of its cause's end and its own read.
+pub const FOLD_REVISION: u32 = 9;
 
 /// A line's class (decision 14), by precedence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -233,6 +236,9 @@ struct First {
     unstarted: bool,
     /// Steps ended by a censor, their late answer not yet found.
     censors: BTreeMap<Number, Censor>,
+    /// The steps ended failed at the latest end's instant: a skip past its
+    /// own read is at its cause's end (decision 23's step 3b, amended 7).
+    failed_now: (u64, Vec<Number>),
 }
 
 impl First {
@@ -460,6 +466,10 @@ impl First {
                 }
             }
             Line::Answer(a) => {
+                // Version 12: an answer arrives no later than it is judged.
+                if a.arrived > a.at {
+                    return Err(incoherent(a.line, "an answer judged before it arrived"));
+                }
                 if let Some(u) = &a.unsent {
                     return self.unsent(a, u);
                 }
@@ -482,8 +492,21 @@ impl First {
                         if a.censored && a.at != lv.last_deadline {
                             return Err(incoherent(a.line, "a censor off its deadline"));
                         }
+                        // An answer taken in time arrived by its deadline,
+                        // after its bytes left (decision 23's step 3b).
+                        if !a.censored
+                            && (a.arrived > lv.last_deadline
+                                || lv.last_sent.is_some_and(|s| s > a.arrived))
+                        {
+                            return Err(incoherent(
+                                a.line,
+                                "an answer taken past its deadline, or before its bytes left",
+                            ));
+                        }
                         lv.taken = Some(a.judged);
-                        lv.answered = Some((a.attempt, a.at, a.after));
+                        // What it says of the system is read at its arrival:
+                        // a resend's licence and wake.
+                        lv.answered = Some((a.attempt, a.arrived, a.after));
                         lv.censored = a.censored;
                         Ok(())
                     }
@@ -668,8 +691,20 @@ impl First {
             return Err(incoherent(e.line, "an end against its answers"));
         }
         let failed = |b: Option<u8>| b.is_some_and(|b| !matches!(b & END, 0 | EXPECTED));
+        // Fold 9: a skip at the later of its cause's end and its own read —
+        // past its read, its cause ended failed at its instant.
+        let at_cause = |c: Number| {
+            e.at == e.read
+                || (e.at > e.read && self.failed_now.0 == e.at && self.failed_now.1.contains(&c))
+        };
         match e.end {
             End::Skipped(Skip::Dependency(d)) => {
+                if !at_cause(d) {
+                    return Err(incoherent(
+                        e.line,
+                        "a skip off its cause's end and its read",
+                    ));
+                }
                 if !lv.deps.contains(&(On::Expected, d)) || !failed(self.byte(d)) {
                     return Err(incoherent(
                         e.line,
@@ -678,6 +713,12 @@ impl First {
                 }
             }
             End::Skipped(Skip::Member(m)) => {
+                if !at_cause(m) {
+                    return Err(incoherent(
+                        e.line,
+                        "a skip off its cause's end and its read",
+                    ));
+                }
                 if !First::read_before(m, e.line) || !failed(self.byte(m)) {
                     return Err(incoherent(
                         e.line,
@@ -755,6 +796,12 @@ impl First {
             );
         }
         self.mark(e.line, byte);
+        if !matches!(byte & END, 0 | EXPECTED) {
+            if self.failed_now.0 != e.at {
+                self.failed_now = (e.at, Vec::new());
+            }
+            self.failed_now.1.push(e.line);
+        }
         if e.fault {
             self.owed = Some(e.line);
         }
@@ -985,6 +1032,7 @@ where
         bytes: Vec::new(),
         live: BTreeMap::new(),
         censors: BTreeMap::new(),
+        failed_now: (0, Vec::new()),
         next: 2,
         owed: None,
         fault: None,

@@ -38,7 +38,10 @@ pub const ENDED_CELL: u64 = 1_216;
 /// The bytes a step not ended holds at most beside its record: its cell, its
 /// wake, its attempt's three inputs in flight — a send, an arrival, a
 /// judgement —, its share of the outputs of a burst released at one instant.
-pub const LIVE_CELL: u64 = 2_944;
+/// Re-derived at journal 12 (ADR-0047 K2b-7e-6b-3) by its rule on the worst
+/// live row, 1,855 B a step (`tests/costs.rs`): 1.3 times it, a multiple of
+/// 64.
+pub const LIVE_CELL: u64 = 2_432;
 /// The bytes a barrier key holds at most beside its own bytes: its summary
 /// and its map node.
 pub const BARRIER: u64 = 768;

@@ -27,13 +27,15 @@ pub mod memory;
 pub mod sample;
 
 /// The version a reader accepts and a writer writes: exactly this one.
-pub const JOURNAL_VERSION: u32 = 11;
+/// Version 12 (ADR-0047 decision 23's step 3b, K2b-7e-6b-3): an answer
+/// carries its arrival beside its judgement.
+pub const JOURNAL_VERSION: u32 = 12;
 
 /// The byte form's identity: the SHA-256 of the golden journal
 /// (`golden/journal.jsonl`, [`sample`]), which holds every line and variant. A
 /// change to how any line is written changes the golden journal, and so this,
 /// in the same edit.
-pub const JOURNAL: &str = "a399c61b51f70cad98226697994049e57de15319fc5dc32b5b44a2323de837ae";
+pub const JOURNAL: &str = "66051584d0e319ec808680c39d7425bf33117f6b8374332ac9eff62709583c43";
 
 /// A journal's line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -977,9 +979,14 @@ pub enum Ignored {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Answer {
-    /// When, as its handler stamped it.
+    /// When, as its handler stamped it: its judgement's instant.
     #[serde(with = "u64s")]
     pub at: u64,
+    /// When it arrived (version 12, ADR-0047 decision 23): what it says of
+    /// the system is read here, its judgement at `at`; a censor's and a
+    /// closing report's are their own instants.
+    #[serde(with = "u64s")]
+    pub arrived: u64,
     /// Its step's line.
     #[serde(with = "u64s")]
     pub line: Number,
@@ -1494,7 +1501,7 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
             attempt,
             judgement,
             seen,
-            arrived: _,
+            arrived,
         } => {
             let ignored = outputs.iter().find_map(|o| match o {
                 Output::Ignored {
@@ -1520,6 +1527,7 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
             };
             Some(Line::Answer(Answer {
                 at,
+                arrived: *arrived,
                 line: *line,
                 attempt: *attempt,
                 judged,
@@ -1538,7 +1546,7 @@ fn input_line(at: u64, input: &Input, outputs: &[Output]) -> Option<Line> {
             }))
         }
         // An arrival has no line of its own: its instant goes on its
-        // answer's line, from journal 12 (K2b-7e-6b-3).
+        // answer's line (version 12, K2b-7e-6b-3).
         Input::Arrived { .. } | Input::Wake => None,
     }
 }
@@ -2037,6 +2045,7 @@ impl Heap {
     fn answer(&mut self, a: &Answer) {
         let Answer {
             at: _,
+            arrived: _,
             line: _,
             attempt: _,
             judged: _,

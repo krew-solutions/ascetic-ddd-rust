@@ -1,8 +1,8 @@
-{"header":{"journal":11,"machine":6,"source":"verdict","log":"bbc0b67a3438dea1617803beeb7b4001172544f034714218b670746c4a167cd4","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
+{"header":{"journal":12,"machine":6,"source":"verdict","log":"bbc0b67a3438dea1617803beeb7b4001172544f034714218b670746c4a167cd4","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
 {"read":{"at":"0","line":"2","key":{"kind":"device","scope":"Bw==","label":"read","n":0},"action":"rest","safety":"not_taken","cause":null,"after":[],"planned":"0","refusal":false}}
 {"released":{"at":"0","line":"2","intended":"0","released":"0","deadline":"310"}}
 {"dispatch":{"at":"0","line":"2","attempt":1,"deadline":"310","due":"0"}}
 {"sent":{"at":"0","line":"2","attempt":1,"decorated":"0","handed":"0","connected":"0","lag":"0"}}
-{"answer":{"at":"10","line":"2","attempt":1,"judged":"not_taken","captured":[],"ignored":null,"status":null,"code":null,"after":null,"censored":false,"found":null,"unsent":null}}
+{"answer":{"at":"10","arrived":"10","line":"2","attempt":1,"judged":"not_taken","captured":[],"ignored":null,"status":null,"code":null,"after":null,"censored":false,"found":null,"unsent":null}}
 {"end":{"at":"10","line":"2","end":"unexpected","read":"0","ready":"0","intended":"0","released":"0","dispatched":"0","sent":"0","ended":"10","attempts":1,"critical":null,"bound":[],"fault":false,"wake":null}}
-{"trailer":{"events":"6","steps":"1","sha256":"b578a8a38302a4999274d67a9f6ba3ba9e7ec8d02af674005ed3e201ac1b0d5c"}}
+{"trailer":{"events":"6","steps":"1","sha256":"e8cc8c12241297a6a954e6439c11e3c5f7334e8221ab9f8651262961e6262944"}}

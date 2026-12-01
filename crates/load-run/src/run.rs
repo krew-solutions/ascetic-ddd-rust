@@ -163,7 +163,9 @@ pub const DESCRIPTORS_RESERVE: u64 = 16;
 /// carrier's parts (ADR-0047 decision 22): its task's own, its stamps, its
 /// inputs in flight — the shell's share, whatever carries it; held two-sided
 /// by `tests/costs.rs` against a carrier that holds nothing of its own.
-pub const ATTEMPT: u64 = 1_536;
+/// Re-derived at journal 12 (ADR-0047 K2b-7e-6b-3): the share counted with
+/// the records alike, 1,719 B, under the band's floor of 0.8.
+pub const ATTEMPT: u64 = 2_048;
 
 /// A captured hole's value as an attempt holds it (ADR-0047 decision 22,
 /// K2b-7e-2b-3a-3): the shell's copy the machine dispatches it with, at most

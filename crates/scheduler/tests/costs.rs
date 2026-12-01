@@ -17,7 +17,6 @@ use ascetic_ddd_command_log::record::{Header, Record};
 use ascetic_ddd_command_log::shape::{self, Shape};
 use ascetic_ddd_command_log::validate::{Kept, Peaks};
 use ascetic_ddd_scheduler::fits;
-use ascetic_ddd_scheduler::journal::JOURNAL_VERSION;
 use ascetic_ddd_scheduler::machine::{self, Judgement};
 use ascetic_ddd_scheduler::sim::{Attempt, Conduct, Run, run_streaming};
 use fixture::*;
@@ -544,9 +543,7 @@ fn the_machine_holds_no_more_than_fits_counts() {
     }
     // `LIVE_CELL`'s rule (fits.rs), on the worst live row: at least 1.2 times
     // its residue a step, and the row at least the floor of what is counted.
-    // The floor is 0.75; 0.65 while journal 11 keeps the constant K2b-7e-6b-2
-    // measured — the inputs made smaller under it (K2b-7e-6b-2b) — and journal
-    // 12 re-derives it, the relaxation ending with it (ADR-0047 § Owed).
+    // The floor is 0.75 (journal 12's constant, ADR-0047 K2b-7e-6b-3).
     let &(worst, each, peak, needed) = live
         .iter()
         .max_by_key(|(_, each, ..)| *each)
@@ -570,11 +567,7 @@ fn the_machine_holds_no_more_than_fits_counts() {
             fits::LIVE_CELL
         ));
     }
-    let floor = if JOURNAL_VERSION == 11 && fits::LIVE_CELL == 2_944 {
-        0.65
-    } else {
-        0.75
-    };
+    let floor = 0.75;
     if (peak as f64) < floor * needed as f64 {
         over.push(format!(
             "{worst}: {peak} B held, below {floor} of the {needed} counted"

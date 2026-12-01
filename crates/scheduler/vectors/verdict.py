@@ -27,7 +27,7 @@ def table(version):
 
 # Each version's part table (K2b-7e-2b-3e): the data files the fold's own
 # tables are held equal to.
-PARTS = {10: table(10), 11: table(11)}
+PARTS = {10: table(10), 11: table(11), 12: table(12)}
 
 
 class Incoherent(Exception):
@@ -194,7 +194,7 @@ def fault_class(v):
 
 # The journal version this definition reads (K2b-7e-2b-3d-3b): another's
 # rules are another's, so a journal of it is no case of this one.
-VERSION = 11
+VERSION = 12
 
 
 class Run:
@@ -382,6 +382,9 @@ class Run:
                     last_sent = u(v["at"]) if last_sent is None else last_sent
                     sent = u(v["at"]) if sent is None else sent
             elif kind == "answer":
+                # Version 12: an answer arrives no later than it is judged.
+                if u(v["arrived"]) > u(v["at"]):
+                    raise Incoherent("an answer judged before it arrived")
                 if v["unsent"] is not None:
                     raise Incoherent("a closing report before its step's end")
                 if v["found"] is not None:
@@ -394,8 +397,14 @@ class Run:
                         raise Incoherent("an answer taken from an attempt not out")
                     if v["censored"] and u(v["at"]) != deadline:
                         raise Incoherent("a censor not at its attempt's deadline")
+                    # Taken in time: arrived by its deadline, after its bytes left.
+                    if not v["censored"] and (
+                        u(v["arrived"]) > deadline or (last_sent is not None and last_sent > u(v["arrived"]))
+                    ):
+                        raise Incoherent("an answer taken past its deadline, or before its bytes left")
                     taken = v["judged"]
-                    answered = (v["attempt"], u(v["at"]), u(v["after"]))
+                    # What it says of the system is read at its arrival.
+                    answered = (v["attempt"], u(v["arrived"]), u(v["after"]))
                     censored = v["censored"]
                 elif v["attempt"] > attempts:
                     raise Incoherent("an answer of an attempt not dispatched")
@@ -432,6 +441,9 @@ class Run:
         if skip:
             why, d = skip
             failed = d in self.ends and end_kind(self.end(d)) != "expected" and self.ends[d][0] < ei
+            # Fold 9: a skip at the later of its cause's end and its own read.
+            if failed and why in ("dependency", "member") and u(e["at"]) != max(u(self.end(d)["at"]), u(e["read"])):
+                raise Incoherent("a skip off its cause's end and its read")
             if why == "dependency":
                 steps = [(x["step"]["on"], int(x["step"]["line"])) for x in r["after"] if "step" in x]
                 if ("expected", d) not in steps or not failed:

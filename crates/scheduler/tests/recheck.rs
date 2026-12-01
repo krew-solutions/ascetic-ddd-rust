@@ -9,11 +9,11 @@ mod admission;
 
 use admission::*;
 use ascetic_ddd_scheduler::journal::{self, Admission, Header, Part, Phase};
-use ascetic_ddd_scheduler::recheck::{self, PARTS_10, PARTS_11, Row, WHYS_10};
+use ascetic_ddd_scheduler::recheck::{self, PARTS_10, PARTS_11, PARTS_12, Row, WHYS_10};
 
 /// The versions version 10's rules serve (K2b-7e-2b-3e): each runs them
 /// over its own table, so that every census runs at each.
-const VERSIONS: [u32; 2] = [10, 11];
+const VERSIONS: [u32; 3] = [10, 11, 12];
 use ascetic_ddd_scheduler::verdict::{Log, Verdict, Void, fold};
 
 /// The table is its data file's, row by row.
@@ -23,6 +23,8 @@ fn the_table_is_its_data_file_s() {
     assert_eq!(ten, PARTS_10);
     let eleven: Vec<Row> = serde_json::from_str(include_str!("../schema/parts-11.json")).unwrap();
     assert_eq!(eleven, PARTS_11);
+    let twelve: Vec<Row> = serde_json::from_str(include_str!("../schema/parts-12.json")).unwrap();
+    assert_eq!(twelve, PARTS_12);
 }
 
 /// Consistent evidence passes whichever phase binds; a row matched by its

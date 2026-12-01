@@ -314,6 +314,7 @@ pub fn lines() -> Vec<Line> {
         }),
         Line::Answer(Answer {
             at: 5,
+            arrived: 5,
             line: 2,
             attempt: 1,
             judged: Judged::Expected,
@@ -347,6 +348,7 @@ pub fn lines() -> Vec<Line> {
     for (i, (judged, ignored, status, code, after)) in (6u64..).zip(judged) {
         lines.push(Line::Answer(Answer {
             at: i,
+            arrived: i,
             line: 3,
             attempt: 2,
             judged,
@@ -377,6 +379,7 @@ pub fn lines() -> Vec<Line> {
     for (i, refused_by) in (0u64..).zip(refusals) {
         lines.push(Line::Answer(Answer {
             at: i.saturating_add(9_500),
+            arrived: i.saturating_add(9_500),
             line: 3,
             attempt: 2,
             judged: Judged::Unknown,

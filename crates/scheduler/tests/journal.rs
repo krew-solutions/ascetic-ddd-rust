@@ -887,6 +887,32 @@ fn an_answer_journals_what_came_back() {
             .unwrap();
         assert_eq!((answer.status, answer.code, answer.after), journaled);
     }
+    // Version 12 (K2b-7e-6b-3): its arrival beside its judgement's instant —
+    // what the machine was told, the step's stamp apart.
+    let input = Input::Ended {
+        line: 2,
+        attempt: 1,
+        judgement: Judgement::Unexpected,
+        seen: Seen::default(),
+        arrived: 5,
+    };
+    let mut m = fresh();
+    m.step(
+        5,
+        Input::Arrived {
+            line: 2,
+            attempt: 1,
+        },
+    )
+    .unwrap();
+    let out = m.step(9, input.clone()).unwrap();
+    let answer = journal::events(9, &input, &out)
+        .find_map(|l| match l {
+            Line::Answer(a) => Some(a),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!((answer.arrived, answer.at), (5, 9));
 }
 
 /// Version 6's header, each side of its options and every shape, written and
@@ -966,8 +992,9 @@ fn a_rate_deviation_is_read_as_a_refusal() {
 #[test]
 fn a_sample_does_not_grow_a_line() {
     // K2b-7e-6b-0: by value — the channel prices a slot by it (load-run's
-    // `sink.rs`), so a field that grows it shows here, not only relatively.
-    assert_eq!(size_of::<Line>(), 216);
+    // `sink.rs`), so a field that grows it shows here, not only relatively;
+    // journal 12's `arrived` takes 8 bytes (K2b-7e-6b-3).
+    assert_eq!(size_of::<Line>(), 224);
     assert!(
         size_of::<Line>() <= size_of::<journal::Answer>() + 8,
         "a line of {} bytes, an answer's {}",

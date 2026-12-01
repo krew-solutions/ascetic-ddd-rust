@@ -1200,10 +1200,79 @@ fn broken_evidence_is_void() {
                 at_attempt(l, 1, &|x| {
                     if let Line::Answer(a) = x {
                         a.at -= 1;
+                        a.arrived -= 1;
                     }
                 })
             }),
             "a censor off its deadline",
+        ),
+        // Fold 9 (K2b-7e-6b-3): an answer's arrival read.
+        (
+            "an answer judged before it arrived",
+            "clean",
+            Box::new(move |_, l, _| {
+                at_attempt(l, 1, &|x| {
+                    if let Line::Answer(a) = x {
+                        a.arrived = a.at + 1;
+                    }
+                })
+            }),
+            "an answer judged before it arrived",
+        ),
+        (
+            "an answer taken before its bytes left",
+            "clean",
+            Box::new(move |_, l, _| {
+                // A step whose bytes left past 0: its answer arrived before.
+                let (line, sent) = l
+                    .iter()
+                    .find_map(|x| match x {
+                        Line::Sent(t) if t.attempt == 1 && t.at > 0 => Some((t.line, t.at)),
+                        _ => None,
+                    })
+                    .unwrap();
+                for x in l.iter_mut() {
+                    if let Line::Answer(a) = x
+                        && a.line == line
+                        && a.attempt == 1
+                        && a.ignored.is_none()
+                    {
+                        a.arrived = sent - 1;
+                    }
+                }
+            }),
+            "an answer taken past its deadline, or before its bytes left",
+        ),
+        (
+            "an answer taken past its deadline",
+            "clean",
+            Box::new(move |_, l, _| {
+                let arrived = l
+                    .iter()
+                    .find_map(|x| match x {
+                        Line::Answer(a) if a.attempt == 1 && a.ignored.is_none() => Some(a.arrived),
+                        _ => None,
+                    })
+                    .unwrap();
+                at_attempt(l, 1, &|x| {
+                    if let Line::Dispatch(d) = x {
+                        d.deadline = arrived - 1;
+                    }
+                })
+            }),
+            "an answer taken past its deadline, or before its bytes left",
+        ),
+        (
+            "a skip off its cause's end and its read",
+            "root_and_skips",
+            Box::new(move |_, l, _| {
+                on_end(l, &|e| {
+                    if e.line == 3 {
+                        e.at -= 1;
+                    }
+                })
+            }),
+            "a skip off its cause's end and its read",
         ),
         (
             "a wake on an expected end",
@@ -1343,6 +1412,7 @@ fn found_answer(
 ) -> Line {
     Line::Answer(journal::Answer {
         at,
+        arrived: at,
         line,
         attempt,
         judged: journal::Judged::Expected,
@@ -2265,7 +2335,10 @@ fn a_never_sent_censor_is_its_report_s_to_decide() {
     );
     check(
         "a report at its deadline",
-        &edited(&|a| a.at -= 1),
+        &edited(&|a| {
+            a.at -= 1;
+            a.arrived -= 1;
+        }),
         Err("a closing report against its censor"),
     );
     check(
@@ -2318,6 +2391,7 @@ fn a_never_sent_censor_is_its_report_s_to_decide() {
         .unwrap();
     if let Line::Answer(a) = &mut r {
         a.at = latest(&sl) + 1;
+        a.arrived = a.at;
     }
     sl.push(r);
     let folded = fold_bytes(&write(&sh, &sl), &sent.log);
@@ -2344,7 +2418,7 @@ struct Admitted {
 /// Every consistent base and every tamper of the recheck's census, each
 /// journaled as a header alone and folded (K2b-7e-2b-3d-3b-3).
 fn admissions() -> Vec<Admitted> {
-    let log = log_of(&header_j(), &[]);
+    let log = fixed_log();
     let journaled = |k: u32, a: journal::Admission| {
         let mut h = journal_header(&header_j(), &log);
         h.catch_up = k;
@@ -2757,7 +2831,9 @@ fn admissions_are_pinned_one_line_a_key() {
     let mut retired: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
     retired["case"] = "admission: a case no longer made".into();
     assert!(pinned(&format!("{file}{retired}\n"), &lines).is_err());
+    // Retired to a version before 12: its form the header alone, no `bare`.
     retired["journal"] = 9.into();
+    retired.as_object_mut().unwrap().remove("bare");
     assert_eq!(pinned(&format!("{file}{retired}\n"), &lines), Ok(()));
     let reordered = {
         let v: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
@@ -3102,8 +3178,52 @@ fn drawn_price(seed: u64) -> impl Fn(journal::Part, Option<u32>, u64, u64) -> (u
 }
 
 /// A header alone of evidence `a` at catch-up `k`, and its log.
+/// Fold 9 (K2b-7e-6b-3): a resend's licence and wake are read from its
+/// answer's arrival — a refusal judged 50 µs after it arrived licenses the
+/// same resend, the run folding as the hand wrote, by the fold and the
+/// definition alike.
+#[test]
+fn a_resend_is_licensed_from_its_answer_s_arrival() {
+    let goldens = golden_journals();
+    let g = goldens.iter().find(|g| g.name == "refusal_resent").unwrap();
+    let r = Reader::new(Cursor::new(g.bytes.clone())).unwrap();
+    let h = r.header().clone();
+    let mut lines: Vec<Line> = r.collect::<Result<_, _>>().unwrap();
+    let mut judged_later = false;
+    for x in &mut lines {
+        if let Line::Answer(a) = x
+            && a.attempt == 1
+            && a.ignored.is_none()
+            && !a.censored
+        {
+            a.at += 50;
+            judged_later = true;
+        }
+    }
+    assert!(judged_later);
+    let bytes = write(&h, &lines);
+    let folded = fold_bytes(&bytes, &g.log);
+    assert_eq!(
+        (verdict_name(&folded.verdict), &folded.classes),
+        (g.verdict, &g.classes),
+        "{:?}",
+        folded.verdict
+    );
+    by_definition(&[case("refusal judged later", &bytes, &g.log, &folded)]);
+}
+
+/// The identity a fixture-made admission's header carries from journal 12,
+/// fixed as load-run's pinned headers' is (ADR-0047 K2b-7e-6b-3, Evolution
+/// E6): the command log's own header no longer moves every fixture's pin.
+fn fixed_log() -> Log {
+    Log {
+        sha256: "ab".repeat(32),
+        records: 0,
+    }
+}
+
 fn admission_journal(k: u32, a: journal::Admission) -> (Vec<u8>, Log) {
-    let log = log_of(&header_j(), &[]);
+    let log = fixed_log();
     let mut h = journal_header(&header_j(), &log);
     h.catch_up = k;
     h.admission = Some(a);
