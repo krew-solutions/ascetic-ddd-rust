@@ -3,7 +3,8 @@
 //! the journal holds, certified refusals resent and nothing else; a request
 //! the stand read and then closed on, unknown; an answer in by its deadline,
 //! judged past it on a busy thread, expected; the machine's own work stamped
-//! at the instant taken while answers are judged and a burst keeps it busy.
+//! at the instant taken while answers are judged and a burst keeps it busy;
+//! a resend whose deadline the stuck loop already released censored at once.
 //! And the timed wait's lateness, measured.
 
 #[path = "../../command-log/tests/fixture/mod.rs"]
@@ -30,7 +31,7 @@ use ascetic_ddd_load_run::source::Records;
 use ascetic_ddd_load_run::stamps::Attempt;
 use ascetic_ddd_load_run::stand::{Route, Stand};
 use ascetic_ddd_load_run::tcp::TcpEgress;
-use ascetic_ddd_scheduler::journal::{End, Judged, Line};
+use ascetic_ddd_scheduler::journal::{self, End, Judged, Line};
 use ascetic_ddd_scheduler::machine::{Judgement, Seen};
 use fixture::*;
 
@@ -598,4 +599,327 @@ fn the_judge_s_time_at_the_cap() {
             );
         }
     }
+}
+
+/// A line source holding the loop's thread `block` µs on the poll after its
+/// `after`-th record: a loop stuck mid-turn, on purpose.
+struct Stuck<I> {
+    records: Records<I>,
+    yielded: usize,
+    after: usize,
+    block: u64,
+}
+
+impl<I: Iterator<Item = Record> + Send> ascetic_ddd_load_run::source::LineSource for Stuck<I> {
+    fn poll_next(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<Option<Arc<Record>>, ascetic_ddd_command_log::LogError>> {
+        if self.yielded == self.after {
+            self.yielded = usize::MAX;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a loop stuck on its thread, on purpose"
+            )]
+            std::thread::sleep(std::time::Duration::from_micros(self.block));
+        }
+        let next = self.records.poll_next(cx);
+        if matches!(next, std::task::Poll::Ready(Ok(Some(_)))) {
+            self.yielded = self.yielded.saturating_add(1);
+        }
+        next
+    }
+}
+
+/// What the censored-at-once drill carries: line 2's first attempt answered
+/// `answer` µs after its dispatch, refused as not run, judged `judging` µs
+/// after it arrived; a later one, handed past its deadline, never sent and
+/// left with its closing report — a conforming carrier's way with an attempt
+/// it got too late; any other line's answered as expected a millisecond
+/// after it was sent.
+struct Refusing {
+    answer: u64,
+    judging: u64,
+}
+
+impl<C: Clock> Carrier<C> for Refusing {
+    fn sockets(&self) -> Option<u64> {
+        None
+    }
+
+    fn carries(&self, _: &Header) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn needs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::Needs, String> {
+        Ok(ascetic_ddd_load_run::carrier::Needs::Nothing)
+    }
+
+    fn source_costs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::SourceCosts, String> {
+        Ok(ascetic_ddd_load_run::carrier::SourceCosts::NOTHING)
+    }
+
+    fn attempts(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+    ) -> Result<ascetic_ddd_load_run::carrier::AttemptCosts, ascetic_ddd_load_run::carrier::Unstated>
+    {
+        Ok(ascetic_ddd_load_run::carrier::AttemptCosts::NOTHING)
+    }
+
+    fn gate_bytes(&self) -> ascetic_ddd_load_run::stand::GateBytes {
+        ascetic_ddd_load_run::stand::GateBytes::NONE
+    }
+
+    fn probe(
+        &self,
+        _: u32,
+        _: std::sync::Arc<C>,
+        _: u64,
+    ) -> impl std::future::Future<Output = Vec<ascetic_ddd_load_run::carrier::Unprobed>> + Send + 'static
+    {
+        std::future::ready(Vec::new())
+    }
+
+    fn carry(&self, a: Attempt<C>) -> impl Future<Output = ()> + Send + 'static {
+        let (answer, judging) = (self.answer, self.judging);
+        async move {
+            if a.line() != 2 {
+                a.sent();
+                let at = a.dispatched() + 1_000;
+                a.clock().sleep_until(at).await;
+                let mut a = a;
+                a.arrived();
+                a.ended(Judgement::Expected(vec![]), Seen::default());
+                return;
+            }
+            if a.attempt() == 1 {
+                a.sent();
+                let at = a.dispatched() + answer;
+                a.clock().sleep_until(at).await;
+                let mut a = a;
+                a.arrived();
+                let until = a.clock().now() + judging;
+                a.clock().sleep_until(until).await;
+                a.ended(Judgement::NotTaken, Seen::default());
+                return;
+            }
+            let past = a.deadline().saturating_add(1);
+            if a.clock().now() < past {
+                a.clock().sleep_until(past).await;
+            }
+            let report = a.report("drill.handed_past_its_deadline", 0, None);
+            a.left(report);
+        }
+    }
+}
+
+/// ADR-0047 K2b-7e-6b-4's owed, censored at once end to end: an answer
+/// refused as not run, judged 5 ms after it arrived, licenses its resend at
+/// the judgement, the jitter before the deadline; the loop, stuck on its
+/// thread from before the judgement to past the deadline, takes it then and
+/// dispatches the resend at the judgement's instant, its deadline already
+/// released — censored at once: at its deadline, nothing sent, its closing
+/// report journaled, the step unknown at its deadline and its dependent
+/// skipped, undecided. A line read in the same turn is stamped past the
+/// deadline: a censor released after it would come below it — the frontier's
+/// `Below`, a harness fault —, and two things keep it in order, the censor at
+/// once and the loop's settle after every step, each enough alone. A run
+/// whose preconditions a loaded box broke is retried.
+#[test]
+fn a_resend_whose_deadline_was_released_is_censored_at_once() {
+    use ascetic_ddd_command_log::record::On;
+    let mut header = rest_header(1);
+    header
+        .operations
+        .iter_mut()
+        .for_each(|o| o.timeout = 200_000);
+    // The dependent read 5 ms in, within the window of what it awaits.
+    header.window = 20_000;
+    let first = call("read", 1, 0, 0, 0);
+    // Line 4 read while the loop is stuck: taken in the turn that takes the
+    // judgement, stamped then.
+    let records = vec![
+        first.clone(),
+        after(call("read", 2, 0, 5_000, 0), &first.step, On::Expected),
+        call("read", 3, 0, 100_000, 0),
+    ];
+    for _ in 0..8 {
+        let live = Live::start(1, 1_024).unwrap();
+        let clock = Arc::new(RealClock::start(2_000).unwrap());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let ran = rt.block_on(run(
+            ascetic_ddd_load_run::run::Ready::assumed(
+                admitted(
+                    ascetic_ddd_load_run::source::Plan::assumed(
+                        Arc::new(header.clone()),
+                        Default::default(),
+                    ),
+                    W,
+                    Arc::new(Refusing {
+                        answer: 10_000,
+                        judging: 5_000,
+                    }),
+                    live.runtimes(),
+                    Journal::new(64, 0),
+                )
+                .unwrap(),
+                clock.clone(),
+                Lines::new(),
+                NAMESPACE,
+            ),
+            Stuck {
+                records: Records::new(records.clone().into_iter()),
+                yielded: 0,
+                after: 2,
+                block: 300_000,
+            },
+        ));
+        let journal = ran.expect("never a stamp below the last taken").journal;
+        let judged = journal.iter().find_map(|l| match l {
+            Line::Answer(a) if a.line == 2 && a.attempt == 1 => Some(a.at),
+            _ => None,
+        });
+        let resend = journal.iter().find_map(|l| match l {
+            Line::Dispatch(d) if d.line == 2 && d.attempt == 2 => Some((d.at, d.deadline)),
+            _ => None,
+        });
+        let (Some(judged), Some((dispatched, deadline))) = (judged, resend) else {
+            continue;
+        };
+        // The resend licensed at its judgement, the jitter before the
+        // deadline; the loop past the deadline when it took it.
+        if dispatched != judged || judged + header.profile.jitter >= deadline {
+            continue;
+        }
+        // Never a stamp below the last taken: no `Below`, no `Disordered`.
+        let faults: Vec<_> = journal
+            .iter()
+            .filter(|l| matches!(l, Line::Fault(_)))
+            .collect();
+        assert!(faults.is_empty(), "{faults:?}");
+        let answers: Vec<_> = journal
+            .iter()
+            .filter_map(|l| match l {
+                Line::Answer(a) if a.line == 2 && a.attempt == 2 => Some(a.clone()),
+                _ => None,
+            })
+            .collect();
+        // Its censor at the deadline, then its closing report, the step
+        // ended by then.
+        assert!(
+            matches!(&answers[..], [c, r]
+                if c.censored && c.at == deadline && c.unsent.is_none()
+                    && r.ignored == Some(journal::Ignored::Ended)
+                    && r.at > deadline
+                    && r.unsent.as_ref().is_some_and(|u| u.code == journal::Code::Named("drill.handed_past_its_deadline".to_owned()))),
+            "the resend's censor and closing report: {answers:?}"
+        );
+        assert!(
+            !journal
+                .iter()
+                .any(|l| matches!(l, Line::Sent(s) if s.line == 2 && s.attempt == 2)),
+            "the resend never sent"
+        );
+        let ends: Vec<(u64, End, u64)> = journal
+            .iter()
+            .filter_map(|l| match l {
+                Line::End(e) => Some((e.line, e.end, e.ended)),
+                _ => None,
+            })
+            .collect();
+        let folded = folded(&header, &records, &journal);
+        eprintln!(
+            "judged at {judged}, its resend's deadline {deadline}; ends {ends:?}; {} {:?}",
+            folded.verdict.name(),
+            folded.classes
+        );
+        // The harness's lateness, not the system's: the step undecided, its
+        // dependent its consequence, the run void.
+        let classes: Vec<&str> = folded.classes.iter().map(|c| c.name()).collect();
+        assert_eq!(
+            (folded.verdict.name(), &classes[..]),
+            ("void:undecided", &["undecided", "consequent", "passed"][..])
+        );
+        assert_eq!(ends.len(), 3, "{ends:?}");
+        let read = journal.iter().find_map(|l| match l {
+            Line::Read(r) if r.line == 4 => Some(r.at),
+            _ => None,
+        });
+        assert!(
+            read.is_some_and(|r| r > deadline),
+            "line 4 read past the deadline, in the turn that took the judgement: {read:?}"
+        );
+        assert!(
+            ends.contains(&(2, End::Unknown, deadline)),
+            "the step unknown at its deadline: {ends:?}"
+        );
+        assert!(
+            ends.iter().any(|&(line, end, ended)| line == 3
+                && matches!(end, End::Skipped(_))
+                && ended == deadline),
+            "its dependent skipped at its cause's end: {ends:?}"
+        );
+        return;
+    }
+    panic!("no run took the judgement past the deadline: the box too loaded for the drill");
+}
+
+/// The journal of `lines` folded against `records`' log, under `header`.
+fn folded(
+    header: &Header,
+    records: &[Record],
+    lines: &[Line],
+) -> ascetic_ddd_scheduler::verdict::Folded {
+    use ascetic_ddd_scheduler::journal::{JOURNAL_VERSION, Reader, Writer};
+    use ascetic_ddd_scheduler::machine::MACHINE_REVISION;
+    use ascetic_ddd_scheduler::verdict::{Log, fold};
+    let log = String::from_utf8(bytes(header.clone(), records)).unwrap();
+    let sha256 =
+        serde_json::from_str::<serde_json::Value>(log.lines().last().unwrap()).unwrap()["trailer"]
+            ["sha256"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    let h = journal::Header {
+        journal: JOURNAL_VERSION,
+        machine: MACHINE_REVISION,
+        source: "load-run realclock".to_owned(),
+        log: sha256.clone(),
+        validator: ascetic_ddd_command_log::live::validator(),
+        catch_up: header.profile.reserve / 2,
+        read_ahead: W,
+        jitter: header.profile.jitter,
+        resend: header.profile.resend,
+        namespace: 1,
+        t0: Some(0),
+        gates: Vec::new(),
+        judging: None,
+        admission: None,
+    };
+    let mut w = Writer::new(Vec::new(), h.clone()).unwrap();
+    for l in lines {
+        w.line(l).unwrap();
+    }
+    let bytes = w.finish().unwrap().0;
+    let open = || Reader::new(std::io::Cursor::new(bytes.clone())).unwrap();
+    fold(
+        &h,
+        &Log {
+            sha256,
+            records: records.len() as u64,
+        },
+        open(),
+        open(),
+    )
 }
