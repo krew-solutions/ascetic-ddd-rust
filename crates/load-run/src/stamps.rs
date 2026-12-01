@@ -669,8 +669,10 @@ impl<C: Clock> Stamps<C> {
 
 /// One attempt, as its carrier sees it: what to send and by when, and how
 /// to report what it saw. Each report is stamped by the clock under the
-/// frontier's lock. Dropped before it [ended](Attempt::ended) or was left
-/// [unanswered](Attempt::unanswered), it raises a harness fault.
+/// frontier's lock, a look's before it. Dropped before it
+/// [ended](Attempt::ended) or was left [unanswered](Attempt::unanswered), it
+/// raises a harness fault. Its carrier's conduct past the deadline is
+/// [`Carrier::carry`](crate::carrier::Carrier::carry)'s.
 pub struct Attempt<C: Clock> {
     line: Line,
     attempt: u32,
@@ -692,6 +694,10 @@ pub struct Attempt<C: Clock> {
     /// hand-off, its request's hand-over, a look that found the answer
     /// incomplete.
     absent: u64,
+    /// Whether its closing look is done: a look begun past its deadline
+    /// found the answer incomplete (ADR-0047 K2b-7e-6b-2d-3). Written by
+    /// looks alone.
+    looked_past: bool,
 }
 
 impl<C: Clock> Attempt<C> {
@@ -720,6 +726,7 @@ impl<C: Clock> Attempt<C> {
             ready: None,
             connected_at: None,
             absent: dispatched,
+            looked_past: false,
         }
     }
 
@@ -880,10 +887,46 @@ impl<C: Clock> Attempt<C> {
         self.path.clone()
     }
 
-    /// A look found its answer incomplete; `at`, the clock read before it,
-    /// the last instant it is known to have been absent (decision 17).
-    pub fn absent_before(&mut self, at: u64) {
-        self.absent = self.absent.max(at);
+    /// A look at its answer (decision 17, ADR-0047 K2b-7e-6b-2d-3): a verified
+    /// turn of its source runtime's driver, then `answer` polled once — its
+    /// output if it is in, none if not. The look's instant is the library's,
+    /// read before it: one that finds nothing is where the answer is known
+    /// absent, and one begun past the deadline is its closing look. A turn
+    /// sees what the source runtime's reactor holds: a transport on it,
+    /// counted in the carrier's [`needs`](crate::carrier::Carrier::needs); for
+    /// another, [`look_with`](Attempt::look_with).
+    pub async fn look<F: Future + Unpin>(&mut self, answer: &mut F) -> Option<F::Output> {
+        let began = self.clock().now();
+        let found = crate::turn::after_turn(answer).await;
+        if found.is_none() {
+            self.absent_at(began);
+        }
+        found
+    }
+
+    /// A look by the carrier's own procedure, `look`, for a transport one
+    /// turn of the source runtime cannot see: its instant the library's,
+    /// read before it, as [`look`](Attempt::look)'s — the library vouches for
+    /// the instant, the carrier for what its procedure could see.
+    pub async fn look_with<T>(&mut self, look: impl Future<Output = Option<T>>) -> Option<T> {
+        let began = self.clock().now();
+        let found = look.await;
+        if found.is_none() {
+            self.absent_at(began);
+        }
+        found
+    }
+
+    /// Whether its closing look is done: a look begun past its deadline found
+    /// the answer incomplete.
+    pub fn looked_past(&self) -> bool {
+        self.looked_past
+    }
+
+    /// A look begun at `began` found the answer incomplete.
+    fn absent_at(&mut self, began: u64) {
+        self.absent = self.absent.max(began);
+        self.looked_past |= began > self.deadline;
     }
 
     /// What reports its bytes left, for a task that sees them leave
@@ -941,9 +984,22 @@ impl<C: Clock> Attempt<C> {
     }
 
     /// Nothing more comes of it: no answer, the frontier censoring it at its
-    /// deadline.
+    /// deadline. A sent attempt is left only at its closing look
+    /// ([`Carrier::carry`](crate::carrier::Carrier::carry)): left before it, the
+    /// censor's Root would rest on nothing — the carrier's fault,
+    /// `path.unlooked`, as a never-sent attempt's early report is
+    /// `path.early_report` (ADR-0047 K2b-7e-6b-2d-3).
     pub fn unanswered(mut self) {
         self.done = true;
+        if self.was_sent() && !self.looked_past {
+            let (line, attempt) = (self.line, self.attempt);
+            self.stamps.fault(Harness::Carrier {
+                line,
+                attempt,
+                cannot: "path.unlooked",
+                detail: "a sent attempt left with no look begun past its deadline".to_owned(),
+            });
+        }
     }
 
     /// Its carrier could not carry it: a harness fault, `cannot` a dotted

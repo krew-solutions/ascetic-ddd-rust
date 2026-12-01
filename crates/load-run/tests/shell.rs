@@ -1823,6 +1823,160 @@ fn a_path_connected_off_its_attempt_is_a_fault() {
     );
 }
 
+/// What a carrier does past its deadline, in microseconds from it: a look
+/// begun at `look`'s offset and lasting its µs, if any; then its answer taken
+/// at an offset, or the attempt left unanswered at one (K2b-7e-6b-2d-3).
+#[derive(Clone, Copy)]
+struct Conducting {
+    look: Option<(i64, u64)>,
+    then: Then,
+}
+
+#[derive(Clone, Copy)]
+enum Then {
+    Leave(i64),
+    Answer(i64),
+}
+
+impl Carrier<VirtualClock> for Conducting {
+    fn sockets(&self) -> Option<u64> {
+        None
+    }
+
+    fn carries(&self, _: &Header) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn needs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::Needs, String> {
+        Ok(ascetic_ddd_load_run::carrier::Needs::Nothing)
+    }
+
+    fn source_costs(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+        _: u32,
+    ) -> Result<ascetic_ddd_load_run::carrier::SourceCosts, String> {
+        Ok(ascetic_ddd_load_run::carrier::SourceCosts::NOTHING)
+    }
+
+    fn attempts(
+        &self,
+        _: &ascetic_ddd_command_log::validate::Peaks,
+    ) -> Result<ascetic_ddd_load_run::carrier::AttemptCosts, ascetic_ddd_load_run::carrier::Unstated>
+    {
+        Ok(ascetic_ddd_load_run::carrier::AttemptCosts::NOTHING)
+    }
+
+    fn gate_bytes(&self) -> ascetic_ddd_load_run::stand::GateBytes {
+        ascetic_ddd_load_run::stand::GateBytes::NONE
+    }
+
+    fn probe(
+        &self,
+        _: u32,
+        _: std::sync::Arc<VirtualClock>,
+        _: u64,
+    ) -> impl std::future::Future<Output = Vec<ascetic_ddd_load_run::carrier::Unprobed>> + Send + 'static
+    {
+        std::future::ready(Vec::new())
+    }
+
+    fn carry(&self, mut a: Attempt<VirtualClock>) -> impl Future<Output = ()> + Send + 'static {
+        let Conducting { look, then } = *self;
+        async move {
+            let deadline = a.deadline();
+            let at = move |o: i64| deadline.checked_add_signed(o).unwrap_or(deadline);
+            a.sent();
+            if let Some((o, lasting)) = look {
+                a.clock().sleep_until(at(o)).await;
+                let clock = a.clock().clone();
+                let until = at(o).saturating_add(lasting);
+                a.look_with(async move {
+                    clock.sleep_until(until).await;
+                    None::<()>
+                })
+                .await;
+            }
+            match then {
+                Then::Leave(o) => {
+                    a.clock().sleep_until(at(o)).await;
+                    a.unanswered();
+                }
+                Then::Answer(o) => {
+                    a.clock().sleep_until(at(o)).await;
+                    a.arrived();
+                    a.ended(Judgement::Expected(vec![]), Seen::default());
+                }
+            }
+        }
+    }
+}
+
+/// K2b-7e-6b-2d-3: a sent attempt is left only at its closing look — a look
+/// begun past its deadline that found nothing. Left before it — unlooked, or
+/// looked no later than the deadline —, the censor's Root would rest on
+/// nothing: the carrier's fault, as a never-sent attempt's early report is.
+#[test]
+fn a_sent_attempt_is_left_only_at_its_closing_look() {
+    let records = vec![call("read", 1, 0, 0, 0)];
+    for (case, look) in [
+        ("left before its deadline, unlooked", None),
+        ("left past its deadline, unlooked", None),
+        ("left past it, looked at it", Some((0, 0))),
+    ] {
+        let leave = if case.contains("before") { -1 } else { 5 };
+        let carrier = Conducting {
+            look,
+            then: Then::Leave(leave),
+        };
+        let (stop, _) = stopped(shell(&header(), &records, W, carrier).unwrap());
+        assert!(
+            matches!(
+                stop,
+                Stop::Harness(Harness::Carrier {
+                    cannot: "path.unlooked",
+                    ..
+                })
+            ),
+            "{case}: {stop:?}"
+        );
+    }
+    // Its closing look a microsecond past its deadline: left there, censored.
+    let carrier = Conducting {
+        look: Some((1, 0)),
+        then: Then::Leave(5),
+    };
+    let ran = shell(&header(), &records, W, carrier).unwrap();
+    assert!(
+        !matches!(ran.end, RunEnd::Stopped(_)),
+        "{:?}",
+        ran.journal.last()
+    );
+}
+
+/// K2b-7e-6b-2d-3: a look's instant is the library's, read before the look —
+/// one lasting 50 µs that found nothing brackets an answer found past the
+/// deadline from where it began, not where it ended.
+#[test]
+fn a_look_is_stamped_where_it_began() {
+    let records = vec![call("read", 1, 0, 0, 0)];
+    let deadline = ascetic_ddd_command_log::plan::timeout(&header(), &records[0].action);
+    let carrier = Conducting {
+        look: Some((-100, 50)),
+        then: Then::Answer(1),
+    };
+    let ran = shell(&header(), &records, W, carrier).unwrap();
+    let found = ran.journal.iter().find_map(|l| match l {
+        journal::Line::Answer(a) => a.found,
+        _ => None,
+    });
+    assert_eq!(found.map(|f| f.absent), Some(deadline - 100), "{found:?}");
+}
+
 /// A read capturing its group's ETag, answered at once as `taken` says.
 fn capturing(taken: impl Fn(&Record) -> Vec<Captured> + Send + Sync + 'static) -> Scripted {
     Scripted::new(Arc::new(move |_, _, r: &Record| sim::Attempt {

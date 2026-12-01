@@ -126,29 +126,39 @@ impl<C: Clock> Carrier<C> for Scripted {
                 a.left(report);
                 return;
             }
-            a.clock().sleep_until(sent).await;
-            a.sent();
-            // The loop alone decorates a hand-off here, as in `sim`'s
-            // scripted handler.
+            // The loop alone decorates a hand-off here, as in `sim`'s scripted
+            // handler.
             assert!(
                 !s.conduct.decorated,
                 "the scripted carrier decorates no hand-off"
             );
             let deadline = a.deadline();
-            match s.answer_after.map(|d| sent.saturating_add(d)) {
-                // In time, or past the deadline by its closing look (`sim`'s
-                // `Conduct`, ADR-0047 K2b-7e-6b-2d): its earlier look, if
-                // before the answer, reported where it found it absent.
-                Some(t) if t <= deadline.saturating_add(s.conduct.closing) => {
-                    if let Some(look) = s
-                        .conduct
-                        .looked
-                        .and_then(|o| deadline.checked_add_signed(o))
-                        .filter(|&l| l < t)
-                    {
-                        a.clock().sleep_until(look).await;
-                        a.absent_before(look);
-                    }
+            // In time, or past the deadline by its closing look (`sim`'s
+            // `Conduct`, ADR-0047 K2b-7e-6b-2d).
+            let taken = s
+                .answer_after
+                .map(|d| sent.saturating_add(d))
+                .filter(|&t| t <= deadline.saturating_add(s.conduct.closing));
+            // Its earlier look, if before the answer it takes: where the answer
+            // is known absent, in the order of its instants.
+            let look = s
+                .conduct
+                .looked
+                .and_then(|o| deadline.checked_add_signed(o))
+                .filter(|&l| taken.is_some_and(|t| l < t));
+            let nothing = || std::future::ready(None::<()>);
+            if let Some(l) = look.filter(|&l| l < sent) {
+                a.clock().sleep_until(l).await;
+                a.look_with(nothing()).await;
+            }
+            a.clock().sleep_until(sent).await;
+            a.sent();
+            if let Some(l) = look.filter(|&l| l >= sent) {
+                a.clock().sleep_until(l).await;
+                a.look_with(nothing()).await;
+            }
+            match taken {
+                Some(t) => {
                     a.clock().sleep_until(t).await;
                     a.arrived();
                     if judging > 0 {
@@ -162,7 +172,14 @@ impl<C: Clock> Carrier<C> for Scripted {
                     };
                     a.ended(s.judgement, seen);
                 }
-                _ => a.unanswered(),
+                // Left at its closing look, due at `deadline + 1` or later
+                // (K2b-7e-6b-2d-3).
+                None => {
+                    let closing = deadline.saturating_add(s.conduct.closing.max(1));
+                    a.clock().sleep_until(closing).await;
+                    a.look_with(nothing()).await;
+                    a.unanswered();
+                }
             }
         }
     }

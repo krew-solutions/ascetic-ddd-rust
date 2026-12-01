@@ -1533,6 +1533,13 @@ fn a_late_answer_carries_where_it_was_not() {
         Some((10_001, bracket(9_000, 10_000)))
     );
     assert_eq!(found(&looked(&[], at(10_002))), None);
+    // The early look itself begun past the deadline, at 10,500: the closing
+    // look, whatever was due — the attempt leaves there, and the answer at
+    // 13,000 is never taken (K2b-7e-6b-2d-3).
+    assert_eq!(
+        found(&looked(&[(9_000, 1_500), (10_001, 5_000)], at(13_000))),
+        None
+    );
     assert_eq!(found(&looked(&[], at(10_000))), None);
 }
 

@@ -280,7 +280,15 @@ pub trait Carrier<C: Clock>: Send + Sync + 'static {
         bound: u64,
     ) -> impl Future<Output = Vec<Unprobed>> + Send + 'static;
 
-    /// The task that carries one attempt.
+    /// The task that carries one attempt (ADR-0047 decisions 17 and 19,
+    /// K2b-7e-6b-2d-3). A sent attempt ends by its answer or at its closing
+    /// look: the first look begun after the deadline that finds the answer
+    /// incomplete, due at `deadline + 1`. It takes an answer only up to that
+    /// look and waits for none after it; every look that finds nothing is
+    /// [`Attempt::look`]'s or [`Attempt::look_with`]'s, stamped by the library
+    /// before it. A closing look begun later than `deadline + 1` is the
+    /// harness's lateness: the pool allows for it to a jitter past the
+    /// deadline, the samples count it past that.
     fn carry(&self, attempt: Attempt<C>) -> impl Future<Output = ()> + Send + 'static;
 
     /// Its stand's gate `i` before T0 (decision 18; see

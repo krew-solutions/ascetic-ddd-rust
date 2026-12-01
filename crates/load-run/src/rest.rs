@@ -40,7 +40,6 @@ use crate::decorate::{Decoration, Decorator, Undecorated};
 use crate::io::{Held, Io, Probe, Slot, Sockets};
 use crate::stamps::Attempt;
 use crate::stand::{Connect, Egress, Opening, Refused, Route, Stand, StandConnect, Unfit};
-use crate::turn;
 
 /// An attempt's looks around its deadline (decision 17): one at `D − J/2`,
 /// the last at `D + 1` — each a verified turn of its runtime's driver, so an
@@ -57,9 +56,11 @@ impl Looks {
         self.pre.unwrap_or(self.past)
     }
 
-    /// The look done: whether it was the last.
-    fn done(&mut self) -> bool {
-        self.pre.take().is_none()
+    /// A look found nothing: whether it was the closing one — the last, or
+    /// any begun past the deadline, whatever was due (ADR-0047
+    /// K2b-7e-6b-2d-3).
+    fn done(&mut self, past: bool) -> bool {
+        self.pre.take().is_none() || past
     }
 }
 
@@ -1084,14 +1085,12 @@ impl<S: Stand, E: Egress, D: Decorator> Inner<S, E, D> {
                     biased;
                     r = &mut sent => break r,
                     () = a.clock().sleep_until(looks.next()) => {
-                        let b0 = a.clock().now();
-                        if let Some(r) = turn::after_turn(&mut sent).await {
+                        if let Some(r) = a.look(&mut sent).await {
                             break r;
                         }
-                        a.absent_before(b0);
                         // Censored by the frontier at the deadline; the
                         // connection reset, no byte of it out since.
-                        if looks.done() {
+                        if looks.done(a.looked_past()) {
                             conn.reset();
                             return leave(a, refusals, "rest.writing").await;
                         }
@@ -1165,13 +1164,11 @@ impl<S: Stand, E: Egress, D: Decorator> Inner<S, E, D> {
                 None => {
                     // A look: a verified turn, then the body as it stands; a
                     // frame it brings is read and the look stays due.
-                    let b0 = a.clock().now();
                     let mut frame = poll_fn(|cx| Pin::new(&mut incoming).poll_frame(cx));
-                    match turn::after_turn(&mut frame).await {
+                    match a.look(&mut frame).await {
                         Some(f) => f,
                         None => {
-                            a.absent_before(b0);
-                            if looks.done() {
+                            if looks.done(a.looked_past()) {
                                 conn.reset();
                                 // Let go before the wait, not after it.
                                 drop((body, headers));
