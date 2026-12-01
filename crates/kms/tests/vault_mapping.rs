@@ -9,9 +9,10 @@ use ascetic_ddd_kms::vault::{VaultRequest, VaultResponse, VaultTransport};
 use std::num::NonZeroU32;
 
 use ascetic_ddd_kms::{
-    BoxError, Class, Error, KekOptions, KeyCustody, KeyLabel, KeyManagementService, KeyOptions,
-    MacKeyCustody, MacService, PublicKeyService, Signature, SignatureAlgorithm, SigningKeyCustody,
-    SigningService, VaultTransitService,
+    BoxError, Class, Error, KekOptions, KeyCustody, KeyFactsService, KeyKind, KeyLabel,
+    KeyManagementService, KeyOptions, KmsFacts, MacKeyCustody, MacService, Material,
+    PublicKeyService, Signature, SignatureAlgorithm, SigningKeyCustody, SigningService,
+    VaultTransitService,
 };
 use ascetic_ddd_session::rest::RestSession;
 use ascetic_ddd_session::{RestSessionPool, Session, SessionPool};
@@ -664,7 +665,8 @@ fn key_description(latest: u32, oldest: u32, derived: bool) -> Value {
 }
 
 /// A key as `GET keys/{name}` describes it — and, on Vault 1.21, as the
-/// answer to `POST keys/{name}` does.
+/// answer to `POST keys/{name}` does — made in the KMS and never let out:
+/// both flags false, not imported, neither restored nor backed up.
 fn key_of_type(key_type: &str, latest: u32, oldest: u32, derived: bool) -> Value {
     json!({ "data": {
         "type": key_type,
@@ -672,6 +674,9 @@ fn key_of_type(key_type: &str, latest: u32, oldest: u32, derived: bool) -> Value
         "min_decryption_version": oldest,
         "min_encryption_version": 0,
         "derived": derived,
+        "exportable": false,
+        "allow_plaintext_backup": false,
+        "imported_key": false,
     } })
 }
 
@@ -1193,16 +1198,25 @@ async fn a_rotation_never_makes_the_first_version() {
     assert_eq!(transport.asked().len(), 1, "the version is the answer's");
 }
 
-/// The making of a key reads the answer Transit gives — its description —
-/// and holds what is there to what was asked, with no read of its own.
+/// The making of a key reads the key after it — the create's answer is
+/// not trusted, Vault 1.11 answers it with nothing (seedwork ADR-0049) —
+/// and holds what is there to what was asked.
 #[tokio::test]
 async fn custody_makes_a_key_of_its_type_and_refuses_another() {
-    let transport = Scripted::answering(vec![(
-        "POST",
-        "/keys/t.sign.ed25519",
-        200,
-        key_of_type("ed25519", 2, 1, false),
-    )]);
+    let transport = Scripted::answering(vec![
+        (
+            "POST",
+            "/keys/t.sign.ed25519",
+            200,
+            key_of_type("ed25519", 2, 1, false),
+        ),
+        (
+            "GET",
+            "/keys/t.sign.ed25519",
+            200,
+            key_of_type("ed25519", 2, 1, false),
+        ),
+    ]);
     let made = with(&transport, |tx, kms| async move {
         kms.create_signing_key(
             &tx,
@@ -1219,12 +1233,20 @@ async fn custody_makes_a_key_of_its_type_and_refuses_another() {
         transport.asked()[0].2.as_ref().unwrap(),
         &json!({ "type": "ed25519" })
     );
-    let transport = Scripted::answering(vec![(
-        "POST",
-        "/keys/t.sign.ed25519",
-        200,
-        key_of_type("ecdsa-p256", 1, 1, false),
-    )]);
+    let transport = Scripted::answering(vec![
+        (
+            "POST",
+            "/keys/t.sign.ed25519",
+            200,
+            key_of_type("ecdsa-p256", 1, 1, false),
+        ),
+        (
+            "GET",
+            "/keys/t.sign.ed25519",
+            200,
+            key_of_type("ecdsa-p256", 1, 1, false),
+        ),
+    ]);
     let outcome = with(&transport, |tx, kms| async move {
         kms.create_signing_key(
             &tx,
@@ -1239,12 +1261,20 @@ async fn custody_makes_a_key_of_its_type_and_refuses_another() {
         matches!(outcome, Err(Error::Conflict { .. })),
         "{outcome:?}"
     );
-    let transport = Scripted::answering(vec![(
-        "POST",
-        "/keys/t.mac.etag",
-        200,
-        key_of_type("hmac", 1, 1, true),
-    )]);
+    let transport = Scripted::answering(vec![
+        (
+            "POST",
+            "/keys/t.mac.etag",
+            200,
+            key_of_type("hmac", 1, 1, true),
+        ),
+        (
+            "GET",
+            "/keys/t.mac.etag",
+            200,
+            key_of_type("hmac", 1, 1, true),
+        ),
+    ]);
     let outcome = with(&transport, |tx, kms| async move {
         kms.create_mac_key(
             &tx,
@@ -1638,4 +1668,198 @@ async fn under_a_dead_token_no_operation_reads_as_a_key_gone() {
             "{operation}: {error:?}"
         );
     }
+}
+
+/// A signing key as a read describes it, with the facts of its material
+/// written over a key made in the KMS (seedwork ADR-0049).
+fn signing_key_with(facts: Value) -> Value {
+    let mut key = key_of_type("ed25519", 1, 1, false);
+    let data = key["data"].as_object_mut().unwrap();
+    for (field, value) in facts.as_object().unwrap() {
+        data.insert(field.clone(), value.clone());
+    }
+    key
+}
+
+/// Custody adopts no key whose material is or was outside the KMS (seedwork
+/// ADR-0049): one found exportable, backed up in the clear, restored from a
+/// backup, or imported where the service admits none, is refused with its
+/// facts — as each was measured on Vault 1.21.4 and OpenBao 2.7.2 — and
+/// `admit_imported_keys()` adopts an imported one, never the others. The
+/// create's own answer is never trusted: Vault 1.11 answers it `204` with
+/// nothing, and the read judges.
+#[tokio::test]
+async fn custody_adopts_no_key_whose_material_left_the_kms() {
+    let restored = json!({ "time": "2026-12-01T15:27:57Z", "version": 1 });
+    let cases = [
+        (
+            "exportable",
+            json!({ "exportable": true }),
+            KmsFacts::made_here().with_exportable(true),
+        ),
+        (
+            "backed up in the clear",
+            json!({ "allow_plaintext_backup": true, "backup_info": restored.clone() }),
+            KmsFacts::made_here()
+                .with_plaintext_backup(true)
+                .with_backed_up(true),
+        ),
+        (
+            "restored",
+            json!({ "restore_info": restored.clone() }),
+            KmsFacts::made_here().with_restored(true),
+        ),
+        (
+            "imported",
+            json!({ "imported_key": true }),
+            KmsFacts::made_here().with_imported(true),
+        ),
+    ];
+    for (name, facts, expected) in cases {
+        let transport = Scripted::answering(vec![
+            ("POST", "/keys/t.sign.ed25519", 204, json!({})),
+            (
+                "GET",
+                "/keys/t.sign.ed25519",
+                200,
+                signing_key_with(facts.clone()),
+            ),
+        ]);
+        let outcome = with(&transport, |tx, kms| async move {
+            kms.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+                .await
+        })
+        .await;
+        assert!(
+            matches!(outcome, Err(Error::NotAdoptable { ref tenant_id, facts }) if tenant_id == "t" && facts == expected),
+            "{name}: {outcome:?}"
+        );
+        assert_eq!(outcome.unwrap_err().class(), Class::Refused, "{name}");
+        // A host that admits a Tenant's own key adopts an imported one, and
+        // only that.
+        let transport = Scripted::answering(vec![
+            ("POST", "/keys/t.sign.ed25519", 204, json!({})),
+            ("GET", "/keys/t.sign.ed25519", 200, signing_key_with(facts)),
+        ]);
+        let kms = VaultTransitService::new("http://vault", "t").admit_imported_keys();
+        let outcome = with_service(&transport, kms, |tx, kms| async move {
+            kms.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+                .await
+        })
+        .await;
+        assert_eq!(
+            outcome.is_ok(),
+            name == "imported",
+            "{name} under admit_imported_keys: {outcome:?}"
+        );
+    }
+    // A key made in the KMS is adopted, its create answered as Vault 1.11
+    // answers it: `204`, nothing.
+    let transport = Scripted::answering(vec![
+        ("POST", "/keys/t.sign.ed25519", 204, json!({})),
+        (
+            "GET",
+            "/keys/t.sign.ed25519",
+            200,
+            signing_key_with(json!({})),
+        ),
+    ]);
+    let made = with(&transport, |tx, kms| async move {
+        kms.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(made, 1);
+}
+
+/// A key's facts, as the KMS tells them (seedwork ADR-0049), by the kind's
+/// name; a read that lacks a fact the KMS must carry — a Vault below 1.11
+/// answers no `imported_key` — is malformed, never "not extractable"; a key
+/// not there is the kind's own refusal.
+#[tokio::test]
+async fn the_facts_of_a_key_are_read_as_the_kms_tells_them() {
+    let label = KeyLabel::new("refresh").unwrap();
+    let restored = json!({ "time": "2026-12-01T15:27:57Z", "version": 1 });
+    let transport = Scripted::answering(vec![
+        ("GET", "/keys/t", 200, key_description(3, 1, true)),
+        (
+            "GET",
+            "/keys/t.sign.ed25519",
+            200,
+            signing_key_with(json!({ "restore_info": restored })),
+        ),
+        (
+            "GET",
+            "/keys/t.mac.refresh",
+            200,
+            signing_key_with(json!({ "exportable": true, "imported_key": true })),
+        ),
+    ]);
+    let (kek, signing, mac) = with(&transport, |tx, kms| async move {
+        Ok((
+            kms.key_facts(&tx, "t", KeyKind::Kek).await?,
+            kms.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await?,
+            kms.key_facts(&tx, "t", KeyKind::Mac(&label)).await?,
+        ))
+    })
+    .await
+    .unwrap();
+    assert_eq!(kek.latest_version, 3);
+    assert_eq!(kek.material, Material::Kms(KmsFacts::made_here()));
+    assert_eq!(
+        signing.material,
+        Material::Kms(KmsFacts::made_here().with_restored(true))
+    );
+    assert_eq!(
+        mac.material,
+        Material::Kms(
+            KmsFacts::made_here()
+                .with_exportable(true)
+                .with_imported(true)
+        )
+    );
+    // Vault 1.10: no `imported_key`.
+    let mut old = key_description(1, 1, false);
+    old["data"].as_object_mut().unwrap().remove("imported_key");
+    let transport = Scripted::answering(vec![("GET", "/keys/t", 200, old)]);
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.key_facts(&tx, "t", KeyKind::Kek).await
+    })
+    .await;
+    assert!(
+        matches!(outcome, Err(Error::Malformed(ref what)) if what.contains("imported_key")),
+        "{outcome:?}"
+    );
+    // No key.
+    let label = KeyLabel::new("refresh").unwrap();
+    let transport = Scripted::answering(vec![
+        ("GET", "/keys/t", 404, json!({ "errors": [] })),
+        ("GET", "/keys/t.sign.ed25519", 404, json!({ "errors": [] })),
+        ("GET", "/keys/t.mac.refresh", 404, json!({ "errors": [] })),
+    ]);
+    let (kek, signing, mac) = with(&transport, |tx, kms| async move {
+        Ok((
+            kms.key_facts(&tx, "t", KeyKind::Kek).await,
+            kms.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await,
+            kms.key_facts(&tx, "t", KeyKind::Mac(&label)).await,
+        ))
+    })
+    .await
+    .unwrap();
+    assert!(
+        matches!(
+            kek,
+            Err(Error::KekNotFound {
+                key_version: None,
+                ..
+            })
+        ),
+        "{kek:?}"
+    );
+    assert!(
+        matches!(signing, Err(Error::SigningKeyNotFound { .. })),
+        "{signing:?}"
+    );
+    assert!(matches!(mac, Err(Error::MacKeyNotFound { .. })), "{mac:?}");
 }

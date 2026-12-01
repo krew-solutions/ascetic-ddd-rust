@@ -64,6 +64,11 @@ pub mod causes {
     pub const UNSUPPORTED: Cause = cause!("kms.unsupported");
     /// A key that exists made otherwise than asked: custody's.
     pub const CONFLICT: Cause = cause!("kms.conflict");
+    /// A key that exists whose material is or was outside the KMS — made
+    /// exportable, backed up in the clear, restored, or imported where none
+    /// is admitted: custody's, never adopted, a fresh key under another name
+    /// its remedy (seedwork ADR-0049).
+    pub const NOT_ADOPTABLE: Cause = cause!("kms.not_adoptable");
     /// The KMS serves no key now.
     pub const UNAVAILABLE: Cause = cause!("kms.unavailable");
     /// The KMS refused the caller's own credentials: a token expired or
@@ -89,6 +94,7 @@ pub mod causes {
             KmsError::Malformed(_) => KMS_MALFORMED,
             KmsError::UnsupportedAlgorithm(_) | KmsError::Unsupported(_) => UNSUPPORTED,
             KmsError::Conflict { .. } => CONFLICT,
+            KmsError::NotAdoptable { .. } => NOT_ADOPTABLE,
             KmsError::Forbidden { .. } => FORBIDDEN,
             other if other.unauthorized() => UNAUTHORIZED,
             other => match other.class() {

@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ascetic_ddd_kms::vault::login::{
-    LoginObserver, LoginPacing, LoginParameters, LoginTold, Presented, Proof, ProofError,
-    Revocation, RevocationOutcome, Trigger, Uncured, start_seeded,
+    LoginObserver, LoginPacing, LoginParameters, LoginTold, PoliciesTold, Presented, Proof,
+    ProofError, Revocation, RevocationOutcome, Trigger, Uncured, start_seeded,
 };
 use ascetic_ddd_kms::vault::{VaultRequest, VaultResponse, VaultTransport};
 use ascetic_ddd_kms::{
@@ -140,7 +140,14 @@ impl FakeVault {
                 if alive && !state.behaviour.lookup_ungranted {
                     (
                         Duration::ZERO,
-                        respond(200, json!({ "data": { "ttl": 3600 } })),
+                        respond(
+                            200,
+                            json!({ "data": {
+                                "ttl": 3600,
+                                "policies": ["svc", "svc-login"],
+                                "identity_policies": ["granted-by-a-group"],
+                            } }),
+                        ),
                     )
                 } else {
                     (Duration::ZERO, denied())
@@ -270,6 +277,7 @@ struct Recorder {
     logged: Mutex<Vec<LoginTold>>,
     revoked: Mutex<Vec<Revocation>>,
     uncured: Mutex<Vec<Uncured>>,
+    policies: Mutex<Vec<PoliciesTold>>,
 }
 
 impl LoginObserver for Recorder {
@@ -281,6 +289,9 @@ impl LoginObserver for Recorder {
     }
     fn uncured(&self, told: &Uncured) {
         self.uncured.lock().unwrap().push(*told);
+    }
+    fn policies(&self, told: &PoliciesTold) {
+        self.policies.lock().unwrap().push(told.clone());
     }
 }
 
@@ -862,4 +873,18 @@ async fn many_threads_make_one_login_per_generation() {
         }
         assert_eq!(fixture.vault.logins(), 2);
     }
+}
+
+/// A landed login's token tells its observer the policies it carries, as
+/// its own `lookup-self` answered (seedwork ADR-0049): its role's and its
+/// identity's — a group's policy outranks a host's own on a path it names
+/// exactly, and is seen here or nowhere.
+#[tokio::test(start_paused = true)]
+async fn a_landed_token_tells_the_policies_it_carries() {
+    let fixture = fixture(3600);
+    fixture.credential.ready().await;
+    let told = fixture.recorder.policies.lock().unwrap().clone();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].policies, ["svc", "svc-login"]);
+    assert_eq!(told[0].identity_policies, ["granted-by-a-group"]);
 }

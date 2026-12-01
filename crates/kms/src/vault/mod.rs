@@ -85,8 +85,9 @@ use crate::domain::{
 };
 use crate::error::Error;
 use crate::port::{
-    KekOptions, KeyCustody, KeyManagementService, KeyOptions, MacKeyCustody, MacService,
-    PublicKeyService, SigningKeyCustody, SigningService,
+    KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyKind, KeyManagementService, KeyOptions,
+    KmsFacts, MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody,
+    SigningService,
 };
 
 pub use self::credential::{Credential, Token};
@@ -158,6 +159,7 @@ pub struct VaultTransitService {
     key_type: String,
     context: Option<String>,
     managed_keys: bool,
+    admits_imported_keys: bool,
 }
 
 impl VaultTransitService {
@@ -179,6 +181,7 @@ impl VaultTransitService {
             key_type: "aes256-gcm96".to_owned(),
             context: None,
             managed_keys: false,
+            admits_imported_keys: false,
         }
     }
 
@@ -203,6 +206,17 @@ impl VaultTransitService {
     pub fn managed_keys(self) -> Self {
         VaultTransitService {
             managed_keys: true,
+            ..self
+        }
+    }
+
+    /// The same service adopting, as custody, a key whose material was
+    /// imported (ADR-0049): a host that admits a Tenant's own key (BYOK)
+    /// says so. A key exportable, backed up in the clear or restored from a
+    /// backup is never adopted, whatever the host admits.
+    pub fn admit_imported_keys(self) -> Self {
+        VaultTransitService {
+            admits_imported_keys: true,
             ..self
         }
     }
@@ -468,12 +482,13 @@ impl VaultTransitService {
     }
 
     /// Makes the named key with `body` — `POST keys/{name}`, which Transit
-    /// answers for a key that exists with its description and without
-    /// touching it (measured, Vault 1.21) — and holds what is there to what
-    /// was asked: another type, or another `derived`, is
-    /// [`Error::Conflict`]; a rotation period asked and not the key's is set
-    /// by `config`. Answers the latest version. One read only where Vault
-    /// answered without the description.
+    /// answers for a key that exists without touching it (measured: Vault
+    /// 1.21 and OpenBao 2.7 with its description, Vault 1.11 with `204` and
+    /// nothing) — then reads it, always, and holds what is there to what was
+    /// asked: another type, or another `derived`, is [`Error::Conflict`]; a
+    /// material that is or was outside the KMS is [`Error::NotAdoptable`]
+    /// (ADR-0049); a rotation period asked and not the key's is set by
+    /// `config`. Answers the latest version.
     #[allow(clippy::too_many_arguments)]
     async fn create_named<S>(
         &self,
@@ -496,22 +511,12 @@ impl VaultTransitService {
         let path = format!("/keys/{name}");
         // A making refused is left as it came: the token's own read tells
         // the policy's refusal from a token's death (seedwork ADR-0048).
-        let answer = self
-            .transit(session, token, "POST", &path, Some(body))
+        self.transit(session, token, "POST", &path, Some(body))
             .await?;
-        let answer = if answer
-            .get("data")
-            .and_then(|data| data.get("type"))
-            .is_some()
-        {
-            answer
-        } else {
-            self.read_named(session, token, name)
-                .await?
-                .ok_or_else(|| {
-                    Error::Malformed(format!("key `{name}` vanished while being made"))
-                })?
-        };
+        let answer = self
+            .read_named(session, token, name)
+            .await?
+            .ok_or_else(|| Error::Malformed(format!("key `{name}` vanished while being made")))?;
         let data = answer.get("data");
         let found_type = data
             .and_then(|data| data.get("type"))
@@ -521,6 +526,13 @@ impl VaultTransitService {
             .and_then(|data| data.get("derived"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let facts = kms_facts_of(&answer, name)?;
+        if facts.extractable() || facts.restored || (facts.imported && !self.admits_imported_keys) {
+            return Err(Error::NotAdoptable {
+                tenant_id: tenant_id.to_owned(),
+                facts,
+            });
+        }
         if found_type != key_type || found_derived != derived {
             let kind = |key_type: &str, derived: bool| {
                 format!("{}{key_type}", if derived { "derived " } else { "" })
@@ -948,6 +960,34 @@ fn ciphertext_text(encrypted_dek: &[u8]) -> Result<&str, Error> {
         .map_err(|_| Error::Malformed("a Vault ciphertext is text, `vault:v1:…`".into()))
 }
 
+/// What Transit tells of a key's material in its read `answer`
+/// (ADR-0049): `exportable`, `allow_plaintext_backup` and `imported_key`
+/// must be there — a Vault below 1.11 answers no `imported_key` — and a
+/// missing one is [`Error::Malformed`], never read as false; `restore_info`
+/// and `backup_info` are there only for a key restored or backed up.
+fn kms_facts_of(answer: &Value, name: &str) -> Result<KmsFacts, Error> {
+    let data = answer.get("data");
+    let flag = |field: &str| {
+        data.and_then(|data| data.get(field))
+            .and_then(Value::as_bool)
+            .ok_or_else(|| {
+                Error::Malformed(format!(
+                    "the read of key `{name}` carries no `{field}`: a KMS that does not tell it (Vault below 1.11) cannot be held to it"
+                ))
+            })
+    };
+    let present = |field: &str| {
+        data.and_then(|data| data.get(field))
+            .is_some_and(|value| !value.is_null())
+    };
+    Ok(KmsFacts::made_here()
+        .with_exportable(flag("exportable")?)
+        .with_plaintext_backup(flag("allow_plaintext_backup")?)
+        .with_imported(flag("imported_key")?)
+        .with_restored(present("restore_info"))
+        .with_backed_up(present("backup_info")))
+}
+
 /// `data.<field>` of an answer as a version.
 fn version_field(answer: &Value, field: &str) -> Result<u32, Error> {
     answer
@@ -1118,6 +1158,51 @@ fn with_input(mut parameters: Value, input: &[u8]) -> Value {
         object.insert("input".to_owned(), Value::String(BASE64.encode(input)));
     }
     parameters
+}
+
+impl<S> KeyFactsService<S> for VaultTransitService
+where
+    S: Session + HttpAccess + Sync,
+    S::Client: VaultTransport,
+{
+    async fn key_facts(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> Result<KeyFacts, Error> {
+        let (name, missing) = match kind {
+            KeyKind::Kek => (
+                Self::key_name(tenant_id),
+                Error::KekNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    key_version: None,
+                },
+            ),
+            KeyKind::Signing(algorithm) => (
+                Self::signing_key_name(tenant_id, algorithm)?,
+                Error::SigningKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    algorithm,
+                },
+            ),
+            KeyKind::Mac(purpose) => (
+                Self::mac_key_name(tenant_id, purpose)?,
+                Error::MacKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    purpose: purpose.to_string(),
+                },
+            ),
+        };
+        let answer = under_one_token!(self, session, tenant_id, "read", |token| async {
+            self.read_named(session, token, &name).await
+        })?
+        .ok_or(missing)?;
+        Ok(KeyFacts {
+            latest_version: version_field(&answer, "latest_version")?,
+            material: Material::Kms(kms_facts_of(&answer, &name)?),
+        })
+    }
 }
 
 impl<S> KeyManagementService<S> for VaultTransitService

@@ -216,6 +216,21 @@ pub struct Uncured {
     pub min_age: Duration,
 }
 
+/// The policies a token a login landed carries, as its own `lookup-self`
+/// answered (seedwork ADR-0049): those its role attached (`policies`) and
+/// those its identity — an entity, a group — carries (`identity_policies`).
+/// A host compares them with what it declares; a policy attached elsewhere,
+/// an operator's grant or a group's, outranks its own on a path it names
+/// exactly, and is seen here or nowhere.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PoliciesTold {
+    /// The token's own policies.
+    pub policies: Vec<String>,
+    /// The policies of its identity.
+    pub identity_policies: Vec<String>,
+}
+
 /// What a credential tells of its logins, for counts and alerts: every
 /// method has a body, so that one added later breaks no observer.
 pub trait LoginObserver: Send + Sync {
@@ -225,6 +240,8 @@ pub trait LoginObserver: Send + Sync {
     fn revoked(&self, _told: &Revocation) {}
     /// A generation did not cure.
     fn uncured(&self, _told: &Uncured) {}
+    /// A login's token, verified, carries these policies.
+    fn policies(&self, _told: &PoliciesTold) {}
 }
 
 /// An observer told nothing.

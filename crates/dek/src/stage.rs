@@ -662,6 +662,13 @@ mod tests {
                 causes::CONFLICT,
             ),
             (
+                KmsError::NotAdoptable {
+                    tenant_id: tenant(),
+                    facts: ascetic_ddd_kms::KmsFacts::made_here().with_exportable(true),
+                },
+                causes::NOT_ADOPTABLE,
+            ),
+            (
                 KmsError::Forbidden {
                     tenant_id: tenant(),
                     operation: "decrypt",
@@ -682,7 +689,7 @@ mod tests {
         }
         let distinct: std::collections::HashSet<Cause> =
             cases.iter().map(|(_, cause)| *cause).collect();
-        assert_eq!(distinct.len(), 9, "a remedy per cause: {distinct:?}");
+        assert_eq!(distinct.len(), 10, "a remedy per cause: {distinct:?}");
     }
 
     /// Each class of the KMS's failures at the opening end comes to its
