@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use ascetic_ddd_kms::testing::InMemoryKeys;
 use ascetic_ddd_kms::{
-    Error, KeyLabel, KeyOptions, MacKeyCustody, MacService, PublicKeyService, Signature,
-    SignatureAlgorithm, SigningKey, SigningKeyCustody, SigningService,
+    Error, KeyFactsService, KeyKind, KeyLabel, KeyOptions, KmsFacts, MacKeyCustody, MacService,
+    Material, PublicKeyService, Signature, SignatureAlgorithm, SigningKey, SigningKeyCustody,
+    SigningService,
 };
 use ascetic_ddd_session::testing::{MemorySession, MemorySessionPool};
 use ascetic_ddd_session::{AsyncScope, Session, SessionPool};
@@ -286,4 +287,83 @@ async fn a_registered_seed_publishes_its_key() {
     let keyring = in_scope(async |tx| keys.public_keys(&tx, "t", ED25519).await).await;
     let expected = SigningKey::from_seed("t", ED25519, 1, &[7u8; 32]).unwrap();
     assert_eq!(keyring.get(1), Some(expected.public()));
+}
+
+/// The in-memory keys tell their facts as the PostgreSQL adapter does — the
+/// material in this process — until a test plants the KMS's word on a key
+/// (seedwork ADR-0049): then the facts read are those, a fact may change
+/// under a host that reads it again, and custody refuses to adopt the key
+/// as the Vault adapter does; `admit_imported_keys()` adopts an imported
+/// one and nothing else. A KEK is not this adapter's.
+#[tokio::test]
+async fn the_facts_are_the_process_s_until_a_test_plants_the_kms_s() {
+    let keys = InMemoryKeys::new();
+    let label = KeyLabel::new("refresh").unwrap();
+    let missing =
+        try_in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await).await;
+    assert!(
+        matches!(missing, Err(Error::SigningKeyNotFound { .. })),
+        "{missing:?}"
+    );
+    in_scope(async |tx| {
+        keys.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+            .await
+    })
+    .await;
+    let facts =
+        in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await).await;
+    assert_eq!(
+        (facts.latest_version, facts.material),
+        (1, Material::Process)
+    );
+    keys.plant_facts("t", KeyKind::Signing(ED25519), KmsFacts::made_here());
+    let facts =
+        in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await).await;
+    assert_eq!(facts.material, Material::Kms(KmsFacts::made_here()));
+    keys.plant_facts(
+        "t",
+        KeyKind::Signing(ED25519),
+        KmsFacts::made_here().with_exportable(true),
+    );
+    let facts =
+        in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await).await;
+    assert_eq!(
+        facts.material,
+        Material::Kms(KmsFacts::made_here().with_exportable(true))
+    );
+    for (name, planted) in [
+        ("exportable", KmsFacts::made_here().with_exportable(true)),
+        (
+            "backed up in the clear",
+            KmsFacts::made_here().with_plaintext_backup(true),
+        ),
+        ("restored", KmsFacts::made_here().with_restored(true)),
+        ("imported", KmsFacts::made_here().with_imported(true)),
+    ] {
+        let keys = InMemoryKeys::new();
+        keys.plant_facts("u", KeyKind::Mac(&label), planted);
+        let refused = try_in_scope(async |tx| {
+            keys.create_mac_key(&tx, "u", &label, &KeyOptions::default())
+                .await
+        })
+        .await;
+        assert!(
+            matches!(refused, Err(Error::NotAdoptable { ref tenant_id, facts }) if tenant_id == "u" && facts == planted),
+            "{name}: {refused:?}"
+        );
+        let keys = InMemoryKeys::new().admit_imported_keys();
+        keys.plant_facts("u", KeyKind::Signing(ED25519), planted);
+        let adopted = try_in_scope(async |tx| {
+            keys.create_signing_key(&tx, "u", ED25519, &KeyOptions::default())
+                .await
+        })
+        .await;
+        assert_eq!(
+            adopted.is_ok(),
+            name == "imported",
+            "{name} under admit_imported_keys: {adopted:?}"
+        );
+    }
+    let kek = try_in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Kek).await).await;
+    assert!(matches!(kek, Err(Error::Unsupported(_))), "{kek:?}");
 }

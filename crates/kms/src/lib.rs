@@ -22,8 +22,9 @@ pub use crate::error::{BoxError, Class, Error};
 #[cfg(feature = "pg")]
 pub use crate::pg::PgKeyManagementService;
 pub use crate::port::{
-    KekOptions, KeyCustody, KeyManagementService, KeyOptions, MacKeyCustody, MacService,
-    PublicKeyService, SigningKeyCustody, SigningService,
+    KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyKind, KeyManagementService, KeyOptions,
+    KmsFacts, MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody,
+    SigningService,
 };
 #[cfg(feature = "vault")]
 pub use crate::vault::{Credential, Token, VaultTransitService};

@@ -26,7 +26,8 @@ use crate::domain::{
 };
 use crate::error::Error;
 use crate::port::{
-    KeyOptions, MacKeyCustody, MacService, PublicKeyService, SigningKeyCustody, SigningService,
+    KeyFacts, KeyFactsService, KeyKind, KeyOptions, KmsFacts, MacKeyCustody, MacService, Material,
+    PublicKeyService, SigningKeyCustody, SigningService,
 };
 
 /// Signing keyrings by tenant and algorithm: the versions that serve, by
@@ -99,6 +100,19 @@ pub struct InMemoryKeys {
     signing: SigningRings,
     mac: MacRings,
     managed: bool,
+    /// What a test plants as the KMS's word on a key (ADR-0049), by the
+    /// key: the kind's name and the tenant.
+    planted: Mutex<HashMap<(String, String), KmsFacts>>,
+    admits_imported_keys: bool,
+}
+
+/// A key's name in the planted facts: its kind and purpose.
+fn planted_name(kind: KeyKind<'_>) -> Option<String> {
+    match kind {
+        KeyKind::Signing(algorithm) => Some(format!("sign.{}", algorithm.as_str())),
+        KeyKind::Mac(purpose) => Some(format!("mac.{}", purpose.as_str())),
+        _ => None,
+    }
 }
 
 impl std::fmt::Debug for InMemoryKeys {
@@ -123,6 +137,78 @@ impl InMemoryKeys {
         InMemoryKeys {
             managed: true,
             ..self
+        }
+    }
+
+    /// The same keys adopting, as custody, a key planted imported (ADR-0049),
+    /// as an adapter built `admit_imported_keys()` does.
+    #[must_use]
+    pub fn admit_imported_keys(self) -> Self {
+        InMemoryKeys {
+            admits_imported_keys: true,
+            ..self
+        }
+    }
+
+    /// Plants `facts` as what the KMS says of the tenant's key of `kind`
+    /// (ADR-0049), the key made if it is not there, as a key planted in a
+    /// KMS is: [`KeyFactsService::key_facts`] answers them as
+    /// [`Material::Kms`], and custody refuses to adopt the key as the Vault
+    /// adapter does. A test's stand-in for a key made exportable, imported
+    /// or restored, and for a fact that changes under a host that reads it
+    /// again. A KEK is not this adapter's: planting one does nothing.
+    pub fn plant_facts(&self, tenant_id: &str, kind: KeyKind<'_>, facts: KmsFacts) {
+        let Some(name) = planted_name(kind) else {
+            return;
+        };
+        match kind {
+            KeyKind::Signing(algorithm) => {
+                let mut keys = self.signing.lock().unwrap_or_else(PoisonError::into_inner);
+                let ring = keys.entry((tenant_id.to_owned(), algorithm)).or_default();
+                if ring.versions.is_empty() {
+                    let _ =
+                        ring.push(|version| SigningKey::generate(tenant_id, algorithm, version));
+                }
+            }
+            KeyKind::Mac(purpose) => {
+                let mut keys = self.mac.lock().unwrap_or_else(PoisonError::into_inner);
+                let ring = keys
+                    .entry((tenant_id.to_owned(), purpose.as_str().to_owned()))
+                    .or_default();
+                if ring.versions.is_empty() {
+                    let _ = ring.push(|version| MacKey::generate(tenant_id, purpose, version));
+                }
+            }
+            _ => {}
+        }
+        self.planted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((tenant_id.to_owned(), name), facts);
+    }
+
+    /// Custody's adoption of a key planted (ADR-0049): refused, as the
+    /// Vault adapter refuses it, when its material is or was outside.
+    fn adoptable(&self, tenant_id: &str, kind: KeyKind<'_>) -> Result<(), Error> {
+        let facts = planted_name(kind).and_then(|name| {
+            self.planted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(tenant_id.to_owned(), name))
+                .copied()
+        });
+        match facts {
+            Some(facts)
+                if facts.extractable()
+                    || facts.restored
+                    || (facts.imported && !self.admits_imported_keys) =>
+            {
+                Err(Error::NotAdoptable {
+                    tenant_id: tenant_id.to_owned(),
+                    facts,
+                })
+            }
+            _ => Ok(()),
         }
     }
 
@@ -280,6 +366,7 @@ impl<S: Session> SigningKeyCustody<S> for InMemoryKeys {
         options: &KeyOptions,
     ) -> Result<u32, Error> {
         no_scheduler(options)?;
+        self.adoptable(tenant_id, KeyKind::Signing(algorithm))?;
         let mut keys = self.signing.lock().unwrap_or_else(PoisonError::into_inner);
         let ring = keys.entry((tenant_id.to_owned(), algorithm)).or_default();
         if ring.versions.is_empty() {
@@ -321,6 +408,52 @@ impl<S: Session> SigningKeyCustody<S> for InMemoryKeys {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&(tenant_id.to_owned(), algorithm));
         Ok(())
+    }
+}
+
+impl<S: Session> KeyFactsService<S> for InMemoryKeys {
+    async fn key_facts(
+        &self,
+        _session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> Result<KeyFacts, Error> {
+        let latest = match kind {
+            KeyKind::Signing(algorithm) => self
+                .signing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(tenant_id.to_owned(), algorithm))
+                .filter(|ring| !ring.versions.is_empty())
+                .map(|ring| ring.made)
+                .ok_or_else(|| Error::SigningKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    algorithm,
+                })?,
+            KeyKind::Mac(purpose) => self
+                .mac
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(tenant_id.to_owned(), purpose.as_str().to_owned()))
+                .filter(|ring| !ring.versions.is_empty())
+                .map(|ring| ring.made)
+                .ok_or_else(|| Error::MacKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    purpose: purpose.as_str().to_owned(),
+                })?,
+            _ => return Err(Error::Unsupported("a KEK's facts in memory")),
+        };
+        let planted = planted_name(kind).and_then(|name| {
+            self.planted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(tenant_id.to_owned(), name))
+                .copied()
+        });
+        Ok(KeyFacts {
+            latest_version: latest,
+            material: planted.map_or(Material::Process, Material::Kms),
+        })
     }
 }
 
@@ -373,6 +506,7 @@ impl<S: Session> MacKeyCustody<S> for InMemoryKeys {
         options: &KeyOptions,
     ) -> Result<u32, Error> {
         no_scheduler(options)?;
+        self.adoptable(tenant_id, KeyKind::Mac(purpose))?;
         let mut keys = self.mac.lock().unwrap_or_else(PoisonError::into_inner);
         let ring = keys
             .entry((tenant_id.to_owned(), purpose.as_str().to_owned()))

@@ -19,7 +19,9 @@ use tokio::sync::{Notify, watch};
 
 use super::core::{AfterDead, Ask, Core, Generation, Landed, Landing, Start};
 use super::pacing::LoginParameters;
-use super::{LoginObserver, LoginTold, Presented, Proof, Revocation, RevocationOutcome};
+use super::{
+    LoginObserver, LoginTold, PoliciesTold, Presented, Proof, Revocation, RevocationOutcome,
+};
 use crate::error::{Error, LoginFailure};
 use crate::vault::credential::{Token, TokenSource};
 use crate::vault::transport::{DynTransport, VaultRequest, VaultTransport};
@@ -273,12 +275,15 @@ impl<P: Proof> Source<P> {
                 lease_seconds: lease.as_secs(),
             });
         }
-        match self.lookup_self(&token).await {
-            Ok(true) => Attempt {
-                landing: Landing::Token { token, lease },
-                clock_skew: stale,
-            },
-            Ok(false) => {
+        match self.landing_lookup(&token).await {
+            Ok(Some(policies)) => {
+                self.observer.policies(&policies);
+                Attempt {
+                    landing: Landing::Token { token, lease },
+                    clock_skew: stale,
+                }
+            }
+            Ok(None) => {
                 self.revoke(&token).await;
                 Attempt::failed(LoginFailure::Unverified)
             }
@@ -286,6 +291,43 @@ impl<P: Proof> Source<P> {
                 self.revoke(&token).await;
                 Attempt::failed(failure)
             }
+        }
+    }
+
+    /// A token just landed, by its own `lookup-self`: the policies it
+    /// carries when the KMS takes it (seedwork ADR-0049), `None` when the KMS
+    /// refuses it.
+    async fn landing_lookup(&self, token: &Token) -> Result<Option<PoliciesTold>, LoginFailure> {
+        let url = format!("{}/v1/auth/token/lookup-self", self.addr);
+        match self
+            .transport
+            .send_owned("GET", url, token.clone(), None)
+            .await
+        {
+            Ok(response) if (200..300).contains(&response.status) => {
+                let data = response.body.as_ref().and_then(|body| body.get("data"));
+                let names = |field: &str| -> Vec<String> {
+                    data.and_then(|data| data.get(field))
+                        .and_then(serde_json::Value::as_array)
+                        .map(|names| {
+                            names
+                                .iter()
+                                .filter_map(serde_json::Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                Ok(Some(PoliciesTold {
+                    policies: names("policies"),
+                    identity_policies: names("identity_policies"),
+                }))
+            }
+            Ok(response) if response.status == 403 => Ok(None),
+            Ok(response) => Err(LoginFailure::Unavailable {
+                status: response.status,
+            }),
+            Err(_) => Err(LoginFailure::Unreachable),
         }
     }
 

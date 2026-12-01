@@ -398,3 +398,135 @@ pub trait MacKeyCustody<S: Session>: Send + Sync {
         purpose: &KeyLabel,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 }
+
+/// Which of a tenant's keys a fact is read of (ADR-0049): its KEK, as the
+/// service is built — its mount, derived or not — its signing key of an
+/// algorithm, or its MAC key for a purpose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyKind<'a> {
+    /// The tenant's key-encryption key.
+    Kek,
+    /// The tenant's signing key of the algorithm.
+    Signing(SignatureAlgorithm),
+    /// The tenant's MAC key for the purpose.
+    Mac(&'a KeyLabel),
+}
+
+/// What the KMS tells of a tenant's key, as facts (ADR-0049): the library
+/// reports them and never judges them, for what a host admits is its own —
+/// an imported key is a BYOK host's expectation and another host's alarm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KeyFacts {
+    /// The key's latest version.
+    pub latest_version: u32,
+    /// Where the key's material is held, and what its holder says of it.
+    pub material: Material,
+}
+
+/// Where a key's material is held (ADR-0049).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Material {
+    /// In the KMS, which says this of it.
+    Kms(KmsFacts),
+    /// In this process: the in-memory and the PostgreSQL adapters unwrap a
+    /// key's material here at every use, so it never was the KMS's alone.
+    Process,
+}
+
+/// What the KMS says of a key's material (ADR-0049), as it reads it: each
+/// way the material may have left or entered the KMS. The two flags only go
+/// from false to true, so a key read with both false was never exported nor
+/// backed up while it was this key; `imported` and `restored` tell a key
+/// whose material came from outside.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KmsFacts {
+    /// The key may be exported (Transit's `exportable`), or was made so.
+    pub exportable: bool,
+    /// The key may be backed up in the clear (`allow_plaintext_backup`).
+    pub allow_plaintext_backup: bool,
+    /// The key's material was imported (`imported_key`: BYOK `import`, and
+    /// OpenBao's `derive-key`, measured).
+    pub imported: bool,
+    /// The key was restored from a backup (`restore_info`).
+    pub restored: bool,
+    /// A backup of the key was taken (`backup_info`).
+    pub backed_up: bool,
+}
+
+impl KmsFacts {
+    /// A key made in the KMS and never let out: every fact false.
+    #[must_use]
+    pub fn made_here() -> Self {
+        Self::default()
+    }
+
+    /// The same facts, `exportable` as given.
+    #[must_use]
+    pub fn with_exportable(self, exportable: bool) -> Self {
+        Self { exportable, ..self }
+    }
+
+    /// The same facts, `allow_plaintext_backup` as given.
+    #[must_use]
+    pub fn with_plaintext_backup(self, allow_plaintext_backup: bool) -> Self {
+        Self {
+            allow_plaintext_backup,
+            ..self
+        }
+    }
+
+    /// The same facts, `imported` as given.
+    #[must_use]
+    pub fn with_imported(self, imported: bool) -> Self {
+        Self { imported, ..self }
+    }
+
+    /// The same facts, `restored` as given.
+    #[must_use]
+    pub fn with_restored(self, restored: bool) -> Self {
+        Self { restored, ..self }
+    }
+
+    /// The same facts, `backed_up` as given.
+    #[must_use]
+    pub fn with_backed_up(self, backed_up: bool) -> Self {
+        Self { backed_up, ..self }
+    }
+
+    /// Whether the key's material may leave the KMS: either flag.
+    #[must_use]
+    pub fn extractable(&self) -> bool {
+        self.exportable || self.allow_plaintext_backup
+    }
+
+    /// Whether the key's material was made in the KMS: neither imported
+    /// nor restored.
+    #[must_use]
+    pub fn made_in_the_kms(&self) -> bool {
+        !self.imported && !self.restored
+    }
+}
+
+/// The facts of a tenant's key (ADR-0049): a read, which makes no key and
+/// needs no right but `read` on the key. A port of its own, beside the ones
+/// a key serves, so that a host's test doubles of those are untouched.
+pub trait KeyFactsService<S: Session>: Send + Sync {
+    /// What the KMS tells of the tenant's key of `kind`.
+    ///
+    /// # Errors
+    /// [`Error::KekNotFound`], [`Error::SigningKeyNotFound`] or
+    /// [`Error::MacKeyNotFound`] when the tenant has no such key;
+    /// [`Error::Malformed`] when the KMS's answer lacks a fact it must carry
+    /// (a Vault below 1.11 answers no `imported_key`): never read as
+    /// "not extractable".
+    fn key_facts(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> impl Future<Output = Result<KeyFacts, Error>> + Send;
+}

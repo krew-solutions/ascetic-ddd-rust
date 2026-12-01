@@ -55,8 +55,8 @@ use crate::domain::{
 };
 use crate::error::Error;
 use crate::port::{
-    KekOptions, KeyCustody, KeyManagementService, KeyOptions, MacKeyCustody, MacService,
-    PublicKeyService, SigningKeyCustody, SigningService,
+    KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyKind, KeyManagementService, KeyOptions,
+    MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody, SigningService,
 };
 
 /// The KEKs' table as created, `{table}` standing for its name.
@@ -777,6 +777,50 @@ fn stored_version(version: u32) -> Result<i32, Error> {
 fn read_version(stored: i32) -> Result<u32, Error> {
     u32::try_from(stored)
         .map_err(|_| Error::Malformed(format!("key version {stored} is not a count")))
+}
+
+impl<S> KeyFactsService<S> for PgKeyManagementService
+where
+    S: Session + PgAccess + Sync,
+{
+    /// A key here is a row wrapped by a master key this process holds: its
+    /// material is unwrapped in the process at every use, so it never was
+    /// the KMS's alone (ADR-0049) — [`Material::Process`], whatever else.
+    async fn key_facts(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> Result<KeyFacts, Error> {
+        let latest = match kind {
+            KeyKind::Kek => {
+                Self::latest_version(session, &self.table, "tenant_id = $1", &[&tenant_id])
+                    .await?
+                    .ok_or_else(|| Error::KekNotFound {
+                        tenant_id: tenant_id.to_owned(),
+                        key_version: None,
+                    })?
+            }
+            KeyKind::Signing(algorithm) => self
+                .latest_signing_version(session, tenant_id, algorithm)
+                .await?
+                .ok_or_else(|| Error::SigningKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    algorithm,
+                })?,
+            KeyKind::Mac(purpose) => self
+                .latest_mac_version(session, tenant_id, purpose)
+                .await?
+                .ok_or_else(|| Error::MacKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    purpose: purpose.as_str().to_owned(),
+                })?,
+        };
+        Ok(KeyFacts {
+            latest_version: latest,
+            material: Material::Process,
+        })
+    }
 }
 
 impl<S> KeyManagementService<S> for PgKeyManagementService

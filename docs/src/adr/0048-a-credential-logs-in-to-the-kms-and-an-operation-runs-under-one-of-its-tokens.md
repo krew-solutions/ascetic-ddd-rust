@@ -347,7 +347,6 @@ What the host does with this, in its own records:
 
 | What | Trigger | Executor when built |
 |---|---|---|
-| The export flags of a signing key: the adoption check refusing an `exportable` or plaintext-backup key, or a read of them under the credential | the host's audit service answers whether once at adoption suffices | a test of the chosen form |
 | A handler's use of the KMS as a bus `Dependency`, so that `Unauthenticated` holds rows instead of spending attempts | the host's M10 drill | the drill's leg: 0 rows parked in an hour's identity outage |
 | A `412` retried (Vault Enterprise's performance standbys) | Vault Enterprise in a deployment | a scripted `412` then `200` |
 | The operation transport rebuilt at a certificate's rotation (listener mTLS with SVIDs rotating each minute) | a deployment that requires client certificates at the KMS's listener | a transport whose certificate expires mid-run |
@@ -361,5 +360,7 @@ What the host does with this, in its own records:
 - Vault API: `auth/token/lookup-self`, `auth/token/revoke-self`, `auth/approle`, `auth/jwt`.
 
 ## Change Log
+
+- **2026-12-01:** § Owed row 1, the export flags, closed by ADR-0049: a key's facts read under the credential, and custody adopting no key whose material left the KMS.
 
 - **2026-12-01:** proposed and built.

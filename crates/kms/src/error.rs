@@ -7,6 +7,7 @@ use std::time::Duration;
 use ascetic_ddd_session::SessionError;
 
 use crate::domain::SignatureAlgorithm;
+use crate::port::KmsFacts;
 
 /// An error of a transport this crate does not know the inside of, boxed.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -73,6 +74,17 @@ pub enum Error {
         tenant_id: String,
         /// What differs.
         detail: String,
+    },
+    /// The custodian found the key it was to make already there, and its
+    /// material is or was outside the KMS: made exportable or backed up in
+    /// the clear, restored from a backup, or imported where the service
+    /// admits no imported key (ADR-0049). The two flags only go one way, so
+    /// such a key is never adopted; a fresh one is made under another name.
+    NotAdoptable {
+        /// The tenant whose key it is.
+        tenant_id: String,
+        /// What the KMS told of the key.
+        facts: KmsFacts,
     },
     /// The KMS refused the operation under this identity: the policy does
     /// not allow it on this key — wrapping, unwrapping, signing, or a
@@ -335,6 +347,7 @@ impl Error {
             | Error::UnsupportedAlgorithm(_)
             | Error::Malformed(_)
             | Error::Conflict { .. }
+            | Error::NotAdoptable { .. }
             | Error::Forbidden { .. }
             | Error::Unsupported(_)
             | Error::Entropy(_)
@@ -364,6 +377,7 @@ impl Error {
             | Error::UnsupportedAlgorithm(_)
             | Error::Malformed(_)
             | Error::Conflict { .. }
+            | Error::NotAdoptable { .. }
             | Error::Forbidden { .. }
             | Error::Unsupported(_) => Class::Refused,
             Error::Entropy(_) => Class::Moment,
@@ -442,6 +456,22 @@ impl fmt::Display for Error {
             Error::Conflict { detail, .. } => {
                 write!(f, "the tenant's key exists otherwise: {detail}")
             }
+            Error::NotAdoptable { facts, .. } => {
+                let ways: Vec<&str> = [
+                    (facts.exportable, "exportable"),
+                    (facts.allow_plaintext_backup, "backed up in the clear"),
+                    (facts.restored, "restored from a backup"),
+                    (facts.imported, "imported"),
+                ]
+                .into_iter()
+                .filter_map(|(fact, word)| fact.then_some(word))
+                .collect();
+                write!(
+                    f,
+                    "the tenant's key exists, and its material is or was outside the KMS: {}",
+                    ways.join(", ")
+                )
+            }
             Error::Forbidden { operation, .. } => write!(
                 f,
                 "the KMS refused {operation} on the tenant's key under this identity or context"
@@ -519,6 +549,7 @@ mod tests {
             Error::UnsupportedAlgorithm(_) => 7,
             Error::Malformed(_) => 8,
             Error::Conflict { .. } => 9,
+            Error::NotAdoptable { .. } => 19,
             Error::Forbidden { .. } => 10,
             Error::Unsupported(_) => 11,
             Error::Entropy(_) => 12,
@@ -571,6 +602,10 @@ mod tests {
                 tenant_id: tenant(),
                 operation: "datakey",
             },
+            Error::NotAdoptable {
+                tenant_id: tenant(),
+                facts: KmsFacts::made_here().with_exportable(true),
+            },
         ];
         for error in &named {
             assert!(!error.to_string().contains(TENANT), "{error}");
@@ -578,7 +613,7 @@ mod tests {
         let with_a_tenant: std::collections::BTreeSet<usize> = named.iter().map(variant).collect();
         assert_eq!(
             with_a_tenant,
-            [0, 4, 5, 9, 10].into_iter().collect(),
+            [0, 4, 5, 9, 10, 19].into_iter().collect(),
             "every variant that carries a tenant is built above"
         );
     }
@@ -642,6 +677,13 @@ mod tests {
                 Class::Refused,
             ),
             (Error::Unsupported("x"), Class::Refused),
+            (
+                Error::NotAdoptable {
+                    tenant_id: tenant(),
+                    facts: KmsFacts::made_here().with_imported(true),
+                },
+                Class::Refused,
+            ),
             (
                 Error::Session(SessionError::Acquire("pool".into())),
                 Class::Unavailable,

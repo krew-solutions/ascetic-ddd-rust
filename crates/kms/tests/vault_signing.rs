@@ -561,7 +561,13 @@ async fn a_token_that_may_only_sign_and_read_signs_at_the_version_named() {
     // The token is alive, so the ensure's refusal is the policy's
     // (ADR-0048): `Forbidden`, no longer the `403` as it came.
     assert!(
-        matches!(latest, Err(Error::Forbidden { operation: "sign", .. })),
+        matches!(
+            latest,
+            Err(Error::Forbidden {
+                operation: "sign",
+                ..
+            })
+        ),
         "the ensure of `sign` is refused: {latest:?}"
     );
     let tenant = f.tenant.clone();
