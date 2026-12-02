@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), the rest of K2b-7e-6b-5 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; next decision 24's report, then a loopback run of the library's own; the host's integration later, by the owner. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1193,10 +1193,52 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
   measured; the loop's timed wake late, the read lag, 3.7 ms at its worst there, 8.5 ms on the laptop. The corpus's
   `L` of 1,000 µs admits a live run only at no lag; a launch plan's `L` is at least the two stated together.
 
+### 24. The engine measures; it judges no step
+
+*Decided by the owner* (2026-12-02): the engine runs a command log and reports each operation's results as
+percentiles, as load engines do. No per-step verdict.
+
+- **Why.** The owner's requirements (ADR-0045 § Context) ask for a command log that is the source of every request
+  of a load run and of end-to-end REST tests, and for the simpler design. The executor the 2026-11-12 note sketched
+  is a DAG scheduler: roots arriving on schedule, `after` and `when` edges, latency from the planned start, HDR
+  histograms. The per-step verdict, with its promise that the system is never charged with the harness's lateness,
+  was not required. It came from the proposing round's roles (Verifiability: the verdict fold; Distributed Systems:
+  interval verdicts) and was carried as a premise ever since. It cost decisions 17 and 23, folds 5 to 11, and
+  K2b-7e-6b-5f/5g's attribution down to microseconds of receive-side delay — all before a single run against the
+  host.
+- **The report.** It is computed from the journal and gives, for each operation (a REST operation; an observation's
+  fact) and for the run:
+  - counts and throughput;
+  - outcomes: status classes; expected, unexpected, unknown, skipped;
+  - latency from the step's planned start (`intended`) to its answer's arrival — the measure that keeps coordinated
+    omission visible — with the service time (sent → arrived) beside it;
+  - an observation's time to its fact, from its cause's intended start;
+  - p50, p90, p95, p99, p99.9 and max.
+- **The harness's own lag.** It is reported as percentiles of its own: dispatch past due, hand-off, the source
+  thread's lag. A run whose lag p99 exceeds a stated bound is reported invalid. That is the one rule; nothing is
+  attributed step by step.
+- **Frozen** (kept as built and kept green, not extended):
+  - the verdict fold (`verdict.rs`, `verdict.py`, fold 11) and its goldens;
+  - decision 17's attribution and decision 23's step 4;
+  - decision 21's third round and K2b-9b-3 to 9d;
+  - decision 22 beyond what is built;
+  - K2b-7e-6b-5g: its rounds, and the owner's two answers in them (licence on the whole chain; a displaced probe's
+    wait undecided), recorded in § Alternatives Considered;
+  - K3 and K4.
+
+  A frozen item resumes only when a run against the host shows it is needed, and then by a decision of its own.
+  Retiring the frozen code is a later decision, taken when its upkeep costs more than it keeps.
+- **Next.**
+  1. The report, under the library's gate: a blind solver and a discriminator.
+  2. A loopback run of the library's own: a generated command log through the engine to the report, end to end.
+  3. The host's integration later, by the owner. Its first candidate is QAS-PERF-0012 Mode A (SCIM pushes to
+     BC-TENANCY, REST only): its measures are percentiles already.
+
 ## Consequences
 
-- A load run is judged against the plan the validator checked, with every lateness the run's and every failure
-  counted at its root; a run fails on the system, never on the harness, or is void.
+- A load run is measured against the plan the validator checked: each operation's latency from its planned start,
+  the harness's own lag beside it (decision 24). The verdict fold that judged a run — failing on the system, never on
+  the harness, or void — is frozen as built.
 - The scheduler's core can be proved and differentially tested without a stand; the shell is thin.
 - FORMAT 3 refuses plans FORMAT 2 accepted (a `Ready` step before its plan, writers awaiting readers `Sent`,
   deviated premises, an observation with no cause): there is no deployed client, and the corpus and goldens are
@@ -1222,6 +1264,34 @@ confirmed by the owner (2026-11-28), before decision 21's third round:
 
 ## Alternatives Considered
 
+- **A per-step verdict that never charges the system with the harness's lateness** (decisions 14, 17 and 23, folds
+  5 to 11; K2b-7e-6b-5g's rounds, 2026-12-02): frozen by decision 24, since no requirement asked for it. What 5g's
+  rounds found is kept here for the day it resumes. The rounds were a blind solver and a discriminator on Fable,
+  three roles on Opus (Distributed Systems, Verifiability, Evolution), then a narrow round, solver and
+  discriminator.
+  - **The defect.** K2b-7e-6b-5f measured an answer whose bytes arrive while its source's thread judges another: it
+    is stamped at that judgement's end, and nothing marks it. Four false Roots past J follow from the code: a
+    resend's licence lost; a poll's last probes lost; a resend sent late, then censored; an observation's first probe
+    displaced by its cause's stamp. The frontier's lock, held by a timed-out burst's censors, delays every source's
+    stamp the same way.
+  - **The structure** the rounds converged on. Every stamp is the upper end of an interval, and the fold carries the
+    width. An on-time twin has four values: debt (the harness's gaps not absorbed, the only value compared with J),
+    lead (where the twin falls), σ (through which a conclusive not-yet settled the twin's probes) and τ (the twin's
+    window shifted against the plan's grid). The shell measures the arrival's lower end before the stamps lock
+    (`unseen`, a sound bound save the wake latency, a stall and back-pressure); every stamp read under the lock reads
+    the clock before it too.
+  - **Found in fold 11 itself.** A grid point skipped on the send side, then a censored or wake-ended probe, is a
+    false Root: 9 corpus lines at `unseen` = 0, three of them among the six K2b-7e-6b-5e moved to Root. A licensed
+    resend lost to a call's own late dispatch is a false Root: 133 corpus lines. The machine's poll grid was
+    reproduced on all 485 corpus re-polls (`every` 300).
+  - **The owner's answers.** `licence_late` reads the whole chain: decision 21's amendment already excepts resends
+    from decision 17's "however late". A probe displaced past J and answered with a non-conclusive answer whose wait
+    reaches the deadline is undecided: 5e's eight such lines were `sim`'s shapes, an answer that cannot carry a wait
+    in the shell.
+  - **The plan they made**, frozen: journal 14 (`unseen`, a poll's `every`, the header's `window` and `retained`);
+    fold 12 (polls at their later attempts, the receive side, `licence_late`); fold 13 (first-attempt inheritance
+    with τ, per-line records within W); the shell's lower end. The machine-side alternative, the next due from the
+    arrival's lower end, is recorded unweighed.
 - **Binding at release** (any eviction): keeps rate × lag; under a deviated duplicate it can bind a line planned after
   the holder and deadlock. Excluded by decision 2; executed by the invariance across L and TLA+'s `BindAtRelease`.
 - **§ 7's rule as written** (a `Ready` step at `ready + think`): a schedule decided by L; arrivals before plan.
@@ -4430,6 +4500,11 @@ only and measures move to the 12-core box.
 
 ## Owed
 
+- **Frozen by decision 24** (2026-12-02): every item below that serves the verdict fold, the attribution of the
+  harness's lateness or admission beyond what is built — K2b-7e-6b's remainders, K2b-7e-6b-5c's, 5e's and 5f's,
+  decision 21's, 22's and 23's —, with K2b-7e-6b-5g (§ Alternatives Considered), K3 and K4. Each resumes only when a
+  run against the host shows its need, by a decision of its own. Not frozen: decision 24's report and the loopback
+  run.
 - **K2b-7e-2b-3d-4's rows owed** (2026-11-28, its measured rows): **a source's own while judging** — every source
   judging at once, against its carrier-source terms (P6 reached nothing at idle); **the late records' coefficient** —
   every call due before a stop and none during it, the stop past their deadlines, so that the bytes the stop adds are
@@ -5090,6 +5165,10 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-02: decision 24 decided by the owner: the engine measures — each operation's percentiles from the
+  journal, the harness's lag a run's one validity rule — and judges no step. The verdict fold, the attribution and
+  the work planned on them are frozen as built (§ Owed); K2b-7e-6b-5g's rounds and the owner's two answers in them
+  are recorded in § Alternatives Considered. Next: the report, then a loopback run; the host's integration later.
 - 2026-12-02: K2b-7e-6b-5f measured (§ Measured, test-only): two answers on one source within one judging — the
   second stamped arrived at the first's judgement, unmarked, up to 24 ms past its write; decision 18's premise "with
   the lag attributed a long judgement makes no false Root" refuted on the receive side; the run's judgement up to 3.2
