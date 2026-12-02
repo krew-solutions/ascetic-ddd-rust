@@ -10,11 +10,13 @@
 
 pub mod fits;
 pub mod frontier;
+pub mod histogram;
 pub mod journal;
 pub mod judge;
 pub mod machine;
 pub mod order;
 pub mod pace;
 pub mod recheck;
+pub mod report;
 pub mod sim;
 pub mod verdict;

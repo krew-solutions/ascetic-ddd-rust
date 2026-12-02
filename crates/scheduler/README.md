@@ -15,3 +15,9 @@ A shell (`load-run`) gives it lines, the instants the bytes left and the
 answers came, and carries out what it asks: send this attempt, wake me then,
 read up to there. `sim` is a deterministic stand for tests: scripted latencies
 and judgements, virtual time.
+
+`report` folds a run's journal into what a load engine reports: each
+operation's counts, statuses and latencies by percentile, the harness's own lag,
+and whether the run is valid — its lag within the profile's J (ADR-0047
+decision 24). `histogram` keeps the percentiles in memory bounded by the largest
+value, never by the count.
