@@ -5,7 +5,8 @@
 //! judged past it on a busy thread, expected; the machine's own work stamped
 //! at the instant taken while answers are judged and a burst keeps it busy;
 //! a resend whose deadline the stuck loop already released censored at once.
-//! And the timed wait's lateness, measured.
+//! And the timed wait's lateness, the judge's time at the cap, and two
+//! answers on one source within one judging, measured.
 
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
@@ -149,8 +150,22 @@ fn over_tcp(
     records: &[Record],
     addr: std::net::SocketAddr,
 ) -> Result<Vec<Line>, RunError> {
+    over_tcp_on(
+        header,
+        records,
+        addr,
+        Arc::new(RealClock::start(2_000).unwrap()),
+    )
+}
+
+/// [`over_tcp`] on `clock`, which a stub may read too.
+fn over_tcp_on(
+    header: Header,
+    records: &[Record],
+    addr: std::net::SocketAddr,
+    clock: Arc<RealClock>,
+) -> Result<Vec<Line>, RunError> {
     let live = Live::start(1, 1_024).unwrap();
-    let clock = Arc::new(RealClock::start(2_000).unwrap());
     let header = Arc::new(header);
     let carrier = RestCarrier::new(
         header.clone(),
@@ -487,6 +502,40 @@ fn the_timed_wait_s_lateness() {
     );
 }
 
+/// A document of `cap` bytes at most of one of four shapes — a flat
+/// object, an object of small objects, an array of zeros, an array of
+/// strings of escapes —, and the pointer to its last member.
+fn shape(kind: &str, cap: usize) -> (String, String) {
+    let (open, close) = if kind.starts_with("array") {
+        ("[", "]")
+    } else {
+        ("{", "}")
+    };
+    let mut body = String::from(open);
+    let mut last = String::new();
+    for i in 0u64.. {
+        let member = match kind {
+            "flat" => format!("\"k{i}\":{i}"),
+            "objects" => format!("\"k{i}\":{{\"v\":{i},\"s\":\"x{i}\"}}"),
+            "array of zeros" => "0".to_owned(),
+            _ => "\"\\u00e9\\n\\t\\\"\\\\\"".to_owned(),
+        };
+        let sep = if i == 0 { "" } else { "," };
+        if body.len() + sep.len() + member.len() + close.len() > cap {
+            break;
+        }
+        body.push_str(sep);
+        body.push_str(&member);
+        last = match kind {
+            "flat" => format!("/k{i}"),
+            "objects" => format!("/k{i}/v"),
+            _ => format!("/{i}"),
+        };
+    }
+    body.push_str(close);
+    (body, last)
+}
+
 /// The judge's time on answers of a cap (decision 16's owed measurement):
 /// documents of four shapes — a flat object, an object of small objects, an
 /// array of zeros, an array of strings of escapes — filling each cap, a
@@ -500,37 +549,6 @@ fn the_judge_s_time_at_the_cap() {
     use ascetic_ddd_command_log::fills::Fills;
     use ascetic_ddd_command_log::record::{Capture, Source, Subject};
     use ascetic_ddd_scheduler::judge::{Contract, Transport, judge};
-    // A document of `cap` bytes at most, and the pointer to its last member.
-    fn shape(kind: &str, cap: usize) -> (String, String) {
-        let (open, close) = if kind.starts_with("array") {
-            ("[", "]")
-        } else {
-            ("{", "}")
-        };
-        let mut body = String::from(open);
-        let mut last = String::new();
-        for i in 0u64.. {
-            let member = match kind {
-                "flat" => format!("\"k{i}\":{i}"),
-                "objects" => format!("\"k{i}\":{{\"v\":{i},\"s\":\"x{i}\"}}"),
-                "array of zeros" => "0".to_owned(),
-                _ => "\"\\u00e9\\n\\t\\\"\\\\\"".to_owned(),
-            };
-            let sep = if i == 0 { "" } else { "," };
-            if body.len() + sep.len() + member.len() + close.len() > cap {
-                break;
-            }
-            body.push_str(sep);
-            body.push_str(&member);
-            last = match kind {
-                "flat" => format!("/k{i}"),
-                "objects" => format!("/k{i}/v"),
-                _ => format!("/{i}"),
-            };
-        }
-        body.push_str(close);
-        (body, last)
-    }
     let headers = vec![("content-type".to_owned(), b"application/json".to_vec())];
     let clock = RealClock::start(2_000).unwrap();
     let secret = RunSecret::new([7; 32]);
@@ -599,6 +617,329 @@ fn the_judge_s_time_at_the_cap() {
             );
         }
     }
+}
+
+/// A TCP stub on loopback that answers once it has read every request
+/// `script` names: in its order, each reply's bytes written `gap` µs on
+/// `clock` after the write before it returned; the instant each write began,
+/// by correlation id. It stops accepting once it has them.
+fn paired(
+    clock: Arc<RealClock>,
+    script: Vec<(String, u64, Vec<u8>)>,
+) -> (std::net::SocketAddr, Arc<Mutex<BTreeMap<String, u64>>>) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel::<(String, std::net::TcpStream)>();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopped = stop.clone();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(mut c) = conn else { return };
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let end = loop {
+                        if let Some(i) = buf.windows(4).position(|x| x == b"\r\n\r\n") {
+                            break i + 4;
+                        }
+                        match c.read(&mut chunk) {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buf[..end]).into_owned();
+                    buf.drain(..end);
+                    let id = field(&head, "x-correlation-id").unwrap_or_default();
+                    let Ok(w) = c.try_clone() else { return };
+                    if tx.send((id, w)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    let written = Arc::new(Mutex::new(BTreeMap::new()));
+    let w = written.clone();
+    std::thread::spawn(move || {
+        let mut conns = BTreeMap::new();
+        while script.iter().any(|(id, _, _)| !conns.contains_key(id)) {
+            let Ok((id, c)) = rx.recv() else { return };
+            conns.insert(id, c);
+        }
+        stop.store(true, Ordering::SeqCst);
+        drop(std::net::TcpStream::connect(addr));
+        let mut last = clock.now();
+        for (id, gap, reply) in &script {
+            // A spin, not a sleep: the write's instant is what is measured.
+            while clock.now() < last + gap {
+                std::hint::spin_loop();
+            }
+            let Some(c) = conns.get_mut(id) else { return };
+            let began = clock.now();
+            if c.write_all(reply).is_err() {
+                return;
+            }
+            last = clock.now();
+            w.lock().unwrap().insert(id.clone(), began);
+        }
+    });
+    (addr, written)
+}
+
+/// The plan's instant of [`serialised`]'s steps: past the run's start.
+const PAIRED_AT: u64 = 100_000;
+
+/// What [`serialised`] reads of a step: its answer's write, arrival and
+/// judgement, and whether the answer carries a mark — found late, censored
+/// or ignored.
+#[derive(Clone, Copy, Debug)]
+struct Taken {
+    written: i64,
+    arrived: i64,
+    judged: i64,
+    marked: bool,
+}
+
+/// One run on one source over loopback: each of `answers` — a body, and the
+/// pointer a capture reads, none if empty — a step's answer, every step due
+/// at one instant, the answers written in order once every request was read,
+/// the last `gap` µs after the write before it; what each step's answer was.
+fn serialised(answers: &[(String, String)], gap: u64) -> Option<Vec<Taken>> {
+    use ascetic_ddd_command_log::record::{Capture, Source, Subject};
+    let records: Vec<Record> = (0u64..)
+        .zip(answers)
+        .map(|(i, (_, last))| {
+            let mut r = call("read", i + 1, 0, PAIRED_AT, 0);
+            if !last.is_empty() {
+                r.capture.push(Capture {
+                    subject: Subject {
+                        kind: "device".into(),
+                        scope: vec![],
+                        index: i,
+                    },
+                    slot: "group".into(),
+                    source: Source::Json(last.as_str().into()),
+                    secret: false,
+                });
+            }
+            r
+        })
+        .collect();
+    let script = records
+        .iter()
+        .zip(answers)
+        .enumerate()
+        .map(|(i, (r, (body, _)))| {
+            let mut reply = format!(
+                "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                body.len()
+            )
+            .into_bytes();
+            reply.extend_from_slice(body.as_bytes());
+            let after = if i + 1 == answers.len() { gap } else { 0 };
+            (id(r, 1), after, reply)
+        })
+        .collect();
+    let mut header = rest_header(1);
+    header.profile.answer_cap = answers
+        .iter()
+        .map(|(b, _)| b.len() as u64)
+        .fold(1 << 10, u64::max);
+    let clock = Arc::new(RealClock::start(2_000).unwrap());
+    let (addr, written) = paired(clock.clone(), script);
+    let journal = over_tcp_on(header, &records, addr, clock).ok()?;
+    let written = written.lock().unwrap().clone();
+    let signed = |v: u64| i64::try_from(v).unwrap();
+    (2u64..)
+        .zip(&records)
+        .map(|(line, r)| {
+            let a = journal.iter().find_map(|l| match l {
+                Line::Answer(a) if a.line == line && a.attempt == 1 => Some(a),
+                _ => None,
+            })?;
+            Some(Taken {
+                written: signed(*written.get(&id(r, 1))?),
+                arrived: signed(a.arrived),
+                judged: signed(a.at),
+                marked: a.found.is_some() || a.censored || a.ignored.is_some(),
+            })
+        })
+        .collect()
+}
+
+/// The judge's time a byte on a flat object of 1 MiB, a capture at its last
+/// member: read, judged and dropped, the median of five after a warm-up, in
+/// nanoseconds.
+fn judged_per_byte() -> f64 {
+    use ascetic_ddd_command_log::answer::{self, Reply};
+    use ascetic_ddd_command_log::fills::Fills;
+    use ascetic_ddd_command_log::record::{Capture, Source, Subject};
+    use ascetic_ddd_scheduler::judge::{Contract, Transport, judge};
+    let (body, last) = shape("flat", 1 << 20);
+    let headers = vec![("content-type".to_owned(), b"application/json".to_vec())];
+    let clock = RealClock::start(2_000).unwrap();
+    let secret = RunSecret::new([7; 32]);
+    let fills = Fills {
+        namespace: NAMESPACE,
+        secret: &secret,
+        run_start: 0,
+        sent: 0,
+        captured: &[],
+    };
+    let mut r = call("read", 1, 0, 0, 0);
+    r.capture.push(Capture {
+        subject: Subject {
+            kind: "device".into(),
+            scope: vec![],
+            index: 0,
+        },
+        slot: "group".into(),
+        source: Source::Json(last.as_str().into()),
+        secret: false,
+    });
+    let mut took: Vec<u64> = (0..6)
+        .map(|_| {
+            let start = clock.now();
+            let reply = Reply {
+                status: 200,
+                headers: &headers,
+                body: Some(body.as_bytes()),
+            };
+            let judged = judge(
+                &r,
+                Contract {
+                    not_run: &[],
+                    problem: "/code",
+                },
+                &fills,
+                &Transport::Answered(answer::read(&reply)),
+            )
+            .unwrap();
+            assert!(matches!(judged.judgement, Judgement::Expected(_)));
+            drop(judged);
+            clock.now() - start
+        })
+        .skip(1)
+        .collect();
+    took.sort_unstable();
+    took[took.len() / 2] as f64 * 1_000.0 / body.len() as f64
+}
+
+/// ADR-0047 K2b-7e-6b's owed, same-source serialisation (decision 23's step
+/// 4's question): on the REST carrier, an answer written while its source's
+/// thread judges another — when is it stamped arrived? Step a's answer
+/// judged about J, 2J or 4J, step b's two bytes written a gap after a's,
+/// five trials a cell; then three a's of about J ahead of b. Prints each
+/// trial and the predictions' verdicts (§ Measured, K2b-7e-6b-5f).
+#[test]
+#[ignore]
+fn two_answers_on_one_source_within_one_judging() {
+    type Row = (u64, u64, i64, i64, i64, i64, bool);
+    let j = rest_header(1).profile.jitter;
+    let per_byte = judged_per_byte();
+    eprintln!("judge: {per_byte:.2} ns/B on a flat object of 1 MiB; J {j} µs");
+    let small = || ("{}".to_owned(), String::new());
+    let size = |judging: u64| (judging as f64 * 1_000.0 / per_byte) as usize;
+    let (mut within, mut after, mut before): (Vec<Row>, Vec<Row>, Vec<Row>) =
+        (Vec::new(), Vec::new(), Vec::new());
+    for times in [1u64, 2, 4] {
+        let big = shape("flat", size(times * j));
+        for quarters in [0u64, 1, 2, 3, 6, 12] {
+            let gap = quarters * times * j / 4;
+            for _ in 0..5 {
+                let Some(r) = serialised(&[big.clone(), small()], gap) else {
+                    eprintln!("{times}J gap {gap}: the run failed");
+                    continue;
+                };
+                let (a, b) = (r[0], r[1]);
+                let row: Row = (
+                    times,
+                    gap,
+                    a.judged - a.arrived,
+                    b.written - a.arrived,
+                    b.arrived - b.written,
+                    b.arrived - a.judged,
+                    b.marked || a.marked,
+                );
+                eprintln!(
+                    "{times}J ({:>7} B) gap {gap:>5}: judging {:>5}, W_b − A_a {:>+6}, A_b − W_b {:>5}, A_b − T_a {:>+6}, marked {}",
+                    big.0.len(),
+                    row.2,
+                    row.3,
+                    row.4,
+                    row.5,
+                    row.6
+                );
+                if b.written < a.arrived {
+                    before.push(row);
+                } else if b.written < a.judged {
+                    within.push(row);
+                } else {
+                    after.push(row);
+                }
+            }
+        }
+    }
+    let span = |rows: &[Row], f: fn(&Row) -> i64| {
+        (
+            rows.iter().map(f).min().unwrap_or(0),
+            rows.iter().map(f).max().unwrap_or(0),
+        )
+    };
+    let verdict = |held: bool| if held { "holds" } else { "REFUTED" };
+    let p1 = within.iter().all(|r| (0..=500).contains(&r.5) && !r.6);
+    eprintln!(
+        "P1, b written inside a's judgement ({} trials): {}; A_b − T_a {:?}, A_b − W_b {:?}",
+        within.len(),
+        verdict(p1),
+        span(&within, |r| r.5),
+        span(&within, |r| r.4)
+    );
+    let p2 = after.iter().all(|r| r.4 <= 500 && !r.6);
+    eprintln!(
+        "P2, b written past it ({} trials): {}; A_b − W_b {:?}",
+        after.len(),
+        verdict(p2),
+        span(&after, |r| r.4)
+    );
+    eprintln!(
+        "b written before A_a ({} trials): A_b − W_b {:?}, A_b − T_a {:?}, W_b − A_a {:?}",
+        before.len(),
+        span(&before, |r| r.4),
+        span(&before, |r| r.5),
+        span(&before, |r| r.3)
+    );
+    let one = shape("flat", size(j));
+    let (mut p3, mut trials) = (true, 0);
+    for _ in 0..10 {
+        let Some(r) = serialised(&[one.clone(), one.clone(), one.clone(), small()], j / 2) else {
+            eprintln!("three a's: the run failed");
+            continue;
+        };
+        let b = r[3];
+        let ahead: Vec<&Taken> = r[..3].iter().filter(|a| a.arrived <= b.written).collect();
+        let held = ahead.iter().all(|a| b.arrived >= a.judged) && !r.iter().any(|x| x.marked);
+        let judged_first = r[..3].iter().filter(|a| a.judged <= b.arrived).count();
+        eprintln!(
+            "three a's: judgings {:?}, arrived before W_b {}, judged before A_b {judged_first}, A_b − W_b {}, {}",
+            r[..3]
+                .iter()
+                .map(|a| a.judged - a.arrived)
+                .collect::<Vec<_>>(),
+            ahead.len(),
+            b.arrived - b.written,
+            verdict(held)
+        );
+        p3 &= held;
+        trials += 1;
+    }
+    eprintln!("P3, three a's ({trials} trials): {}", verdict(p3));
 }
 
 /// A line source holding the loop's thread `block` µs on the poll after its

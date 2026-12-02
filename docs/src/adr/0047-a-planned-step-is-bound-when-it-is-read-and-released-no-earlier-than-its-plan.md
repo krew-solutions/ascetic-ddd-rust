@@ -8,8 +8,9 @@ the hold lag owed —, K2b-7e-6b-5a measured (no chain accumulation), K2b-7e-6b-
 oldest judgement in the samples), K2b-7e-6b-5c decided in its round and built (decision 23's amendment 11: the
 header's read-ahead the bound's horizon, what it leaves past a run's the lag the run may take an end, admission
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
-round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), the rest of K2b-7e-6b-5
-next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
+round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
+(an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
+round), the rest of K2b-7e-6b-5 next —, then decision 21's third round at κ = 0; then the first host run, whose memory bound counts the connections K2b-8 decides. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -2642,6 +2643,56 @@ a connection of its own (retired at once); the journal folded, each Root classed
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
 
+**K2b-7e-6b-5f — two answers on one source within one judging, measured** (2026-12-02, test-only, K2b-7e-6b's
+owed "same-source serialisation", decision 23's step 4's question): `load-run`'s `tests/realclock.rs`
+`two_answers_on_one_source_within_one_judging` (`--ignored`, `--release`, one test at a time) — one source, the REST
+carrier over loopback, a stub that writes its replies in a stated order once it has read every request, each write's
+instant read on the run's clock. Step a's answer is a flat object sized so that its judgement takes about J, 2J or
+4J (J = 2 ms, the size from the judge's own time a byte on this machine, a capture at its last member); step b's is
+two bytes, written a gap after a's write returned — 0 to 3 times a's judgement, five trials a cell —; and a row of
+three a's of about J each, b written J/2 after the third. Each trial reads `A` (`arrived`) and `T` (`at`) from the
+journal's answers, `W` from the stub. Predictions, written before the run:
+- **P1** (b written inside a's open `[A_a, T_a)`): b's arrival is stamped at a's judgement, not at its write —
+  `A_b − T_a` within [0, 500] µs in every such trial —, so the wait `T_a − W_b` is in what the journal says of the
+  system, and b's answer carries no mark of it: no `found`, not censored, not ignored.
+- **P2** (b written at or past `T_a`, the control): `A_b − W_b` at most 500 µs in every trial.
+- **P3** (three a's): `A_b` at or past `T` of every a stamped arrived before b's write; which a's come before b once
+  the thread is free is tokio's order of wakes — recorded, not predicted.
+- Not predicted: b written before `A_a` (its frames read between a's, or behind a's judgement) — recorded.
+- Refuted by: a P1 trial with `A_b < T_a` (the thread reads while it judges: step 4's premise false), or past `T_a`
+  by more than 500 µs (another wait in the path), or a mark on b.
+
+Measured (this laptop, `--release`, one run of 100 trials in 11.2 s): the judge's warm median 15.47 ns a byte on a
+flat object of 1 MiB, so the a's of 129,266, 258,551 and 517,106 bytes.
+- **P1 holds**: 57 trials with b written inside a's judgement, `A_b − T_a` 53–166 µs in every one, `A_b − W_b`
+  270–24,246 µs — the judgement's remainder, the longest past 12 J —, no answer marked.
+- **P2 holds**: 20 trials, `A_b − W_b` 105–276 µs.
+- **Before `A_a`** (13 trials): the window opens before a's arrival is stamped. At 1J, b written 260–339 µs before
+  `A_a` waited the whole judgement (`A_b − T_a` 58–115 µs, `A_b − W_b` 2,529–4,226 µs): a's last frames, its arrival
+  and its judgement are one poll. At 2J and 4J, b written 297–1,060 µs before `A_a` was read between a's frames
+  (`A_b − W_b` 121–498 µs).
+- **P3 holds, and the sum is not reached**: in each of ten trials one a was stamped before b's write, and b was read
+  right after that a's judgement, ahead of the two a's still being read (`A_b − W_b` 422–2,114 µs) — a two-byte answer
+  overtakes bodies that take more than one poll. A sum of judgements ahead of b needs answers each read whole in one
+  poll; not measured.
+- **Found, not predicted**: a's judgement on the run's thread, `T_a − A_a`, took 13.7–49.8 ns a byte — up to 3.2 times
+  the warm median (1J: 1,937–6,038 µs where 2,000 was aimed at). Stage 2's evidence is a warm median ("the first warms
+  the allocator and the caches"); what makes the spread — the tape allocated cold, the body just read, the allocator
+  — is not separated.
+
+What it settles. Decision 18 keeps a judgement past J/4 as evidence, not a refusal, on the premise that "with the lag
+attributed a long judgement makes no false Root". The lag attributed is the send side's and the judged answer's own;
+an answer whose bytes come while its source's thread judges another is stamped at that judgement's end, and nothing
+marks it. Where the fold reads that A, the wait is the system's: a resend's licence and a poll's wait run from it —
+dispatched on time against a due already late by the wait —, and an observation's window loses it. A refusal stamped
+late by a judgement of more than J ends its step unresent when the licensed resend fitted before the deadline with J
+to spare from the refusal's arrival and not from its stamp (`machine.rs`, `resend`); a resend sent is answered that
+much later. Either is a Root of the harness's making, past J's precision, which a bracket keeps only for an answer
+found past its own censor. The timed-out burst's
+censors (§ Owed) are the same overstatement on every source: the frontier's lock held 27.6 ms, and every source's
+stamp is read under it (`stamps.rs`, "the clock read under the lock"). Both go to one round, K2b-7e-6b-5g — decision
+23's step 4's question: the judge off the source's thread, or a bound the fold reads on the receive side.
+
 **K2b-7e-6b-5e — fold 11: a poll's displacement, not a sum** (2026-12-02; decision 17's amendment, decided in its
 round and a narrow round): the fold keeps each attempt's displacement (`Live.chain`: the machine's lateness, the
 hand-off's and the thread's lag at its first send, an observation's reader's at its first; carried where a due
@@ -4600,12 +4651,21 @@ only and measures move to the 12-core box.
     round on that premise — the shift's bound and its stop with the prospective σ̂, the deadline's credit, the fold
     recomputing plan dues, decision 21's sentence refusing κ = 0 on the real clock rewritten —, then K2b-9b-3 onward.
 - **K2b-7e-6b's owed** (2026-11-29, decision 23's step 3b as amended):
-  - **Same-source serialisation**, step 4's: on the REST carrier, two answers on one source within one judging, the
-    second's arrival against the stand's write instant.
+  - **Same-source serialisation**, step 4's — measured (K2b-7e-6b-5f): an answer whose bytes come while its source's
+    thread judges another is stamped at that judgement's end, nothing marking it, and a false Root past J's precision
+    follows where the fold reads that arrival. The remedy is K2b-7e-6b-5g's round, with the burst's censors below. Not
+    measured: a sum of judgements ahead of one answer (answers each read whole in one poll) — the round says whether
+    its remedy needs it.
+  - **The judging evidence is warm** (K2b-7e-6b-5f): stage 2 times each shape after a warm-up; the run's judgement on
+    its thread took up to 3.2 times the warm median. Whatever reads the evidence against J — K5's J/4 refusal, step 4's
+    trigger (decision 18's owed: H-1's largest judged answer at the host's J past J/4), a source's judging utilisation
+    — reads the run's own figure or a cold one. Trigger: the evidence's first consumer.
   - **The overlap measured live** (K2b-7e-6b-2c): sim's phases against the shell's overlap, 85 %, computed; measured
     with K2b-7e-2c's first run on a runtime of more than one thread.
   - **A timed-out burst's censors** (the release's round): the censor loop runs in the drain, under the lock — 32,769
-    attempts timed out at one deadline hold it 27.6 ms (46.6 at 870d72b); no claim of a bounded hold covers it.
+    attempts timed out at one deadline hold it 27.6 ms (46.6 at 870d72b); no claim of a bounded hold covers it. Every
+    source's stamp is read under that lock: the same overstatement of an arrival as same-source serialisation's, on
+    every source (K2b-7e-6b-5f) — K2b-7e-6b-5g's round.
   - **The release's few on the reference machine**: 32 is the laptop's cold break-even, not tuned; a warm sweep there,
     the 32/64 pair below 32 due as the noise control.
   - **The revert path**: reverting the drain change alone brings 2,506 B a step back at 43,691 steps, past the margin; a
@@ -5030,6 +5090,11 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-02: K2b-7e-6b-5f measured (§ Measured, test-only): two answers on one source within one judging — the
+  second stamped arrived at the first's judgement, unmarked, up to 24 ms past its write; decision 18's premise "with
+  the lag attributed a long judgement makes no false Root" refuted on the receive side; the run's judgement up to 3.2
+  times stage 2's warm median; § Owed's item measured, its remedy and the burst's censors to K2b-7e-6b-5g's round,
+  the warm evidence owed.
 - 2026-12-02: decision 17's amendment decided in a round and a narrow round, and K2b-7e-6b-5e built (§ Measured):
   fold 11 — an attempt's lateness its displacement, carried along dues an answer derives, reset at a poll's grid; a
   poll whose last probe was displaced past J undecided unless the system's own wait reached the deadline; the censor
