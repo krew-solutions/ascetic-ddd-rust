@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 built (the report from the journal), next a loopback run of the library's own; the host's integration later, by the owner. Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1233,7 +1233,8 @@ percentiles, as load engines do. No per-step verdict.
   Retiring the frozen code is a later decision, taken when its upkeep costs more than it keeps.
 - **Next.**
   1. The report, under the library's gate: a blind solver and a discriminator — built as D24-1 (§ Measured).
-  2. A loopback run of the library's own: a generated command log through the engine to the report, end to end.
+  2. A loopback run of the library's own: a generated command log through the engine to the report, end to end —
+     built as D24-2 (§ Measured).
   3. The host's integration later, by the owner. Its first candidate is QAS-PERF-0012 Mode A (SCIM pushes to
      BC-TENANCY, REST only): its measures are percentiles already.
 
@@ -1760,6 +1761,7 @@ percentiles, as load engines do. No per-step verdict.
 | H-1 | first host run | the gateway refills continuously (spend the burst, send at 90 % of the rate for one `per_seconds`, no refusal); whether `X-Request-Id` survives the gateway in `direct` mode; the journal's attempts per route and status reconciled with Envoy's access log | — |
 | K3-1 | K3 | two attempts of one bus step read back byte-identical; a lost ack resolved by a resend leaving one inbox row; a fact between the end-offset read and T0 observed; an undecodable fact on one partition not delaying another; a duplicate counted once; a reader stalled 2 s and a zero-latency fact matched | resealing on resend; a group consumer |
 | D24-1 | decision 24 | `scheduler`'s `tests/histogram.rs`: against the exact nearest-rank order statistic over values of every magnitude, a quantile never below it and less than 1/128 above it, exact under 256 and at the largest, the count exact; an empty histogram and a quantile past the whole none; the buckets' edges apart. `tests/report.rs`, on `sim`'s runs whose times the script states: a root's latency its send and its answer, its service its answer; a dependent's from its dependency's end; an observation's from its cause's planned start — read with its cause, read while its cause awaits its own release, read after its cause ended within W, an orphan at a window of 0, its own cause; a lag of J valid and J + 1 invalid on the total and on the judging, a step read late in the read and total rows and not the dispatch; a fault and a journal cut short invalid; a wake that ends a step a dispatch's lag, a skip no latency; a never-sent attempt's closing report in the hand-off and the source rows; every golden run folding with its counts adding up, the journal of every variant folding | a bucket's index shifted once more; a bucket's bottom for its top; the rank floored; the cap at the largest dropped; a step's latency from its release and an attempt's service to its judgement (first survived: `sim` released every step at its planned start and judged at once — the late read and the slow judgement now assert them); an observation from its own planned start; nothing evicted; a waiting observation dropped; the bound exclusive; the judging out of the rule; faults ignored; a wake-made end's lag dropped; skips in the latency; a closing report's path dropped; a first attempt started at its due; the read lag dropped |
+| D24-2 | decision 24 | `load-run`'s `tests/realclock.rs`: a log the engine generated from thirty units (an update, a read awaiting it, a poll), validated with no violation, run over loopback on one source, its journal folded — every step expected, every answer a 200, three operations, the run valid; against a stub answering 5 ms late, the latency's and the service's medians at least that | the stub's delay dropped |
 
 ## Measured
 
@@ -2716,6 +2718,26 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**D24-2 — a generated log run over loopback into its report** (2026-12-02, test-only, decision 24's step 2):
+`load-run`'s `tests/realclock.rs`, `a_generated_log_runs_over_loopback_into_its_report`, not ignored.
+- **The run.** Thirty units of the command-log engine — a group updated, read after its update, and polled — are
+  generated and validated with no violation. The REST carrier runs them on one source against the loopback stub, and
+  the journal is folded: every step read and expected, every answer a 200, three operations, the run valid. Run again
+  against the stub answering 5 ms late (`stub_after`), the latency's and the service's medians are at least that.
+- **Measured** (release, this laptop):
+
+  | Stub | Latency p50 | Service p50 | Harness total lag p99 |
+  |---|---|---|---|
+  | on time | 481 µs | 181 µs | 904 µs |
+  | 5 ms late | 5,471 µs | 5,215 µs | 450 µs |
+
+  J = 2 ms would hold in both. The debug build `make all` runs puts the harness's hand-off at 21 ms p99 against the
+  slow stub, so the test states J at 200 ms: its subject is the pipeline, not the box.
+- **Found while writing it.** The log orders steps by (at, step), so a dependent planned at its dependency's instant
+  that sorts before it by name lies before it, and the validator refuses the edge (`Edge`). The unit plans its read a
+  microsecond later.
+- **Executors**: § Executors' row D24-2. Its own mutant, the stub's delay dropped, is red.
 
 **D24-1 — the report from the journal** (2026-12-02; decision 24, decided under the library's gate: a blind solver
 and a discriminator on Fable): two pure modules of `crates/scheduler`, no dependency added (its allowlist kept), no
@@ -5198,6 +5220,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-02: D24-2 built (§ Measured, test-only): a log the engine generated, validated, run over loopback and
+  folded into its report; a stub 5 ms late moves the medians by that; decision 24's own steps done, the host's
+  integration the owner's.
 - 2026-12-02: D24-1 built (§ Measured): the report from the journal — `scheduler::histogram` and `scheduler::report`,
   each operation's counts, statuses and latencies by percentile, the harness's six lag rows, the run's validity; no
   dependency, no journal change.

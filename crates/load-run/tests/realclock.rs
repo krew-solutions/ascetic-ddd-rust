@@ -5,8 +5,9 @@
 //! judged past it on a busy thread, expected; the machine's own work stamped
 //! at the instant taken while answers are judged and a burst keeps it busy;
 //! a resend whose deadline the stuck loop already released censored at once.
-//! And the timed wait's lateness, the judge's time at the cap, and two
-//! answers on one source within one judging, measured.
+//! A log the engine generated, run over loopback into its report (ADR-0047
+//! decision 24). And the timed wait's lateness, the judge's time at the cap,
+//! and two answers on one source within one judging, measured.
 
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
@@ -88,6 +89,14 @@ fn field(head: &str, name: &str) -> Option<String> {
 fn stub(
     answers: BTreeMap<String, Answer>,
 ) -> (std::net::SocketAddr, Arc<Mutex<BTreeMap<String, u32>>>) {
+    stub_after(answers, 0)
+}
+
+/// [`stub`], each answer written `delay` µs after its request was read.
+fn stub_after(
+    answers: BTreeMap<String, Answer>,
+    delay: u64,
+) -> (std::net::SocketAddr, Arc<Mutex<BTreeMap<String, u32>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(BTreeMap::new()));
@@ -113,6 +122,13 @@ fn stub(
                     buf.drain(..end);
                     let id = field(&head, "x-correlation-id").unwrap_or_default();
                     *s.lock().unwrap().entry(id.clone()).or_insert(0) += 1;
+                    if delay > 0 {
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a stand that answers late, on purpose"
+                        )]
+                        std::thread::sleep(std::time::Duration::from_micros(delay));
+                    }
                     let reply: &[u8] = match answers.get(&id).copied().unwrap_or(Answer::Ok) {
                         Answer::Ok => b"HTTP/1.1 200 X\r\ncontent-length: 2\r\n\r\n{}",
                         Answer::Refused => b"HTTP/1.1 503 X\r\ncontent-type: application/problem+json\r\ncontent-length: 30\r\n\r\n{\"code\":\"service.unavailable\"}",
@@ -257,6 +273,108 @@ fn a_request_read_then_closed_on_is_unknown() {
     });
     assert_eq!(judged, Some((Judged::Unknown, None)));
     assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+/// What a load engine reports of a run (ADR-0047 decision 24, D24-2): a log
+/// the engine generated from its units — a group updated, then read, and
+/// watched until its state shows — validated, run over loopback against the
+/// TCP stub, its journal folded into the report: every step read and ended as
+/// expected, every answer a 200, three operations, the run valid. Against a
+/// stub that answers `DELAY` µs late, the latency's and the service's medians
+/// are at least that.
+#[test]
+fn a_generated_log_runs_over_loopback_into_its_report() {
+    use ascetic_ddd_command_log::engine::{self, EngineError, Unit};
+    use ascetic_ddd_command_log::log::Reader as LogReader;
+    use ascetic_ddd_command_log::record::On;
+    use ascetic_ddd_command_log::validate::{NoHost, validate};
+    use ascetic_ddd_scheduler::report::report;
+
+    /// A stub's answer this late, µs.
+    const DELAY: u64 = 5_000;
+    const GROUPS: u64 = 30;
+
+    /// One group: its update, a read awaiting it, and a poll of it.
+    struct Group(u64);
+    impl Unit for Group {
+        fn emit(
+            &self,
+            out: &mut dyn FnMut(Record) -> Result<(), EngineError>,
+        ) -> Result<(), EngineError> {
+            let g = self.0;
+            let at = 100_000 + g * 4_000;
+            let update = call("update", g, 0, at, 0);
+            // After its update in the log's order too: the log sorts by
+            // (at, step), and "read" sorts before "update".
+            let read = after(call("read", g, 0, at + 1, 0), &update.step, On::Expected);
+            out(update)?;
+            out(read)?;
+            out(polling(g, 0, at + 1_000, 10_000, 1_000_000))
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut header = rest_header(1);
+    // A generous J: a debug build on a loaded box, the run's validity is not
+    // what this test is about.
+    header.profile.jitter = 200_000;
+    let groups: Vec<Group> = (1..=GROUPS).map(Group).collect();
+    let units: Vec<&dyn Unit> = groups.iter().map(|u| u as &dyn Unit).collect();
+    let config = engine::Config {
+        threads: 2,
+        budget: 1 << 20,
+        cell: 1_000_000,
+        cells: 4,
+        spill: dir.path().to_owned(),
+        fan_in: 0,
+        memory_spill: true,
+        progress: None,
+        pipe_blocks: 64,
+    };
+    let (bytes, _) = engine::generate(header.clone(), &units, &config, Vec::new()).unwrap();
+    let checked = validate(
+        LogReader::new(std::io::Cursor::new(&bytes)).unwrap(),
+        &NoHost,
+        &limits_in(dir.path()),
+    )
+    .unwrap();
+    assert!(checked.violations.is_empty(), "{:?}", checked.violations);
+    let records: Vec<Record> = LogReader::new(std::io::Cursor::new(bytes))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let steps = 3 * GROUPS;
+    assert_eq!(records.len() as u64, steps);
+    let jh = journal::Header {
+        journal: journal::JOURNAL_VERSION,
+        machine: ascetic_ddd_scheduler::machine::MACHINE_REVISION,
+        source: "load-run realclock".to_owned(),
+        log: "0".repeat(64),
+        validator: ascetic_ddd_command_log::live::validator(),
+        catch_up: 0,
+        read_ahead: W,
+        jitter: header.profile.jitter,
+        resend: header.profile.resend,
+        namespace: 1,
+        t0: Some(0),
+        gates: Vec::new(),
+        judging: None,
+        admission: None,
+    };
+    for delay in [0, DELAY] {
+        let (addr, _) = stub_after(BTreeMap::new(), delay);
+        let lines = over_tcp(header.clone(), &records, addr).unwrap();
+        let r = report(&jh, header.window, lines.into_iter().map(Ok));
+        eprintln!("the stub {delay} µs late:\n{r}");
+        assert_eq!((r.all.read, r.all.expected), (steps, steps), "{r}");
+        assert_eq!(r.all.statuses.s2xx, r.all.attempts, "{r}");
+        assert_eq!(r.operations.len(), 3, "{r}");
+        assert!(r.validity.valid, "{r}");
+        if delay > 0 {
+            assert!(r.all.latency.p50 >= Some(delay), "{r}");
+            assert!(r.all.service.p50 >= Some(delay), "{r}");
+        }
+    }
 }
 
 /// What the two drills carry: an answer `answer` µs after dispatch, judged
