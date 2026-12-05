@@ -1,0 +1,26 @@
+# The pinned results appended to, never edited (ADR-0047 K2b-7e-2b-3d-3b-4a,
+# K2b-7e-6b-2c-1), on every branch's push: `ci.yml` runs on `main` alone, and
+# the pins are made on branches. The walk reads every commit since the floor
+# against its parents, whatever the push's base, so a skipped or cancelled run
+# is covered by the next one. No toolchain, no services: python and git.
+name: append-only
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  append-only:
+    name: the pinned results appended to, never edited
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The walk needs the history down to its floor.
+          fetch-depth: 0
+      - name: make append-only
+        run: make append-only
