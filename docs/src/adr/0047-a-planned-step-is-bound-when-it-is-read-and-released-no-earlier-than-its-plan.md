@@ -5220,6 +5220,12 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-05: `load-run`'s README tells a host how to run a plan (docs only): what it brings, the stages from the
+  commitment to the report, an example compiled as a doctest (not run: it needs a stand), a release run's report,
+  where a run runs; its module list completed. Coverage measured by cargo-llvm-cov over the gate's tests: `load-run`
+  90.9 % of lines and 88.0 % of regions, `report` 93.1 % and `histogram` 97.1 % of lines by their own tests. Not
+  run by any: a log failing mid-run through `Replayed`, the loop waiting on a slow reader, the journal's writer
+  failing mid-run, an answer past its cap, `Report::line`, and the refusals' and faults' texts.
 - 2026-12-02: D24-2 built (§ Measured, test-only): a log the engine generated, validated, run over loopback and
   folded into its report; a stub 5 ms late moves the medians by that; decision 24's own steps done, the host's
   integration the owner's.
