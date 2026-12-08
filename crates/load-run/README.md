@@ -281,6 +281,9 @@ over loopback against a stub, its journal folded into the report.
   looks around the deadline, each a verified turn of its runtime's driver
   (`turn`).
 - `decorate` — the host's decorator: what only it can mint, once an attempt.
+- `facts` — the facts a run reads off the bus and the observations awaiting
+  them, by key: a pure table, a fact read before its observation arms held
+  for the arm's race (ADR-0047 decision 25).
 - `tcp`, `live` — the library's TCP egress, a source bound to its own address;
   the live composition, a `current_thread` runtime per source.
 - `source`, `carrier`, `stand` — the ports: the log's lines, what carries an
