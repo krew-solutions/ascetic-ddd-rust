@@ -8,8 +8,9 @@ Reads a journal, and for every line:
 - requires every object's keys in the schema's properties' order: the canonical
   order;
 - encodes the parsed line again, compactly, and requires the same bytes;
-then requires the header first and only there, and recomputes the trailer's
-counts and SHA-256. Exits non-zero on the first difference.
+then requires the header first and only there, a bus step's safety `never`
+(ADR-0047 decision 25: no harness resend), and recomputes the trailer's counts
+and SHA-256. Exits non-zero on the first difference.
 
 Run: python3 -I crates/scheduler/vectors/journal.py crates/scheduler/golden/journal.jsonl
 """
@@ -53,6 +54,8 @@ def main(path):
         if again != raw:
             raise SystemExit(f"line {number}: not canonical\n  read  {raw[:120]!r}\n  wrote {again[:120]!r}")
         kind = next(iter(line))
+        if kind == "read" and line["read"]["action"] == "bus" and line["read"]["safety"] != "never":
+            raise SystemExit(f"line {number}: a bus step resendable ({line['read']['safety']})")
         if (number == 1) != (kind == "header"):
             raise SystemExit(f"line {number}: the header must be the first line, and only it")
         if kind == "trailer":

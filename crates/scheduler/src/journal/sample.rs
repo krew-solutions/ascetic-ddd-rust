@@ -261,7 +261,8 @@ pub fn lines() -> Vec<Line> {
             line: 4,
             key: key("publish", 0),
             action: Action::Bus,
-            safety: Safety::Idempotent,
+            // One attempt: no harness resend (ADR-0047 decision 25).
+            safety: Safety::Never,
             cause: None,
             after: vec![],
             planned: 1,

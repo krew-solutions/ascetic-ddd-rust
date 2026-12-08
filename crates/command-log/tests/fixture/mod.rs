@@ -270,7 +270,8 @@ fn cause_of(r: &Record) -> StepId {
         .unwrap_or_else(|| r.step.clone())
 }
 
-/// An observation of the bus: the fact whose `/cause` is its cause's id.
+/// An observation of the bus: the fact keyed by its cause's correlation
+/// (ADR-0047 decision 25).
 pub fn observe(r: Record, every: u64, timeout: u64) -> Record {
     let cause = cause_of(&r);
     Record {
@@ -279,22 +280,24 @@ pub fn observe(r: Record, every: u64, timeout: u64) -> Record {
             cause: cause.clone(),
             probe: Probe::Bus {
                 channel: "c".into(),
-                key: Value::Literal("k".into()),
+                key: correlation(&cause),
                 event: "e".into(),
             },
-            until: vec![ascetic_ddd_command_log::record::Predicate {
-                pointer: "/cause".into(),
-                test: ascetic_ddd_command_log::record::Test::Equals(Value::Hole(Hole::Rendered {
-                    of: ascetic_ddd_command_log::record::Of::Step(cause),
-                    role: "id".into(),
-                    rendering: Rendering::UuidText,
-                })),
-            }],
+            until: vec![],
             every,
             timeout,
         }),
         ..r
     }
+}
+
+/// The correlation of `cause`, rendered: a bus observation's key.
+pub fn correlation(cause: &StepId) -> Value {
+    Value::Hole(Hole::Rendered {
+        of: ascetic_ddd_command_log::record::Of::Step(cause.clone()),
+        role: "correlation".into(),
+        rendering: Rendering::UuidText,
+    })
 }
 
 pub fn deviating(mut r: Record, rule: &str) -> Record {

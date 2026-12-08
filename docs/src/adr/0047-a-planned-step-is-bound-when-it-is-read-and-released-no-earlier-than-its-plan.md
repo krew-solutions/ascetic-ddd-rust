@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g. Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a built (§ Measured). Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1267,9 +1267,11 @@ keeps what each refuted.
   is not built: the frontier has no sources; its watermark is the clock read under one lock
   (`scheduler/src/frontier.rs:20-31`).
 - **The key.** `Probe::Bus.key` is the fact's discriminator — "the value the stand's decoder gives a fact", no longer
-  "the partition key", which is the Tenant on the host and tells no cause from another. It is a value of the cause:
-  rendered of the cause's step, or captured from the cause's outcome — decision 12's discriminating rule moved from
-  `until` to `key` (`command-log/src/validate.rs:1487-1502`). A bus probe's `until` and `capture` are empty. On the
+  "the partition key", which is the Tenant on the host and tells no cause from another. It is rendered of the cause's
+  step — decision 12's discriminating rule moved from `until` to `key` (`command-log/src/validate.rs:1487-1502`). A
+  key captured from the cause's outcome was refused while building K3a: the `producer` rule would make the observation
+  await its cause `Expected`, arming it after the cause's answer, past the hold. A bus probe's `until` and `capture`
+  are empty. On the
   host the key is the cause's correlation: a reaction keeps the consumed message's causation (the host's
   `Provenance::following`, `crates/application/src/provenance.rs:67, 115`), so the correlation the harness stamps in
   a counterpart's envelope reaches the events policy emits for it. The first fact of a key ends its observation;
@@ -1866,7 +1868,7 @@ keeps what each refuted.
 | K2-6 | K2 | void twins: a refused gate each, an unplanned 429, a harness fault, a divergence, the rate monitor's refusal (its key equal to `rate`'s on every corpus call); the gateway's buckets waited for since their last use | the monitor off; the bucket wait skipped |
 | K2-7 | K2 | a stub answering only at the gateway's timeout, at rate, for twice TIME_WAIT, from a non-loopback address: no `EADDRNOTAVAIL`, the run failed; a stub never answering: abandoned connections within the bound | connections dropped at the deadline |
 | H-1 | first host run | the gateway refills continuously (spend the burst, send at 90 % of the rate for one `per_seconds`, no refusal); whether `X-Request-Id` survives the gateway in `direct` mode; the journal's attempts per route and status reconciled with Envoy's access log | — |
-| K3-1 | K3a | twin logs with a fact-watched label, a bus probe whose cause awaits `Sent`: a key rendered of the cause's step clean; a literal key, another step's key, a non-empty `until` or `capture`, `think > 0`, an `at` equal to the cause's and one past it by two, a cause awaited `Expected` each refused; every new rule in `reached`; the reference decides the corpus; in `sim` a bus step ended Unknown early is not resent; `journal.py` holds a bus step's safety `never` | each rule dropped; the safety back to `Idempotent` |
+| K3-1 | K3a | twin logs with a fact-watched label, a bus probe whose cause awaits `Sent`: a key rendered of the cause's step clean; a key captured from the cause, a literal key, another step's key, a key of the cause's subject, a non-empty `until` or `capture`, `think > 0`, an `at` equal to the cause's and one past it by two, a cause awaited `Expected` each refused; every new rule in `reached`; the reference decides the corpus; in `sim` a bus step ended Unknown early is not resent; `journal.py` holds a bus step's safety `never` | each rule dropped; the safety back to `Idempotent` |
 | K3-2 | K3b | a property over random `arm`, `see` and `expire`, instants out of order included, against a table by definition | the hold dropped; a match by event alone; the expiry off by one; an overflow silent |
 | K3-3 | K3c | on `Scripted` and the virtual clock: a time to the fact of D in the report with the cause released late; a fact before the arm matched at the arm; a fact at the deadline and one past it; an unmatched observation Unknown at its deadline, the table empty after; a never-sent watch's closing report; more than `held` facts, a `facts` error and an arm past `hold` each a fault; an unpositioned gate refused before T0; the costs two-sided | a resend; the arrival stamped at the sweep; a cost unstated; an overflow dropped by the carrier |
 | K3-4 | K3d | on rdkafka's mock cluster, the real clock: `ListOffsets` errors injected after `read` returns, a message produced then seen at explicit offsets; nothing committed after a run; two readers of one configuration each seeing every message; headers and key round-tripped; a broker down, a censor at the deadline; a possibly persisted error Unknown, a fatal one invalid; thousands of observations with facts around their arms and deadlines, each attempt ended once; the effective configuration asserted; a build without `kafka` | reset to `latest`; auto-commit; `subscribe`; every error `Unexpected` |
@@ -2830,6 +2832,33 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K3a — a fact's rules: its key, its arming, one attempt** (2026-12-08, decision 25):
+- `crates/command-log`: the rule `until` retired for two — `fact`, a bus probe's key rendered of its cause's step and
+  no `until` or capture beside it; `arm`, a bus observation not its own cause awaiting the cause `Sent`, with no think,
+  one microsecond after it (an unawaited cause stays the `cause` rule's alone). `RULES_REVISION` 17, the validator's
+  identity with it; `vectors/reference.py` decides both by definition. `plan::safety(Action::Bus)` is `Never`.
+  `Probe::Bus.key` and `Observe.until` re-documented; the fixture's bus observation keyed by its cause's correlation.
+- The corpus: a fact watched after some facts, one microsecond after its cause, and four mutants — a literal key, an
+  `until`, the cause awaited `Expected`, a think; the reference agrees on every log, and `fact` and `arm` are among the
+  rules the corpus must reach.
+- `crates/scheduler`: the golden journal's bus line `never`, `JOURNAL` re-pinned; `journal.py` refuses a bus step
+  whose safety is not `never`.
+- Building refuted a part of the decision: a key captured from the cause needs the cause awaited `Expected` (the
+  `producer` rule), arming the observation after the cause's answer, past the hold — refused, the decision amended.
+- Left: `golden/c1.jsonl`, the format's sample, keeps its literal key — a sample of the format, never validated; a bus
+  observation still counts polls in the peaks (`⌊timeout / every⌋ + 1`, `every` required), an over-price for K3c,
+  where the carrier states what a watch holds.
+- Settled: `load-run`'s pinned `golden/admitted/replayed-reader.jsonl` — its reader's term 3 bytes more (33,974 to
+  33,977 rest), the total and the room by the same: the validator's identity, which a replayed reader holds, is three
+  bytes longer ("fact arm" for "until"); nothing else moved. The schedulers by definition (`tests/reference.rs`,
+  `vectors/schedule.py`) state a bus step's safety `never` of their own: each was an independent executor of the
+  old `idempotent`. The differential's four digests re-pinned at their versions — the corpus changed (its watched
+  facts), not the machine, the fold or the journal: 4,788 verdicts agree. Four of the frozen fold's golden runs
+  regenerated: their headers' log digests alone moved, the fixture's bus observation keyed by its cause's
+  correlation; verdicts and classes as the hand wrote.
+- **Executors**: § Executors' row K3-1. Mutants: the safety back to `Idempotent` red (`a_bus_step_is_never_resent`,
+  `(Expected, 2)` for `(Unknown, 1)`); each rule's twins red without it.
 
 **D24-2 — a generated log run over loopback into its report** (2026-12-02, test-only, decision 24's step 2):
 `load-run`'s `tests/realclock.rs`, `a_generated_log_runs_over_loopback_into_its_report`, not ignored.
@@ -5339,6 +5368,11 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-08: K3a built (§ Measured): the rules `fact` (a bus probe's key rendered of its cause's step; no `until`,
+  no capture) and `arm` (the cause awaited `Sent`, no think, one microsecond after it; not awaiting it stays `cause`'s),
+  `until` retired, `RULES_REVISION` 17, the reference beside them; a bus step's safety `Never`, the golden journal's
+  bus line with it and `journal.py` holding it. Decision 25 amended: a key captured from the cause refused — it would
+  await the cause `Expected` and arm past the hold.
 - 2026-12-08: decision 25 decided (K3 unfrozen by the owner, 2026-12-05): facts and the bus, measured — the machine
   unchanged, a fact the answer of its observation's one attempt; the key a value of the cause, on the host its
   correlation; a bus step's safety `Never`; an assigned reader of its own group committing nothing; a bounded hold;

@@ -457,7 +457,8 @@ pub struct Observe {
     /// step done stays done. A probe's "not yet" therefore settles every
     /// instant before it, which the run's verdict rests on (ADR-0047
     /// decision 6; decision 17's amendment, fold 11): a plan whose condition
-    /// can come and go again is outside it.
+    /// can come and go again is outside it. Empty for a probe of the bus,
+    /// whose key decides (ADR-0047 decision 25).
     pub until: Vec<Predicate>,
     /// Microseconds between probes, for a polled probe.
     #[serde(with = "u64s")]
@@ -473,11 +474,15 @@ pub struct Observe {
 pub enum Probe {
     /// A REST call, polled.
     Rest(Rest),
-    /// An event on the bus, matched by key and type.
+    /// An event on the bus, matched by key and type: the first fact of the
+    /// key ends the observation (ADR-0047 decision 25).
     Bus {
         /// The channel.
         channel: Name,
-        /// The partition key.
+        /// The value the stand's decoder gives a fact: rendered of the
+        /// observation's cause's step, so that a fact tells its cause from
+        /// another's and is known when the observation arms (ADR-0047 decision
+        /// 25). Not the partition key: a host's is often the Tenant.
         key: Value,
         /// The event's type.
         event: Name,

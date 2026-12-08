@@ -59,8 +59,12 @@ The rules (ADR-0046 decisions 5, 7, 9):
   (from the run's start, whatever it awaits).
 - measure: a measure from a step no earlier line has.
 - cause: an observation whose cause is neither itself nor a step it awaits.
-- until: an observation of the bus none of whose predicates is an `equals` on
-  a value of its cause: rendered of the cause step, or captured from it.
+- fact: an observation of the bus whose key is not rendered of its cause
+  step, or that has an `until` or a capture (ADR-0047 decision 25).
+- arm: an observation of the bus, not its own cause, that awaits its cause
+  otherwise than sent (not awaiting it is `cause`), has a think, or is planned
+  other than one microsecond after its cause's latest earlier step within
+  reach (ADR-0047 decision 25).
 - sent: a line, not an observation, that awaits a dependency as sent and has a
   measure or an expectation.
 - rate: arrivals — a REST action at the running maximum of `at` up to its line,
@@ -106,7 +110,7 @@ NON_DEVIABLE = {
 RULES = {
     "header", "order", "duplicate", "edge", "barrier", "producer", "stale", "writers",
     "stream", "gap", "span", "profile", "operation", "required", "deviation", "rate", "key",
-    "feasible", "measure", "cause", "until", "sent", "frame", "predicate", "expect", "secret",
+    "feasible", "measure", "cause", "fact", "arm", "sent", "frame", "predicate", "expect", "secret",
 }
 BYTES = {"uuid_bytes", "secret32"}
 MAX_POLLS = 2**20
@@ -473,13 +477,19 @@ def verdict(text, clock="cursor"):
             if "bus" in o["probe"]:
                 def of_cause(value):
                     hole = value.get("hole", {})
-                    if "rendered" in hole:
-                        return hole["rendered"]["of"].get("step") == cause
-                    if "captured" in hole:
-                        return hole["captured"]["from"] == cause
-                    return False
-                if not any("equals" in p["test"] and of_cause(p["test"]["equals"]) for p in o["until"]):
-                    v.add("until")
+                    return "rendered" in hole and hole["rendered"]["of"].get("step") == cause
+                if not of_cause(o["probe"]["bus"]["key"]) or o["until"] or r["capture"]:
+                    v.add("fact")
+                if cause != r["step"]:
+                    on = next(
+                        (d["step"]["on"] for d in r["after"] if "step" in d and d["step"]["step"] == cause),
+                        None,
+                    )
+                    match = [e for e in earlier if e["step"] == cause]
+                    e = match[-1] if match else None
+                    near = e is not None and (behind - int(e["at"]) <= w or e["step"]["label"] in header["retained"])
+                    if (on is not None and on != "sent") or int(r["think"]) != 0 or (near and int(e["at"]) + 1 != at):
+                        v.add("arm")
         elif r["measure"] or r["expect"]:
             sent = any(
                 (d["step"]["on"] if "step" in d else d["each"]["on"]) == "sent"

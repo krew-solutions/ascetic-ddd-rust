@@ -58,8 +58,8 @@ pub fn timeout(header: &Header, action: &Action) -> u64 {
 }
 
 /// What the harness may resend (decision 11): an operation's or a host
-/// call's safety; a bus frame, resent byte for byte, idempotent; an
-/// observation never.
+/// call's safety; a bus step never — one attempt, the producer retrying inside
+/// the channel's timeout (decision 25); an observation never.
 pub fn safety(header: &Header, action: &Action) -> Safety {
     match action {
         Action::Rest(r) => header
@@ -72,7 +72,9 @@ pub fn safety(header: &Header, action: &Action) -> Safety {
             .iter()
             .find(|c| c.name == call.op)
             .map_or(Safety::Never, |c| c.safety),
-        Action::Bus(_) => Safety::Idempotent,
+        // One attempt: the producer retries inside the channel's timeout, the
+        // harness never (ADR-0047 decision 25).
+        Action::Bus(_) => Safety::Never,
         Action::Observe(_) => Safety::Never,
     }
 }

@@ -261,7 +261,7 @@ const JOURNALS: &[(u32, u32, &str)] = &[
     (
         13,
         7,
-        "064d37f0fdb91a3130ec6ebc26f19e67bae52bd96115b6be276a08516aef0fd8",
+        "9d5c18d63afda2569766496d47e280332af8cd8825ff81bd0f176abd4b7ecc85",
     ),
 ];
 
@@ -405,7 +405,7 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         13,
         7,
         11,
-        "7738e261bd4f67f7da057b14c1c6ecb59ef3b510a43ecbce5f0a58fb53e4a151",
+        "2706707f8a83adca0a17652ad304d4ac99798b7fde83e6ca6bb50b18fbabfb44",
     ),
 ];
 
@@ -423,7 +423,7 @@ const JUDGED_JOURNALS: &[(u32, u32, &str)] = &[
     (
         13,
         7,
-        "0af323be5f1b5d0f631b735632b6963ea7ccd6592376dc88c5c3a13c98debbaf",
+        "44cd783fa6db07a4e60ca2063bc83e5009c9d17b33d92d7b6f7dbe0643b580ec",
     ),
 ];
 const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
@@ -443,7 +443,7 @@ const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
         13,
         7,
         11,
-        "2ed94297e5662985dfb1baafee63c41784fe0ad3aac2d3c1e0bc756ac72fc36b",
+        "981afebe0a2b4dcbdcb666d095a6c3ca30821f83d9e6e2788b918cdd371d549b",
     ),
 ];
 
@@ -516,7 +516,8 @@ fn journal_of(
                         .find(|o| o.name == c.op)
                         .map(|o| o.safety),
                     Act::Host(c) => plan.calls.iter().find(|x| x.name == c.op).map(|x| x.safety),
-                    Act::Bus(_) => Some(Safety::Idempotent),
+                    // One attempt, never resent (ADR-0047 decision 25).
+                    Act::Bus(_) => Some(Safety::Never),
                     Act::Observe(_) => Some(Safety::Never),
                 };
                 assert_eq!(Some(r.safety), safety, "{name} line {}: safety", r.line);

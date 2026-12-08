@@ -254,7 +254,8 @@ def schedule(text, read_ahead, reads, script, seen, judging=None):
         if "rest" in a:
             deadline, safety = released + int(ops[a["rest"]["op"]]["timeout"]), ops[a["rest"]["op"]]["safety"]
         elif "bus" in a:
-            deadline, safety = released + int(channels[a["bus"]["channel"]]["timeout"]), "idempotent"
+            # One attempt, never resent (ADR-0047 decision 25).
+            deadline, safety = released + int(channels[a["bus"]["channel"]]["timeout"]), "never"
         elif "host" in a:
             deadline, safety = released + int(calls[a["host"]["op"]]["timeout"]), calls[a["host"]["op"]]["safety"]
         else:

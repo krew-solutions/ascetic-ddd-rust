@@ -83,9 +83,16 @@ pub enum Rule {
     Measure,
     /// An observation whose cause it does not await, nor is.
     Cause,
-    /// An observation of the bus whose `until` does not tell its cause's fact
-    /// from another's: no `Equals` on a value of the cause (ADR-0047 § 12).
-    Until,
+    /// An observation of the bus whose fact may be another's: a key not
+    /// rendered of its cause's step, or an `until` or a capture beside the key
+    /// (ADR-0047 decisions 12, 25). A key captured from the cause would need
+    /// the cause awaited expected: armed after its answer, past the hold.
+    Fact,
+    /// An observation of the bus that arms after its fact may be read: not its
+    /// own cause, and awaiting the cause otherwise than sent (not awaiting it is
+    /// the cause rule's), thinking, or planned other than one microsecond after
+    /// it (ADR-0047 decision 25).
+    Arm,
     /// A step that awaits a dependency only sent and carries a measure or an
     /// expectation: sent is the harness's order, not the server's (ADR-0047
     /// decision 6).
@@ -127,7 +134,7 @@ const NON_DEVIABLE: [Rule; 10] = [
 
 impl Rule {
     /// Every rule, in order.
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 27] = [
         Rule::Header,
         Rule::Order,
         Rule::Duplicate,
@@ -148,7 +155,8 @@ impl Rule {
         Rule::Feasible,
         Rule::Measure,
         Rule::Cause,
-        Rule::Until,
+        Rule::Fact,
+        Rule::Arm,
         Rule::Sent,
         Rule::Frame,
         Rule::Predicate,
@@ -179,7 +187,8 @@ impl Rule {
             Rule::Feasible => "feasible",
             Rule::Measure => "measure",
             Rule::Cause => "cause",
-            Rule::Until => "until",
+            Rule::Fact => "fact",
+            Rule::Arm => "arm",
             Rule::Sent => "sent",
             Rule::Frame => "frame",
             Rule::Predicate => "predicate",
@@ -1205,7 +1214,7 @@ impl<H: Host> Pass<'_, H> {
         self.secrets(line, r);
         self.captures(line, r);
         self.stream(line, r)?;
-        self.observation(line, r);
+        self.observation(line, r)?;
         self.sent_only(line, r);
         self.spans(line, r);
         self.profile(line, r);
@@ -1469,39 +1478,63 @@ impl<H: Host> Pass<'_, H> {
     /// An observation awaits its cause, or is its own (a watch begun on its
     /// own, its deadline from its own start); one of the bus tells its
     /// cause's fact from another's by an `Equals` on a value of the cause.
-    fn observation(&mut self, line: u64, r: &Record) {
+    fn observation(&mut self, line: u64, r: &Record) -> Result<(), LogError> {
         let Action::Observe(o) = &r.action else {
-            return;
+            return Ok(());
         };
         let cause = &o.cause;
-        if cause != &r.step
-            && !r
-                .after
-                .iter()
-                .any(|d| matches!(d, Dep::Step { step, .. } if step == cause))
-        {
+        let awaited = r.after.iter().find_map(|d| match d {
+            Dep::Step { step, on } if step == cause => Some(*on),
+            _ => None,
+        });
+        if cause != &r.step && awaited.is_none() {
             self.violate(line, Rule::Cause, || {
                 format!("the cause {cause:?} is not awaited")
             });
         }
-        if let Probe::Bus { .. } = o.probe {
-            let of_cause = |v: &Value| match v {
-                Value::Hole(Hole::Rendered {
-                    of: Of::Step(step), ..
-                }) => step == cause,
-                Value::Hole(Hole::Captured { from, .. }) => from == cause,
-                _ => false,
-            };
-            let tells = o
-                .until
-                .iter()
-                .any(|p| matches!(&p.test, Test::Equals(v) if of_cause(v)));
-            if !tells {
-                self.violate(line, Rule::Until, || {
-                    format!("no predicate equals a value of the cause {cause:?}")
+        let Probe::Bus { key, .. } = &o.probe else {
+            return Ok(());
+        };
+        // The key rendered of the cause, and nothing else deciding (decision
+        // 25): known at the arm, which awaits the cause only sent.
+        let of_cause = matches!(key, Value::Hole(Hole::Rendered {
+            of: Of::Step(step), ..
+        }) if step == cause);
+        if !of_cause {
+            self.violate(line, Rule::Fact, || {
+                format!("the key is not rendered of the cause {cause:?}")
+            });
+        }
+        if !o.until.is_empty() || !r.capture.is_empty() {
+            self.violate(line, Rule::Fact, || {
+                "an until or a capture beside the key".to_owned()
+            });
+        }
+        // Armed at once after its cause is handed off: a fact read before is
+        // held only for the arm's race (decision 25).
+        if cause != &r.step {
+            let planned = self.window.get(&id_digest(cause)?).map(|e| e.0);
+            let (at, think) = (r.at, r.think);
+            // Not awaited at all is the cause rule's.
+            if let Some(on) = awaited
+                && on != On::Sent
+            {
+                self.violate(line, Rule::Arm, || {
+                    format!("the cause {cause:?} awaited {on:?}, not sent")
+                });
+            }
+            if think != 0 {
+                self.violate(line, Rule::Arm, || format!("{think} µs of think"));
+            }
+            if let Some(c) = planned
+                && c.checked_add(1) != Some(at)
+            {
+                self.violate(line, Rule::Arm, || {
+                    format!("planned at {at}, its cause at {c}: not one microsecond after")
                 });
             }
         }
+        Ok(())
     }
 
     /// A step that awaits a dependency only sent carries no measure and no

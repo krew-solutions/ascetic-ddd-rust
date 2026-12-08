@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use super::*;
 use ascetic_ddd_command_log::record::{
-    Action, Caller, Codec, Dep, Form, Header, Hole, Measure, Of, On, Record, Rendering, StepId,
-    Subject, Value,
+    Action, Caller, Codec, Dep, Form, Header, Hole, Measure, Of, On, Predicate, Probe, Record,
+    Rendering, StepId, Subject, Test, Value,
 };
 use ascetic_ddd_command_log::validate::NoHost;
 use ascetic_ddd_faker::{Key, Seed};
@@ -19,8 +19,9 @@ fn draw(k: &Key, label: &str, m: u64) -> u64 {
 }
 
 /// A log valid by construction: groups written and read through their ETag,
-/// Devices managed and telling facts on a gapless stream, a barrier over the
-/// managed, retained creations, and edges to earlier steps within the window.
+/// Devices managed and telling facts on a gapless stream, some facts watched on
+/// the bus, a barrier over the managed, retained creations, and edges to
+/// earlier steps within the window.
 fn base(k: &Key) -> Vec<Record> {
     let mut records: Vec<Record> = Vec::new();
     let mut counts: BTreeMap<(Subject, String), u32> = BTreeMap::new();
@@ -189,7 +190,31 @@ fn base(k: &Key) -> Vec<Record> {
         } else {
             expected(&r.action)
         };
+        let fact = (r.step.label == "fact").then(|| r.step.clone());
         records.push(r);
+        // A fact watched: an observation of the bus keyed by its cause's
+        // correlation, armed one microsecond after its cause is handed off
+        // (ADR-0047 decision 25).
+        if let Some(cause) = fact
+            && draw(&kj, "watch", 2) == 0
+        {
+            let s = cause.subject.clone();
+            let n = counts
+                .entry((s.clone(), "observed".to_owned()))
+                .or_insert(0);
+            let watch = StepId {
+                subject: s,
+                label: "observed".into(),
+                n: *n,
+            };
+            *n += 1;
+            at += 1;
+            records.push(observe(
+                after(step(watch, at), &cause, On::Sent),
+                300,
+                1_500,
+            ));
+        }
     }
     // The barrier counts the managed of index 0 to 2 per occurrence 0: count them.
     let mut seen = BTreeMap::new();
@@ -524,6 +549,44 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
                 rest.source = 2;
             }
         }
+        // A fact watched otherwise than by its cause's correlation, or armed
+        // late (ADR-0047 decision 25).
+        "fact-literal" | "fact-until" | "arm-expected" | "arm-think" => {
+            let watches: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    matches!(&m[i].action, Action::Observe(o)
+                        if o.cause != m[i].step && matches!(o.probe, Probe::Bus { .. }))
+                })
+                .collect();
+            let i = pick("i", &watches)?;
+            let Action::Observe(o) = &mut m[i].action else {
+                return None;
+            };
+            match which {
+                "fact-literal" => {
+                    if let Probe::Bus { key, .. } = &mut o.probe {
+                        *key = Value::Literal("k".into());
+                    }
+                }
+                "fact-until" => o.until.push(Predicate {
+                    pointer: "/cause".into(),
+                    test: Test::Equals(correlation(&o.cause)),
+                }),
+                "arm-expected" => {
+                    let cause = o.cause.clone();
+                    for d in &mut m[i].after {
+                        if let Dep::Step { step, on } = d
+                            && step == &cause
+                        {
+                            *on = On::Expected;
+                        }
+                    }
+                }
+                _ => m[i].think = 1,
+            }
+        }
         "every-halved" => {
             let watched: Vec<usize> = all
                 .iter()
@@ -726,6 +789,10 @@ pub fn logs() -> Vec<(String, Vec<Record>)> {
         "capture-pointer",
         "expect-dropped",
         "expect-misfit",
+        "fact-literal",
+        "fact-until",
+        "arm-expected",
+        "arm-think",
     ];
     for i in 0..LOGS {
         let k = root.at(i);

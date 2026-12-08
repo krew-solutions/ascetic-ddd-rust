@@ -348,6 +348,30 @@ fn an_attempt_is_resent_by_its_safety() {
     );
 }
 
+/// A bus step has one attempt: an unknown outcome reported before its deadline
+/// is its end, never resent — the producer retries inside the channel's
+/// timeout, the harness never (ADR-0047 decision 25).
+#[test]
+fn a_bus_step_is_never_resent() {
+    let records = [message(step(id("device", 1, "fact", 0), 0), "lifecycle", 1)];
+    let script = |_: u64, attempt: u32, _: &Record| Attempt {
+        code: None,
+        after: None,
+        sent_after: 0,
+        answer_after: Some(10),
+        judgement: if attempt == 1 {
+            Judgement::Unknown
+        } else {
+            Judgement::Expected(vec![])
+        },
+        conduct: Conduct::default(),
+    };
+    let ran = run(header(), &records, W, &script).unwrap();
+    let e = entry(&ran.entries, 2);
+    assert_eq!((e.end.clone(), e.attempts), (End::Unknown, 1));
+    assert_eq!(ran.dispatches.len(), 1);
+}
+
 /// Decision 15: a resend waits for the later of its answer's `Retry-After`
 /// and the profile's floor, and none leaves J or less before its deadline: the
 /// step ends as it stands instead; a poll's unknown answer takes its grid's next

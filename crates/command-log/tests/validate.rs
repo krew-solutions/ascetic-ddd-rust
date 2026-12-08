@@ -524,6 +524,8 @@ fn the_validator_agrees_with_the_reference() {
         "sent",
         "operation",
         "span",
+        "fact",
+        "arm",
     ] {
         assert!(
             reached.contains(rule),
@@ -566,12 +568,10 @@ fn holes_inside_payloads_and_predicates_are_seen() {
         &[w.clone(), in_span(On::Expected)],
         &[w.clone(), in_span(On::Sent)],
     );
+    // A polled probe's predicate: a bus probe's decides by its key alone
+    // (ADR-0047 decision 25).
     let in_predicate = |on| {
-        let mut r = after(
-            observe(step(id("group", 1, "watched", 0), 20), 10, 100),
-            &w.step,
-            on,
-        );
+        let mut r = after(polling(1, 0, 20, 10, 100), &w.step, on);
         if let Action::Observe(o) = &mut r.action {
             o.until.push(Predicate {
                 pointer: "/etag".into(),
@@ -946,6 +946,10 @@ fn the_rules_meaning_is_pinned_to_its_revision() {
             16,
             "fd9acbce2c12d4d8fbe0a8280f915d078d54f7fa5f7ebd471c5837c828bb9216",
         ),
+        (
+            17,
+            "21659d8d692b6162768e4f432dc9421791398d1b1b4953ede5b56efe99e5f4d4",
+        ),
     ];
     let mut digest = Sha256::new();
     for line in fixture::corpus::lines() {
@@ -1261,60 +1265,121 @@ fn measure() {
 }
 
 /// An observation awaits its cause, or is its own; one of the bus tells its
-/// cause's fact from another's.
+/// cause's fact from another's by a key of its cause, and arms one microsecond
+/// after the cause is handed off (ADR-0047 decision 25).
 #[test]
-fn cause_and_until() {
-    use ascetic_ddd_command_log::record::{Of, Predicate, Test};
+fn cause_fact_and_arm() {
+    use ascetic_ddd_command_log::record::{Capture, Source};
     let (a, b) = (
         id("device", 1, "managed", 0),
         id("device", 1, "reported", 0),
     );
-    let watched = |cause: &StepId, awaited: bool| {
-        let r = step(b.clone(), 20);
-        let r = if awaited { after(r, &a, On::Sent) } else { r };
+    let cause = || step(a.clone(), 10);
+    // Planned at `at`, awaiting the cause as `on` when awaited.
+    let watched = |at: u64, on: Option<On>| {
+        let r = step(b.clone(), at);
+        let r = match on {
+            Some(on) => after(r, &a, on),
+            None => r,
+        };
         let mut r = observe(r, 10, 100);
         if let Action::Observe(o) = &mut r.action {
-            o.cause = cause.clone();
-            o.until = vec![Predicate {
-                pointer: "/cause".into(),
-                test: Test::Equals(Value::Hole(Hole::Rendered {
-                    of: Of::Step(cause.clone()),
-                    role: "id".into(),
-                    rendering: Rendering::UuidText,
-                })),
-            }];
+            o.cause = a.clone();
+            o.probe = Probe::Bus {
+                channel: "c".into(),
+                key: correlation(&a),
+                event: "e".into(),
+            };
         }
         r
     };
+    let keyed = |key: Value| {
+        let mut r = watched(11, Some(On::Sent));
+        if let Action::Observe(o) = &mut r.action
+            && let Probe::Bus { key: k, .. } = &mut o.probe
+        {
+            *k = key;
+        }
+        r
+    };
+    let clean = || watched(11, Some(On::Sent));
     twins(
         Rule::Cause,
-        &[step(a.clone(), 10), watched(&a, true)],
-        &[step(a.clone(), 10), watched(&a, false)],
+        &[cause(), clean()],
+        &[cause(), watched(11, None)],
     );
-    // Its own cause needs no dependency, but its until must name it.
-    let own_until = watched(&b, false);
-    let mut own = own_until.clone();
-    if let Action::Observe(o) = &mut own.action {
-        o.until = vec![];
-    }
-    twins(Rule::Until, &[own_until], &[own]);
-    // An id that recurs across a subject's lives does not tell its cause.
-    let mut by_subject = watched(&a, true);
-    if let Action::Observe(o) = &mut by_subject.action {
-        o.until = vec![Predicate {
-            pointer: "/device".into(),
-            test: Test::Equals(Value::Hole(Hole::Rendered {
+    // The key rendered of the cause's step: neither captured from its outcome
+    // (known only after its answer, past the arm), nor a literal, nor another
+    // step's value, nor one that recurs across a subject's lives.
+    let captured = keyed(Value::Hole(Hole::Captured {
+        subject: a.subject.clone(),
+        slot: "correlation".into(),
+        from: a.clone(),
+    }));
+    let report = run(&[cause(), captured]);
+    assert!(
+        report.violations.iter().any(|v| v.rule == Rule::Fact),
+        "{:?}",
+        report.violations
+    );
+    twins(
+        Rule::Fact,
+        &[cause(), clean()],
+        &[cause(), keyed(Value::Literal("k".into()))],
+    );
+    twins(
+        Rule::Fact,
+        &[cause(), clean()],
+        &[cause(), keyed(correlation(&b))],
+    );
+    twins(
+        Rule::Fact,
+        &[cause(), clean()],
+        &[
+            cause(),
+            keyed(Value::Hole(Hole::Rendered {
                 of: Of::Subject(a.subject.clone()),
                 role: "id".into(),
                 rendering: Rendering::UuidText,
             })),
+        ],
+    );
+    // Nothing beside the key decides.
+    let mut until = clean();
+    if let Action::Observe(o) = &mut until.action {
+        o.until = vec![Predicate {
+            pointer: "/cause".into(),
+            test: Test::Equals(correlation(&a)),
         }];
     }
+    twins(Rule::Fact, &[cause(), clean()], &[cause(), until]);
+    let mut capturing = clean();
+    capturing.capture = vec![Capture {
+        subject: b.subject.clone(),
+        slot: "seen".into(),
+        source: Source::Json("/seen".into()),
+        secret: false,
+    }];
+    twins(Rule::Fact, &[cause(), clean()], &[cause(), capturing]);
+    // Its own cause: no dependency, no arming rule, its key still its own.
+    let mut own = step(b.clone(), 30);
+    own = observe(own, 10, 100);
+    assert!(run(&[own]).violations.is_empty());
+    // Armed at once: the cause awaited sent, no think, one microsecond after it.
     twins(
-        Rule::Until,
-        &[step(a.clone(), 10), watched(&a, true)],
-        &[step(a.clone(), 10), by_subject],
+        Rule::Arm,
+        &[cause(), clean()],
+        &[cause(), watched(11, Some(On::Expected))],
     );
+    twins(
+        Rule::Arm,
+        &[cause(), clean()],
+        &[cause(), watched(12, Some(On::Sent))],
+    );
+    let mut thinking = watched(12, Some(On::Sent));
+    thinking.think = 1;
+    // At 12 with a think of 1: feasible, and still late to arm.
+    twins(Rule::Arm, &[cause(), clean()], &[cause(), thinking]);
 }
 
 /// A step that awaits a dependency only sent carries no measure and no
@@ -1332,7 +1397,7 @@ fn sent() {
         &[step(a.clone(), 10), expecting(On::Settled)],
         &[step(a.clone(), 10), expecting(On::Sent)],
     );
-    let polled = observe(after(step(b.clone(), 20), &a, On::Sent), 10, 100);
+    let polled = observe(after(step(b.clone(), 11), &a, On::Sent), 10, 100);
     let report = run(&[
         step(a.clone(), 10),
         Record {
