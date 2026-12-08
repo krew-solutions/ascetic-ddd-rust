@@ -13,6 +13,8 @@ pub mod clock;
 pub mod decorate;
 pub mod facts;
 mod io;
+#[cfg(feature = "kafka")]
+pub mod kafka;
 pub mod live;
 pub mod memory;
 pub mod rest;

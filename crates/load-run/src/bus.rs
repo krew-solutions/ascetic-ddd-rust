@@ -117,6 +117,10 @@ pub trait BusStand: Send + Sync + 'static {
 /// thread: its topic and the message.
 pub type Seen = Box<dyn FnMut(&str, Wire) + Send>;
 
+/// What a reader calls once if it fails after it was positioned: why. It
+/// reads nothing more.
+pub type Failed = Box<dyn FnOnce(String) + Send>;
+
 /// A broker the run publishes to and reads from (ADR-0047 decision 25).
 pub trait Broker: Send + Sync + 'static {
     /// What keeps a reader reading: dropped, it stops.
@@ -134,11 +138,12 @@ pub trait Broker: Send + Sync + 'static {
     /// A reader of every partition of `topics`, positioned at their ends as
     /// read now — explicit offsets, nothing committed: ready once
     /// positioned; then `seen` with each message read, until its reading is
-    /// dropped.
+    /// dropped, or `failed` once if it fails.
     fn read(
         &self,
         topics: Vec<String>,
         seen: Seen,
+        failed: Failed,
     ) -> impl Future<Output = Result<Self::Reading, String>> + Send;
 }
 
@@ -180,6 +185,15 @@ impl fmt::Debug for Config {
     }
 }
 
+/// What comes of the reader before T0, kept for it.
+#[derive(Default)]
+struct Early {
+    /// Messages read, taken at T0.
+    messages: Vec<(String, Wire)>,
+    /// A failure, raised at T0.
+    failure: Option<String>,
+}
+
 /// A fact's key: its channel, its event's type, its value.
 type Key = (String, String, Vec<u8>);
 
@@ -199,8 +213,7 @@ struct Inner<C: Clock, S, B: Broker> {
     observed: Vec<String>,
     table: Mutex<Facts<Key, Attempt<C>>>,
     started: OnceLock<Started<C>>,
-    /// Messages read before T0, taken at it.
-    early: Mutex<Vec<(String, Wire)>>,
+    early: Mutex<Early>,
     reading: Mutex<Option<B::Reading>>,
 }
 
@@ -237,7 +250,7 @@ impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
                 observed,
                 table,
                 started: OnceLock::new(),
-                early: Mutex::new(Vec::new()),
+                early: Mutex::new(Early::default()),
                 reading: Mutex::new(None),
             }),
         })
@@ -316,7 +329,7 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
     }
 
     fn started(&self, run: Started<C>) {
-        let early = {
+        let Early { messages, failure } = {
             let mut early = lock(&self.inner.early);
             if self.inner.started.set(run).is_err() {
                 return;
@@ -324,7 +337,10 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
             std::mem::take(&mut *early)
         };
         if let Some(started) = self.inner.started.get() {
-            for (channel, wire) in early {
+            if let Some(why) = failure {
+                started.fault("bus.reader", why);
+            }
+            for (channel, wire) in messages {
                 self.inner.take(started, &channel, &wire);
             }
         }
@@ -363,7 +379,9 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
             .collect();
         let inner = self.clone();
         let seen: Seen = Box::new(move |topic: &str, wire: Wire| inner.read(topic, wire));
-        match self.broker.read(topics, seen).await {
+        let inner = self.clone();
+        let failed: Failed = Box::new(move |why: String| inner.failed(why));
+        match self.broker.read(topics, seen, failed).await {
             Ok(reading) => {
                 *lock(&self.reading) = Some(reading);
                 Ok("bus.positioned".to_owned())
@@ -384,10 +402,22 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
             let mut early = lock(&self.early);
             match self.started.get() {
                 Some(s) => s,
-                None => return early.push((channel.clone(), wire)),
+                None => return early.messages.push((channel.clone(), wire)),
             }
         };
         self.take(started, channel, &wire);
+    }
+
+    /// The reader failed: the carrier's own fault, at T0 if before it.
+    fn failed(&self, why: String) {
+        let started = {
+            let mut early = lock(&self.early);
+            match self.started.get() {
+                Some(s) => s,
+                None => return early.failure = Some(why),
+            }
+        };
+        started.fault("bus.reader", why);
     }
 
     /// The facts a message is, each seen by the table at the instant read

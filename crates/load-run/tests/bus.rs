@@ -16,7 +16,7 @@ use ascetic_ddd_command_log::fills::Namespace;
 use ascetic_ddd_command_log::record::{Header, Of, On, Record, Rendering, StepId};
 use ascetic_ddd_command_log::render::{Filled, RunSecret, render};
 use ascetic_ddd_load_run::bus::{
-    Broker, BusCarrier, BusStand, Config, Fact, Message, Refusal, Seen, Wire,
+    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Refusal, Seen, Wire,
 };
 use ascetic_ddd_load_run::carrier::Carrier;
 use ascetic_ddd_load_run::clock::{Clock, VirtualClock};
@@ -117,6 +117,8 @@ struct Scripted {
     echo: Option<u64>,
     unbidden: Vec<(u64, Wire)>,
     unpositioned: bool,
+    /// When the reader fails after it was positioned, if it does.
+    fails: Option<u64>,
     readers: Readers,
 }
 
@@ -128,6 +130,7 @@ impl Scripted {
             echo: Some(2_000),
             unbidden: vec![],
             unpositioned: false,
+            fails: None,
             readers: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -175,7 +178,15 @@ impl Broker for Scripted {
         &self,
         topics: Vec<String>,
         seen: Seen,
+        failed: Failed,
     ) -> impl Future<Output = Result<(), String>> + Send {
+        if let Some(at) = self.fails {
+            let clock = self.clock.clone();
+            tokio::spawn(async move {
+                clock.sleep_until(at).await;
+                failed("the reader's broker went away".to_owned());
+            });
+        }
         let positioned = if self.unpositioned {
             Err("no partition".to_owned())
         } else {
@@ -431,6 +442,22 @@ fn facts_past_the_table_s_bound_are_the_harness_s() {
             ..Scripted::new(clock)
         },
     )
+    .unwrap();
+    assert!(
+        matches!(fault_of(&ran), FaultClass::Carrier { line: 0, .. }),
+        "{:?}",
+        ran.journal.last()
+    );
+}
+
+/// A reader failing once positioned stops the run: the carrier's own fault.
+#[test]
+fn a_reader_failing_is_the_harness_s() {
+    let (cause, watch) = plan();
+    let ran = ran(vec![cause, watch], config(), |clock| Scripted {
+        fails: Some(1_500),
+        ..Scripted::new(clock)
+    })
     .unwrap();
     assert!(
         matches!(fault_of(&ran), FaultClass::Carrier { line: 0, .. }),

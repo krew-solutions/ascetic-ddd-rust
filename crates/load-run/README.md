@@ -278,6 +278,9 @@ over loopback against a stub, its journal folded into the report.
   and `admit` before it.
 - `stages` — before T0: the judging measured, the stand's gates, the
   journal's header.
+- `kafka` (feature `kafka`) — the library's broker over Kafka: an idempotent
+  producer that lingers not; a reader of its own thread assigned at its
+  topics' ends before T0, its group committing nothing (ADR-0047 decision 25).
 - `memory`, `sample` — what a run holds, priced before T0 and sampled while
   it runs (ADR-0047 decision 22).
 - `rest` — the REST carrier: an attempt over hyper's own HTTP/1.1 connection,

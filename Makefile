@@ -85,8 +85,9 @@ check: ## offline, seconds: rustfmt in check mode
 fmt: ## rustfmt, writing
 	$(CARGO) fmt --all
 
-clippy: ## clippy over every crate, feature and target, warnings denied
+clippy: ## clippy over every crate, feature and target, warnings denied; load-run without its kafka feature too, as a host without Kafka builds it
 	$(CARGO) clippy --workspace --all-features --all-targets -- -D warnings
+	$(CARGO) clippy -p ascetic-ddd-load-run --features testing --all-targets -- -D warnings
 
 doc: ## rustdoc of the workspace, warnings denied: a broken link fails
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --all-features --no-deps

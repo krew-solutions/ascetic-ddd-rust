@@ -16,6 +16,9 @@ readme = "README.md"
 # The virtual clock (ADR-0047 decision 16): tokio's paused time as the idle
 # signal, for the shell's tests and a host's own.
 testing = ["tokio/test-util"]
+# The library's broker over Kafka (ADR-0047 decision 25): librdkafka built from
+# source unless `rdkafka/dynamic-linking` is enabled downstream.
+kafka = ["dep:rdkafka"]
 
 # The shell's dependencies are an allowlist (ADR-0047 decision 16): HTTP over
 # hyper's own connection, no pool or client of anyone else's, no TLS.
@@ -28,6 +31,7 @@ http = "1.5.0"
 http-body = "1.1.0"
 # hyper's own HTTP/1.1 connection: no client, no pool, no TLS of its.
 hyper = { version = "1.11.1", features = ["client", "http1"] }
+rdkafka = { version = "0.39", optional = true }
 tokio = { version = "1.53.1", features = ["macros", "net", "rt", "sync", "time"] }
 
 # A thread's voluntary context switches: whether a runtime's park blocked

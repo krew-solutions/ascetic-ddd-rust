@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b and K3c-1 built (§ Measured). Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b, K3c-1 and K3d built (§ Measured), K3c-2 after K3d. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1872,7 +1872,7 @@ keeps what each refuted.
 | K3-2 | K3b | a property over random histories of `arm`, `see` and `due` against a table by definition, deciding each step from the whole history; an instant back refused; the hold and the deadline bounding a match | the hold dropped; a fact at its deadline not matching; the expiry off by one; an overflow silent; the sweep taking a deadline not yet past |
 | K3-3 | K3c-1 | `tests/bus.rs`, the virtual clock and a broker of the test's own: a publish acknowledged after 300 µs and its fact read 2,000 µs after it — the publish expected, its service 300, the observation's time to the fact 2,000 to 2,016 in the report, the run valid; a publish refused, of unknown persistence, never acknowledged — unexpected, unknown, unknown, each one attempt; a fact read before the arm ended at the arm within a hold of 10,000 µs, let go within 100 µs; an undecodable fact, and facts past the table's bound, the carrier's own fault at line 0; an unpositioned reader refusing at `bus.positioned`; a log with REST operations refused | a fact not ending its observation; the hold ignored; a decoder's error swallowed; an overflow ignored; the gate always passing; an unknown persistence unexpected |
 | K3-3b | K3c-2 | `tests/costs.rs`, the counting allocator: a publish's and an observation's holds against `EACH` and the class coefficients the carrier states, two-sided; a fact held against the table's entry | a cost unstated; a coefficient below its measure |
-| K3-4 | K3d | on rdkafka's mock cluster, the real clock: `ListOffsets` errors injected after `read` returns, a message produced then seen at explicit offsets; nothing committed after a run; two readers of one configuration each seeing every message; headers and key round-tripped; a broker down, a censor at the deadline; a possibly persisted error Unknown, a fatal one invalid; thousands of observations with facts around their arms and deadlines, each attempt ended once; the effective configuration asserted; a build without `kafka` | reset to `latest`; auto-commit; `subscribe`; every error `Unexpected` |
+| K3-4 | K3d | `tests/kafka.rs` on rdkafka's mock cluster, in the gate: a reader positioned between two publishes sees the second alone, key, headers and payload whole — the broker refusing every offset query once it is positioned, so a position resolved lazily at the end misses it —; its group's committed offsets none; a publish acknowledged, one past the producer's size not persisted, one to a broker gone past its timeout unknown; the library's settings over a caller's; `load-run` linted without its `kafka` feature (`make clippy`) | the position at `latest`; auto-commit; `subscribe` for `assign`; every producer error not persisted |
 | K3-5 | K3e | on `Scripted`: N facts at one instant, each costing c to decode, the reader's row about N·c and the run invalid; a stalled reader, the over-J rows exactly the reader's; a producer queue of 300 ms invalid; a golden run whose only row past J is the reader's, folded and checked by `journal.py` | the row from the gaps between polls; the row outside the validity rule |
 | K3-6 | K3f | against a real broker, a twin of `tests/realclock.rs`: a generated log of publishes and observations against an echo republishing after 5 ms, every step expected, the median time to the fact at least 5 ms, the run valid; the echo off, every observation Unknown at its deadline; no offset committed | the echo's delay dropped; an observation ended by its cause's acknowledgement |
 | D24-1 | decision 24 | `scheduler`'s `tests/histogram.rs`: against the exact nearest-rank order statistic over values of every magnitude, a quantile never below it and less than 1/128 above it, exact under 256 and at the largest, the count exact; an empty histogram and a quantile past the whole none; the buckets' edges apart. `tests/report.rs`, on `sim`'s runs whose times the script states: a root's latency its send and its answer, its service its answer; a dependent's from its dependency's end; an observation's from its cause's planned start — read with its cause, read while its cause awaits its own release, read after its cause ended within W, an orphan at a window of 0, its own cause; a lag of J valid and J + 1 invalid on the total and on the judging, a step read late in the read and total rows and not the dispatch; a fault and a journal cut short invalid; a wake that ends a step a dispatch's lag, a skip no latency; a never-sent attempt's closing report in the hand-off and the source rows; every golden run folding with its counts adding up, the journal of every variant folding | a bucket's index shifted once more; a bucket's bottom for its top; the rank floored; the cap at the largest dropped; a step's latency from its release and an attempt's service to its judgement (first survived: `sim` released every step at its planned start and judged at once — the late read and the slow judgement now assert them); an observation from its own planned start; nothing evicted; a waiting observation dropped; the bound exclusive; the judging out of the rule; faults ignored; a wake-made end's lag dropped; skips in the latency; a closing report's path dropped; a first attempt started at its due; the read lag dropped |
@@ -2833,6 +2833,25 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K3d — the library's broker over Kafka** (2026-12-08, decision 25): `load-run::kafka::Kafka`, feature `kafka`
+(rdkafka 0.39, the library's `bus` crate's; the dependency allowlist holds it).
+- **The producer**: idempotent, `acks=all`, `linger.ms` 0, its `message.timeout.ms` the caller's; a caller's settings
+  (SASL, say) beneath the library's, which win. A delivery error the broker gave a message it never stored —
+  its size, its topic unknown or refused, the client's queue full — is `NotPersisted`; a timeout and every other
+  error `Unknown`; a fatal producer `Fatal`. Distributed Systems' `POSSIBLY_PERSISTED` reached without rdkafka-sys:
+  only errors that cannot follow a stored message are "not persisted".
+- **The reader**: a thread of its own, created, positioned and reporting through a oneshot, so the gate never blocks
+  a runtime: each observed topic's partitions assigned at their high watermarks read before `read` returns; a
+  `group.id` of its own (librdkafka refuses `assign` without one), `enable.auto.commit` and
+  `enable.auto.offset.store` off, `auto.offset.reset=error`, `fetch.queue.backoff.ms` 1. Its polls wait on rdkafka —
+  it stamps nothing. A failure after positioning is reported once through a `Failed` callback, a port added to
+  `Broker::read`; the carrier raises it as its own (`bus.reader`), at T0 if before it.
+- **The order of the slices**: K3c-2 after K3d. What an open publish holds is mostly its broker's — the send's
+  future inline in the attempt's task, librdkafka's copy of the message on its C heap, which a Rust allocator does
+  not see —, so the costs are held on this adapter, not on a test's broker.
+- **Executors**: § Executors' row K3-4. Mutants, each red: the position at `latest` (deterministic: the offset
+  queries refused once positioned); auto-commit; `subscribe` for `assign`; every producer error not persisted.
 
 **K3c-1 — the bus carrier** (2026-12-08, decision 25): `load-run::bus`.
 - **Ports.** The host's `BusStand` — `topic`; `observed`, the channels read from before T0 (the header's table does
@@ -5409,6 +5428,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-08: K3d built (§ Measured): `load-run::kafka`, the library's broker over Kafka on rdkafka's mock cluster in
+  the gate; `Broker::read` takes a `Failed` callback; `make clippy` lints `load-run` without `kafka`. K3c-2 moved
+  after K3d: the costs are held on the real adapter.
 - 2026-12-08: K3c-1 built (§ Measured): `load-run::bus` — `BusStand`, `Broker`, `BusCarrier`; `Carrier::started` and
   `Harness::Own` (line 0); the tests' own scripted broker. K3c cut in two: K3c-2 the costs held two-sided.
 - 2026-12-08: K3b built (§ Measured): the facts' table, pure, against a table by definition.

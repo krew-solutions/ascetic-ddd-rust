@@ -4,13 +4,14 @@
 //! takes its branches in is the order written; every task spawned at the one
 //! place that times it (decision 18).
 
-const SOURCES: [(&str, &str); 19] = [
+const SOURCES: [(&str, &str); 20] = [
     ("bus.rs", include_str!("../src/bus.rs")),
     ("carrier.rs", include_str!("../src/carrier.rs")),
     ("clock.rs", include_str!("../src/clock.rs")),
     ("decorate.rs", include_str!("../src/decorate.rs")),
     ("facts.rs", include_str!("../src/facts.rs")),
     ("io.rs", include_str!("../src/io.rs")),
+    ("kafka.rs", include_str!("../src/kafka.rs")),
     ("lib.rs", include_str!("../src/lib.rs")),
     ("live.rs", include_str!("../src/live.rs")),
     ("memory.rs", include_str!("../src/memory.rs")),
@@ -51,6 +52,9 @@ fn the_shell_depends_on_its_allowlist_alone() {
             "http",
             "http-body",
             "hyper",
+            // The library's broker over Kafka, behind its feature (ADR-0047
+            // decision 25).
+            "rdkafka",
             "tokio",
             // Linux's voluntary context switches: whether a park blocked
             // (decision 18).
