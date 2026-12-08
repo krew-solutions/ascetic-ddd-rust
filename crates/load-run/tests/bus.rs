@@ -1,0 +1,478 @@
+//! K3c-1 (ADR-0047 decision 25): the bus carrier under the virtual clock and a
+//! broker of the test's own — a publish one attempt, sent at its enqueue and
+//! ended at its acknowledgement; an observation armed under its cause's
+//! correlation and ended by its fact; a fact read before its arm held for the
+//! hold and no longer; a decoder's error, an overflow, a reader that cannot be
+//! positioned, each the harness's.
+
+#[path = "../../command-log/tests/fixture/mod.rs"]
+#[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
+mod fixture;
+
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+
+use ascetic_ddd_command_log::fills::Namespace;
+use ascetic_ddd_command_log::record::{Header, Of, On, Record, Rendering, StepId};
+use ascetic_ddd_command_log::render::{Filled, RunSecret, render};
+use ascetic_ddd_load_run::bus::{
+    Broker, BusCarrier, BusStand, Config, Fact, Message, Refusal, Seen, Wire,
+};
+use ascetic_ddd_load_run::carrier::Carrier;
+use ascetic_ddd_load_run::clock::{Clock, VirtualClock};
+use ascetic_ddd_load_run::run::{Ran, Ready, RunEnd, Runtimes, admitted, run};
+use ascetic_ddd_load_run::sink::{Journal, Lines};
+use ascetic_ddd_load_run::source::{Plan, Records};
+use ascetic_ddd_load_run::stand::Opening;
+use ascetic_ddd_scheduler::journal::{self, Action, FaultClass, Line};
+use ascetic_ddd_scheduler::report::{Report, report};
+use fixture::*;
+
+const NAMESPACE: Namespace = Namespace(1);
+
+/// The correlation a step's messages carry, and its observations' key.
+fn correlation_of(step: &StepId) -> Vec<u8> {
+    match render(
+        NAMESPACE,
+        &RunSecret::new([7; 32]),
+        &Of::Step(step.clone()),
+        "correlation",
+        Rendering::UuidText,
+    ) {
+        Filled::Text(s) => s.into_bytes(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn header_of(wire: &Wire, name: &str) -> Option<Vec<u8>> {
+    wire.headers
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.clone())
+}
+
+/// The stand: a channel's topic its name prefixed; the observed channel `c`;
+/// a message's correlation in a clear header; a fact its event's header and
+/// its correlation — a message headed `fail` undecodable.
+struct Stand;
+
+impl BusStand for Stand {
+    fn topic(&self, channel: &str) -> Result<String, String> {
+        Ok(format!("t.{channel}"))
+    }
+
+    fn observed(&self, _: &Header) -> Vec<String> {
+        vec!["c".to_owned()]
+    }
+
+    fn frame(
+        &self,
+        record: &Record,
+        message: Message,
+    ) -> impl Future<Output = Result<Wire, String>> + Send {
+        std::future::ready(Ok(Wire {
+            key: message.key.into_bytes(),
+            headers: vec![("correlation".to_owned(), correlation_of(&record.step))],
+            payload: message.payload,
+        }))
+    }
+
+    fn facts(&self, _: &str, wire: &Wire, out: &mut Vec<Fact>) -> Result<(), String> {
+        if header_of(wire, "fail").is_some() {
+            return Err("undecodable".to_owned());
+        }
+        if let (Some(event), Some(key)) = (header_of(wire, "event"), header_of(wire, "correlation"))
+        {
+            out.push(Fact {
+                event: String::from_utf8(event).unwrap(),
+                key,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// A fact of event `e` with `correlation`, as the system would publish it on
+/// the observed channel.
+fn fact(correlation: Vec<u8>) -> Wire {
+    Wire {
+        key: b"tenant".to_vec(),
+        headers: vec![
+            ("event".to_owned(), b"e".to_vec()),
+            ("correlation".to_owned(), correlation),
+        ],
+        payload: vec![],
+    }
+}
+
+type Readers = Arc<Mutex<Vec<(Vec<String>, Seen)>>>;
+
+/// The test's broker: a publish acknowledged `ack` µs after its send, or as
+/// `refused` says, or never; the system it stands for answering a publish
+/// with its fact `echo` µs after it; facts published unbidden at instants of
+/// the test's.
+struct Scripted {
+    clock: Arc<VirtualClock>,
+    ack: Option<(u64, Result<(), Refusal>)>,
+    echo: Option<u64>,
+    unbidden: Vec<(u64, Wire)>,
+    unpositioned: bool,
+    readers: Readers,
+}
+
+impl Scripted {
+    fn new(clock: Arc<VirtualClock>) -> Scripted {
+        Scripted {
+            clock,
+            ack: Some((300, Ok(()))),
+            echo: Some(2_000),
+            unbidden: vec![],
+            unpositioned: false,
+            readers: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+}
+
+/// `wire` delivered on `topic` at `at` to its readers.
+fn deliver(clock: Arc<VirtualClock>, readers: Readers, at: u64, topic: &str, wire: Wire) {
+    let topic = topic.to_owned();
+    tokio::spawn(async move {
+        clock.sleep_until(at).await;
+        for (topics, seen) in readers.lock().unwrap().iter_mut() {
+            if topics.contains(&topic) {
+                seen(&topic, wire.clone());
+            }
+        }
+    });
+}
+
+impl Broker for Scripted {
+    type Reading = ();
+
+    fn send(
+        &self,
+        _: &str,
+        wire: Wire,
+    ) -> impl Future<Output = Result<(), Refusal>> + Send + 'static {
+        let now = self.clock.now();
+        if let (Some(after), Some(c)) = (self.echo, header_of(&wire, "correlation")) {
+            let (clock, readers) = (self.clock.clone(), self.readers.clone());
+            deliver(clock, readers, now + after, "t.c", fact(c));
+        }
+        let (clock, ack) = (self.clock.clone(), self.ack.clone());
+        async move {
+            match ack {
+                Some((after, answer)) => {
+                    clock.sleep_until(now + after).await;
+                    answer
+                }
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    fn read(
+        &self,
+        topics: Vec<String>,
+        seen: Seen,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        let positioned = if self.unpositioned {
+            Err("no partition".to_owned())
+        } else {
+            self.readers.lock().unwrap().push((topics, seen));
+            for (at, wire) in &self.unbidden {
+                deliver(
+                    self.clock.clone(),
+                    self.readers.clone(),
+                    *at,
+                    "t.c",
+                    wire.clone(),
+                );
+            }
+            Ok(())
+        };
+        std::future::ready(positioned)
+    }
+}
+
+/// The fixture's header, a log of the bus alone.
+fn bus_header() -> Header {
+    let mut h = header();
+    h.operations.clear();
+    h.calls.clear();
+    h
+}
+
+/// A device's fact published at 1,000 µs, and its observation armed at once.
+fn plan() -> (Record, Record) {
+    let cause = message(step(id("device", 1, "fact", 0), 1_000), "lifecycle", 1);
+    let watch = observe(
+        after(
+            step(id("device", 1, "observed", 0), 1_001),
+            &cause.step,
+            On::Sent,
+        ),
+        10,
+        50_000,
+    );
+    (cause, watch)
+}
+
+/// The plan run over `broker`, its reader positioned first: the run, or the
+/// gate's refusal.
+fn ran(
+    records: Vec<Record>,
+    config: Config,
+    broker: impl FnOnce(Arc<VirtualClock>) -> Scripted,
+) -> Result<Ran<Vec<Line>>, String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let clock = Arc::new(VirtualClock::start(0));
+        let header = Arc::new(bus_header());
+        let carrier = Arc::new(
+            BusCarrier::new(header.clone(), Stand, broker(clock.clone()), config).unwrap(),
+        );
+        let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 1_024);
+        let admitted = admitted(
+            Plan::assumed(header.clone(), Default::default()),
+            header.read_ahead,
+            carrier.clone(),
+            &runtimes,
+            Journal::new(64, 0),
+        )
+        .map_err(|e| e.to_string())?;
+        let opening = Opening {
+            header: &header,
+            namespace: NAMESPACE,
+        };
+        match Carrier::<VirtualClock>::gate(&*carrier, 0, opening).await {
+            Some(Ok(gate)) => assert_eq!(gate, "bus.positioned"),
+            Some(Err(refused)) => return Err(refused.gate),
+            None => panic!("no reader's gate"),
+        }
+        clock
+            .within(run(
+                Ready::assumed(admitted, clock.clone(), Lines::new(), NAMESPACE),
+                Records::new(records.into_iter()),
+            ))
+            .await
+            .map_err(|e| e.to_string())
+    })
+}
+
+fn config() -> Config {
+    Config::new(RunSecret::new([7; 32]))
+}
+
+fn report_of(ran: &Ran<Vec<Line>>) -> Report {
+    let h = bus_header();
+    let jh = journal::Header {
+        journal: journal::JOURNAL_VERSION,
+        machine: ascetic_ddd_scheduler::machine::MACHINE_REVISION,
+        source: "load-run bus".to_owned(),
+        log: "0".repeat(64),
+        validator: ascetic_ddd_command_log::live::validator(),
+        catch_up: 0,
+        read_ahead: h.read_ahead,
+        jitter: h.profile.jitter,
+        resend: h.profile.resend,
+        namespace: 1,
+        t0: Some(0),
+        gates: Vec::new(),
+        judging: None,
+        admission: None,
+    };
+    report(&jh, h.window, ran.journal.iter().cloned().map(Ok))
+}
+
+/// An operation's row by its action.
+fn row(r: &Report, action: Action) -> &ascetic_ddd_scheduler::report::Row {
+    &r.operations
+        .iter()
+        .find(|o| o.action == action)
+        .unwrap_or_else(|| panic!("no {action:?} row: {r}"))
+        .row
+}
+
+/// The fault a stopped run's journal ends on.
+fn fault_of(ran: &Ran<Vec<Line>>) -> FaultClass {
+    assert!(
+        matches!(ran.end, RunEnd::Stopped(_)),
+        "{:?}",
+        ran.journal.last()
+    );
+    match ran.journal.last() {
+        Some(Line::Fault(f)) => f.class.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A publish acknowledged 300 µs after its send and its fact read 2,000 µs
+/// after it: the publish expected, its service the acknowledgement's; the
+/// observation expected, its time to the fact from its cause's planned start.
+#[test]
+fn a_fact_ends_its_observation_and_the_report_gives_its_time() {
+    let (cause, watch) = plan();
+    let ran = ran(vec![cause, watch], config(), Scripted::new).unwrap();
+    assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
+    let r = report_of(&ran);
+    let publish = row(&r, Action::Bus);
+    assert_eq!((publish.expected, publish.attempts), (1, 1), "{r}");
+    assert_eq!(publish.service.p50, Some(300), "{r}");
+    let observed = row(&r, Action::Observe);
+    assert_eq!((observed.expected, observed.unknown), (1, 0), "{r}");
+    let latency = observed.latency.p50.unwrap();
+    assert!((2_000..=2_016).contains(&latency), "{latency}: {r}");
+    assert!(r.validity.valid, "{r}");
+}
+
+/// A publish is one attempt: refused, unexpected; its persistence unknown,
+/// unknown; never acknowledged, censored at its deadline — none resent.
+#[test]
+fn a_publish_is_one_attempt_whatever_its_end() {
+    let ends = |ack: Option<(u64, Result<(), Refusal>)>| {
+        let (cause, _) = plan();
+        let ran = ran(vec![cause], config(), move |clock| Scripted {
+            ack,
+            echo: None,
+            ..Scripted::new(clock)
+        })
+        .unwrap();
+        let r = report_of(&ran);
+        let p = row(&r, Action::Bus).clone();
+        (p.expected, p.unexpected, p.unknown, p.attempts)
+    };
+    assert_eq!(
+        ends(Some((300, Err(Refusal::NotPersisted("refused".into()))))),
+        (0, 1, 0, 1)
+    );
+    assert_eq!(
+        ends(Some((300, Err(Refusal::Unknown("timed out".into()))))),
+        (0, 0, 1, 1)
+    );
+    assert_eq!(ends(None), (0, 0, 1, 1));
+}
+
+/// A fact read before its observation arms ends it at the arm within the
+/// hold; past the hold it is let go, and the observation ends unknown.
+#[test]
+fn a_fact_read_before_the_arm_is_held_for_the_hold() {
+    let (cause, watch) = plan();
+    let early = fact(correlation_of(&cause.step));
+    let outcome = |hold: u64| {
+        let (cause, watch, early) = (cause.clone(), watch.clone(), early.clone());
+        let ran = ran(
+            vec![cause, watch],
+            Config { hold, ..config() },
+            move |clock| Scripted {
+                echo: None,
+                unbidden: vec![(500, early)],
+                ..Scripted::new(clock)
+            },
+        )
+        .unwrap();
+        let r = report_of(&ran);
+        let o = row(&r, Action::Observe).clone();
+        (o.expected, o.unknown, o.latency.p50)
+    };
+    // Armed at 1,001 µs, the fact read at 500: within 10,000 µs of hold, it
+    // ends the observation at its arm, 1 µs from its cause's planned start.
+    assert_eq!(outcome(10_000), (1, 0, Some(1)));
+    // Within 100 µs, let go before the arm: the observation's deadline ends it.
+    let (expected, unknown, _) = outcome(100);
+    assert_eq!((expected, unknown), (0, 1));
+}
+
+/// A message the stand cannot decode stops the run: the carrier's own fault,
+/// at line 0.
+#[test]
+fn an_undecodable_fact_is_the_harness_s() {
+    let (cause, watch) = plan();
+    let mut bad = fact(correlation_of(&cause.step));
+    bad.headers.push(("fail".to_owned(), vec![]));
+    let ran = ran(vec![cause, watch], config(), move |clock| Scripted {
+        echo: None,
+        unbidden: vec![(500, bad)],
+        ..Scripted::new(clock)
+    })
+    .unwrap();
+    match fault_of(&ran) {
+        FaultClass::Carrier { line, cannot, .. } => {
+            assert_eq!(line, 0);
+            assert_eq!(
+                format!("{cannot:?}"),
+                format!(
+                    "{:?}",
+                    journal::Code::from(&ascetic_ddd_scheduler::machine::Code::of("bus.facts"))
+                )
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// More keys held at once than the table's bound stop the run: never a fact
+/// dropped in silence.
+#[test]
+fn facts_past_the_table_s_bound_are_the_harness_s() {
+    let (cause, watch) = plan();
+    let ran = ran(
+        vec![cause, watch],
+        Config {
+            held: 1,
+            ..config()
+        },
+        move |clock| Scripted {
+            echo: None,
+            unbidden: vec![(400, fact(b"one".to_vec())), (500, fact(b"two".to_vec()))],
+            ..Scripted::new(clock)
+        },
+    )
+    .unwrap();
+    assert!(
+        matches!(fault_of(&ran), FaultClass::Carrier { line: 0, .. }),
+        "{:?}",
+        ran.journal.last()
+    );
+}
+
+/// A reader its broker cannot position refuses the run before T0, at its
+/// gate.
+#[test]
+fn an_unpositioned_reader_refuses_the_run_before_t0() {
+    let (cause, watch) = plan();
+    let refused = ran(vec![cause, watch], config(), |clock| Scripted {
+        unpositioned: true,
+        ..Scripted::new(clock)
+    });
+    assert_eq!(refused.err().as_deref(), Some("bus.positioned"));
+}
+
+/// The carrier carries a log of the bus alone: one with REST operations is
+/// the REST carrier's.
+#[test]
+fn a_log_with_rest_operations_is_refused() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let clock = Arc::new(VirtualClock::start(0));
+        let header = Arc::new(header());
+        let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
+            header.clone(),
+            Stand,
+            Scripted::new(clock.clone()),
+            config(),
+        )
+        .unwrap();
+        assert!(Carrier::<VirtualClock>::carries(&carrier, &header).is_err());
+        let bus = Arc::new(bus_header());
+        let carrier: BusCarrier<VirtualClock, _, _> =
+            BusCarrier::new(bus.clone(), Stand, Scripted::new(clock), config()).unwrap();
+        assert!(Carrier::<VirtualClock>::carries(&carrier, &bus).is_ok());
+    });
+}

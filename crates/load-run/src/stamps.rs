@@ -82,6 +82,16 @@ pub enum Harness {
         /// When the loop gave up on it.
         at: u64,
     },
+    /// A carrier failed at what it does of its own, no step's — a bus
+    /// reader's decoding, its table's bound (ADR-0047 decision 25): journaled
+    /// as a carrier's fault at line 0.
+    Own {
+        /// What it could not do: a dotted name the carrier chooses, the only
+        /// part journaled.
+        cannot: &'static str,
+        /// Why, for the caller only.
+        detail: String,
+    },
     /// An input taken stamped below one taken before it: the machine's
     /// clock would go back.
     Disordered {
@@ -119,6 +129,7 @@ impl fmt::Display for Harness {
                 f,
                 "attempt {attempt} of line {line} judged since {since} µs, still at {at} µs"
             ),
+            Harness::Own { cannot, detail } => write!(f, "the carrier's own: {cannot}: {detail}"),
             Harness::Disordered { at, last } => {
                 write!(f, "an input stamped {at} µs taken after one at {last} µs")
             }
@@ -166,11 +177,46 @@ impl Harness {
                 attempt: *attempt,
                 since: *since,
             },
+            // Line 0: no step's (ADR-0047 decision 25).
+            Harness::Own { cannot, .. } => FaultClass::Carrier {
+                line: 0,
+                attempt: 0,
+                cannot: Code::from(&ascetic_ddd_scheduler::machine::Code::of(cannot)),
+            },
             Harness::Disordered { at, last } => FaultClass::Disordered {
                 stamp: *at,
                 last: *last,
             },
         }
+    }
+}
+
+/// What a carrier is given at T0 (ADR-0047 decision 25): the run's clock, and
+/// where it raises a fault of its own, no step's — a bus reader's.
+pub struct Started<C> {
+    stamps: Arc<Stamps<C>>,
+}
+
+impl<C: Clock> Started<C> {
+    pub(crate) fn new(stamps: Arc<Stamps<C>>) -> Started<C> {
+        Started { stamps }
+    }
+
+    /// The run's clock: microseconds since T0.
+    pub fn clock(&self) -> &C {
+        self.stamps.clock()
+    }
+
+    /// A fault of the carrier's own: the run stops on it, invalid; `cannot`
+    /// a dotted name the journal holds, `detail` the caller's only.
+    pub fn fault(&self, cannot: &'static str, detail: String) {
+        self.stamps.fault(Harness::Own { cannot, detail });
+    }
+}
+
+impl<C> fmt::Debug for Started<C> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Started")
     }
 }
 

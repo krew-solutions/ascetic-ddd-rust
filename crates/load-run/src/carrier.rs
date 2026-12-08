@@ -280,6 +280,13 @@ pub trait Carrier<C: Clock>: Send + Sync + 'static {
         bound: u64,
     ) -> impl Future<Output = Vec<Unprobed>> + Send + 'static;
 
+    /// T0 (ADR-0047 decision 25): the run's clock, and where the carrier
+    /// raises a fault of its own — once, before the first dispatch. A carrier
+    /// with nothing of its own between attempts ignores it.
+    fn started(&self, run: crate::stamps::Started<C>) {
+        let _ = run;
+    }
+
     /// The task that carries one attempt (ADR-0047 decisions 17 and 19,
     /// K2b-7e-6b-2d-3). A sent attempt ends by its answer or at its closing
     /// look: the first look begun after the deadline that finds the answer

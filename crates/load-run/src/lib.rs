@@ -7,6 +7,7 @@
 #![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![warn(missing_docs)]
 
+pub mod bus;
 pub mod carrier;
 pub mod clock;
 pub mod decorate;

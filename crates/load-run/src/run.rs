@@ -1608,6 +1608,8 @@ where
     let route_timeout = header.profile.route_timeout;
     let mut machine = Machine::new(header, read_ahead)?;
     let stamps = Arc::new(Stamps::new(clock.clone(), namespace));
+    // T0 for the carrier: its clock and its own faults' sink (decision 25).
+    carrier.started(crate::stamps::Started::new(stamps.clone()));
     let mut queue = Ordered::new();
     // The lines read and not ended, for their dispatches, and when each was
     // first dispatched.

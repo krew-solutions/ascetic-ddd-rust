@@ -265,6 +265,10 @@ over loopback against a stub, its journal folded into the report.
 
 ## Modules
 
+- `bus` — the bus (ADR-0047 decision 25): the host's `BusStand` (a channel's
+  topic, a message enveloped and sealed, a message read decoded to its facts)
+  and the library's `Broker`; `BusCarrier` — a publish one attempt, never
+  resent; an observation armed under its cause's key, ended by its fact.
 - `clock` — the one clock: a real one from T0, its sleeps a timed wait on a
   thread of its own; a virtual one (feature `testing`) moved only when every
   task is idle.

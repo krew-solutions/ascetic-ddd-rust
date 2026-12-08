@@ -4,7 +4,8 @@
 //! takes its branches in is the order written; every task spawned at the one
 //! place that times it (decision 18).
 
-const SOURCES: [(&str, &str); 18] = [
+const SOURCES: [(&str, &str); 19] = [
+    ("bus.rs", include_str!("../src/bus.rs")),
     ("carrier.rs", include_str!("../src/carrier.rs")),
     ("clock.rs", include_str!("../src/clock.rs")),
     ("decorate.rs", include_str!("../src/decorate.rs")),
@@ -95,6 +96,13 @@ fn every_task_is_spawned_where_it_is_timed() {
             "stamps.rs" => assert_eq!((spawns, one, any), (2, 3, 3), "{name}"),
             // The virtual clock's own task, its timer: no attempt's.
             "clock.rs" => assert_eq!(code.matches("tokio::spawn").count(), 1, "{name}"),
+            // An observation's sweep, on its attempt's spawn — `Stamps::spawn_on`,
+            // where it is timed (ADR-0047 decision 25).
+            "bus.rs" => assert_eq!(
+                (spawns, any, code.matches("Attempt::spawn(").count()),
+                (0, 0, 1),
+                "{name}"
+            ),
             _ => assert_eq!((spawns, any), (0, 0), "{name}"),
         }
     }

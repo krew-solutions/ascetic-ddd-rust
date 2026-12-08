@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a and K3b built (§ Measured). Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b and K3c-1 built (§ Measured). Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1870,7 +1870,8 @@ keeps what each refuted.
 | H-1 | first host run | the gateway refills continuously (spend the burst, send at 90 % of the rate for one `per_seconds`, no refusal); whether `X-Request-Id` survives the gateway in `direct` mode; the journal's attempts per route and status reconciled with Envoy's access log | — |
 | K3-1 | K3a | twin logs with a fact-watched label, a bus probe whose cause awaits `Sent`: a key rendered of the cause's step clean; a key captured from the cause, a literal key, another step's key, a key of the cause's subject, a non-empty `until` or `capture`, `think > 0`, an `at` equal to the cause's and one past it by two, a cause awaited `Expected` each refused; every new rule in `reached`; the reference decides the corpus; in `sim` a bus step ended Unknown early is not resent; `journal.py` holds a bus step's safety `never` | each rule dropped; the safety back to `Idempotent` |
 | K3-2 | K3b | a property over random histories of `arm`, `see` and `due` against a table by definition, deciding each step from the whole history; an instant back refused; the hold and the deadline bounding a match | the hold dropped; a fact at its deadline not matching; the expiry off by one; an overflow silent; the sweep taking a deadline not yet past |
-| K3-3 | K3c | on `Scripted` and the virtual clock: a time to the fact of D in the report with the cause released late; a fact before the arm matched at the arm; a fact at the deadline and one past it; an unmatched observation Unknown at its deadline, the table empty after; a never-sent watch's closing report; more than `held` facts, a `facts` error and an arm past `hold` each a fault; an unpositioned gate refused before T0; the costs two-sided | a resend; the arrival stamped at the sweep; a cost unstated; an overflow dropped by the carrier |
+| K3-3 | K3c-1 | `tests/bus.rs`, the virtual clock and a broker of the test's own: a publish acknowledged after 300 µs and its fact read 2,000 µs after it — the publish expected, its service 300, the observation's time to the fact 2,000 to 2,016 in the report, the run valid; a publish refused, of unknown persistence, never acknowledged — unexpected, unknown, unknown, each one attempt; a fact read before the arm ended at the arm within a hold of 10,000 µs, let go within 100 µs; an undecodable fact, and facts past the table's bound, the carrier's own fault at line 0; an unpositioned reader refusing at `bus.positioned`; a log with REST operations refused | a fact not ending its observation; the hold ignored; a decoder's error swallowed; an overflow ignored; the gate always passing; an unknown persistence unexpected |
+| K3-3b | K3c-2 | `tests/costs.rs`, the counting allocator: a publish's and an observation's holds against `EACH` and the class coefficients the carrier states, two-sided; a fact held against the table's entry | a cost unstated; a coefficient below its measure |
 | K3-4 | K3d | on rdkafka's mock cluster, the real clock: `ListOffsets` errors injected after `read` returns, a message produced then seen at explicit offsets; nothing committed after a run; two readers of one configuration each seeing every message; headers and key round-tripped; a broker down, a censor at the deadline; a possibly persisted error Unknown, a fatal one invalid; thousands of observations with facts around their arms and deadlines, each attempt ended once; the effective configuration asserted; a build without `kafka` | reset to `latest`; auto-commit; `subscribe`; every error `Unexpected` |
 | K3-5 | K3e | on `Scripted`: N facts at one instant, each costing c to decode, the reader's row about N·c and the run invalid; a stalled reader, the over-J rows exactly the reader's; a producer queue of 300 ms invalid; a golden run whose only row past J is the reader's, folded and checked by `journal.py` | the row from the gaps between polls; the row outside the validity rule |
 | K3-6 | K3f | against a real broker, a twin of `tests/realclock.rs`: a generated log of publishes and observations against an echo republishing after 5 ms, every step expected, the median time to the fact at least 5 ms, the run valid; the echo off, every observation Unknown at its deadline; no offset committed | the echo's delay dropped; an observation ended by its cause's acknowledgement |
@@ -2832,6 +2833,33 @@ a connection of its own (retired at once); the journal folded, each Root classed
   floor across it, makes a Root under them is not established here.
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
+
+**K3c-1 — the bus carrier** (2026-12-08, decision 25): `load-run::bus`.
+- **Ports.** The host's `BusStand` — `topic`; `observed`, the channels read from before T0 (the header's table does
+  not tell a published channel from an observed one); an async `frame` of a `Message` the library filled (its key,
+  headers and payload spans by the run's fills, as a REST frame's) into a `Wire`, enveloped and sealed; `facts`,
+  decoding a read `Wire` to `Fact {event, key}`; its gates after the reader's. The library's `Broker` — `send`,
+  enqueued when called, ready at its acknowledgement or a `Refusal` (`NotPersisted`, `Unknown`, `Fatal`); `read`,
+  positioned, then a `Seen` callback on the reader's own thread until its `Reading` is dropped.
+- **`BusCarrier`.** A log of the bus alone (REST operations and host calls refused: `Both` is not built). A publish:
+  its message filled, framed against its deadline, `Sent` at the enqueue, ended at its acknowledgement or its
+  refusal — expected, unexpected, unknown — or a fatal one the harness's, else unanswered at its closing look. An
+  observation: its key filled, an arm later than the hold after its dispatch a fault, `Sent` at the arm, a sweep at
+  its deadline's next microsecond on the attempt's timed spawn, then armed in the table under its lock. A fact read
+  ends what the table returns, under the table's lock and then the frontier's — one order everywhere. Gate 0 is
+  `bus.positioned`; the stand's gates follow.
+- **What the decision left open, decided building it.** The carrier is told T0: `Carrier::started` (default
+  nothing), called by the loop before its first dispatch with `stamps::Started` — the run's clock, created by the
+  library at T0 after the gates, so no carrier holds it sooner, and a sink for the carrier's own faults,
+  `Harness::Own`, journaled as a carrier's fault at line 0 (the journal's schema takes it; no version moves).
+  Messages read before T0 are kept and taken at it: none of the run's causes precedes T0. `Scripted` is the tests'
+  own (`tests/bus.rs`), not the library's: its deliveries are tasks of its own, which the shell spawns nowhere but
+  `Stamps::spawn_on`; the lint holds `bus.rs` to one `Attempt::spawn`, the sweep's.
+- **Left, each with its executor:** the costs stated (`EACH`, coefficients by class) held two-sided — K3c-2; an arm
+  later than the hold, which the virtual clock never makes (it dispatches and arms at one instant) — K3d's
+  real-clock stress.
+- **Executors**: § Executors' row K3-3. Mutants, each red: a fact not ending its observation; the hold ignored; a
+  decoder's error swallowed; an overflow ignored; the gate always passing; an unknown persistence unexpected.
 
 **K3b — the facts' table** (2026-12-08, decision 25): `load-run::facts::Facts<K, W>`, pure, `BTreeMap`s by key (the
 crate refuses `HashMap`'s order per process), its instants its
@@ -5381,6 +5409,8 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-08: K3c-1 built (§ Measured): `load-run::bus` — `BusStand`, `Broker`, `BusCarrier`; `Carrier::started` and
+  `Harness::Own` (line 0); the tests' own scripted broker. K3c cut in two: K3c-2 the costs held two-sided.
 - 2026-12-08: K3b built (§ Measured): the facts' table, pure, against a table by definition.
 - 2026-12-08: K3a built (§ Measured): the rules `fact` (a bus probe's key rendered of its cause's step; no `until`,
   no capture) and `arm` (the cause awaited `Sent`, no think, one microsecond after it; not awaiting it stays `cause`'s),
