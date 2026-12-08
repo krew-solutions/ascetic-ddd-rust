@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner. Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -265,13 +265,15 @@ and the passing poll's answer. The critical dependency is journaled, so that att
 - A bus frame is sealed once, while it is built, and published through a producer with no stages, byte for byte on
   every attempt; a resent frame's first hop is an interval.
 
+*Amended by decision 25* (2026-12-08): a bus step has one attempt; the host's `frame` envelopes and seals it.
+
 ### 11. Retries: what the harness may resend is certified by the contract
 
 `Operation.retry` splits into `safety` — what the harness may resend: `Never`, `NotTaken`, `Idempotent` — and
 `client`, what the emulated client retries (load, measured). **Not taken** is certified by the problem codes the
 contract says mean "not run" (the host's `request.rate_limited` and `access.projection_behind`;
 `service.session_failed` only where it means that no session opened — decision 15, § Owed), never by a status: a 503 with `Retry-After` may follow a COMMIT that took effect. Everything else not answered is Unknown; an
-Unknown non-idempotent step is never resent. A poll is never retried, never two in flight. A connection is kept past
+Unknown non-idempotent step is never resent (*decision 25*: a bus step's safety is `Never`). A poll is never retried, never two in flight. A connection is kept past
 a censored deadline until the gateway's own timeout, so that the late answer is journaled and the port is not left
 in TIME_WAIT; abandoned only past the route timeout and a grace, a stand defect, counted. A plan needing more ports
 than its sources' ranges is refused before T0.
@@ -285,6 +287,10 @@ so that matching does not depend on how far the reader is ahead; a fact the harn
 journaled and skipped. An observation's `until` holds an `Equals` on a value of its cause itself (rendered from it,
 or captured from its outcome) or a stream position bounded by it: an id that recurs across a Device's lives would
 match the wrong cause.
+
+*Amended by decision 25* (2026-12-08): the discriminator is `Probe::Bus.key`, a value of the cause, and a bus probe's
+`until` is empty; the position bound is dropped; no dedup by `message_id`; the reader takes a `group.id` of its own,
+committing nothing; the reader's own lag is in the validity rule.
 
 ### 13. The command log, FORMAT 3
 
@@ -1227,7 +1233,7 @@ percentiles, as load engines do. No per-step verdict.
   - decision 22 beyond what is built;
   - K2b-7e-6b-5g: its rounds, and the owner's two answers in them (licence on the whole chain; a displaced probe's
     wait undecided), recorded in § Alternatives Considered;
-  - K3 and K4.
+  - K3 and K4 (K3 resumed by decision 25, 2026-12-08).
 
   A frozen item resumes only when a run against the host shows it is needed, and then by a decision of its own.
   Retiring the frozen code is a later decision, taken when its upkeep costs more than it keeps.
@@ -1237,6 +1243,86 @@ percentiles, as load engines do. No per-step verdict.
      built as D24-2 (§ Measured).
   3. The host's integration later, by the owner. Its first candidate is QAS-PERF-0012 Mode A (SCIM pushes to
      BC-TENANCY, REST only): its measures are percentiles already.
+
+### 25. Facts and the bus, measured
+
+*Unfrozen by the owner* (2026-12-05) for the host's policy service, whose load is other contexts' integration events
+on the bus, and decided under the library's gate (2026-12-05 to 2026-12-08): a blind solver and a discriminator on
+Fable, the main position, then two roles on Fable — Distributed Systems and Verifiability. § Alternatives Considered
+keeps what each refuted.
+
+- **What it serves.**
+  - R1: planned bus messages published at their planned instants.
+  - R2: an observation ended by a fact, so that the report gives time to the fact by percentile — decision 24's
+    "from its cause's intended start" (`scheduler/src/report.rs:12-13`).
+  - R3: decision 24's validity rule covering the harness's own part of a fact's path.
+  - R4: the host as it stands — payloads sealed per Tenant (the host's ADR-0071), the stream's identity, the message's
+    id and type in clear headers (the host's `crates/bus/src/headers.rs`), the Tenant as the partition key (the
+    host's `crates/bus/src/announcement.rs:141`).
+- **The machine is unchanged.** A bus observation is already one attempt: dispatched at its release, ended by its
+  handler or censored at its deadline, which runs from its cause's intended start (`scheduler/src/machine.rs:936-940,
+  1023-1038, 1140-1143`). A fact is that attempt's answer, arriving by a transport the source's runtime does not see
+  (`Attempt::look_with`, `load-run/src/stamps.rs:877-881`): the reader's thread ends the attempt, stamped under the
+  frontier's lock like any answer (`stamps.rs:569-582, 908-955`). Decision 12's reader as a source of the watermark
+  is not built: the frontier has no sources; its watermark is the clock read under one lock
+  (`scheduler/src/frontier.rs:20-31`).
+- **The key.** `Probe::Bus.key` is the fact's discriminator — "the value the stand's decoder gives a fact", no longer
+  "the partition key", which is the Tenant on the host and tells no cause from another. It is a value of the cause:
+  rendered of the cause's step, or captured from the cause's outcome — decision 12's discriminating rule moved from
+  `until` to `key` (`command-log/src/validate.rs:1487-1502`). A bus probe's `until` and `capture` are empty. On the
+  host the key is the cause's correlation: a reaction keeps the consumed message's causation (the host's
+  `Provenance::following`, `crates/application/src/provenance.rs:67, 115`), so the correlation the harness stamps in
+  a counterpart's envelope reaches the events policy emits for it. The first fact of a key ends its observation;
+  later ones (one `policy.bundle.projected` per cohort of the Device, the host's
+  `services/policy/src/application/domain_event_handlers/projection_requests.rs:71-112`) find no waiter.
+- **Arming.** A bus observation awaits its cause `Sent`, with `think = 0` and `cause.at < at <= cause.at + 1` (the
+  `edge` rule forbids an equal `at`, `validate.rs:1288`); a watch that is its own cause is exempt. A fact read before
+  its observation arms is held by the carrier for `hold` — the arm's race through the hand-off, microseconds to
+  milliseconds — and ends it at the arm, whose lag is the hand-off row's.
+- **One attempt.** `plan::safety(Action::Bus)` is `Never` (it was `Idempotent`, `command-log/src/plan.rs:75`): the
+  harness never resends a bus step; librdkafka's idempotent producer retries inside `message.timeout.ms`, set at or
+  below the channel's timeout. Decision 10's frame sealed once and its producer with no stages have no requirement
+  left with one attempt: the host's `frame` envelopes and seals. Nothing promises that no byte leaves after a step's
+  deadline — librdkafka scans timeouts once a second and an in-flight request not at all — so a delivery after an
+  Unknown is possible; its dependents are already skipped.
+- **A publish's outcome.** An acknowledgement: Expected. A broker's refusal with the message not persisted:
+  Unexpected. A delivery error whose status is possibly persisted, or a local timeout: Unknown. A fatal producer
+  error: a harness fault.
+- **The reader.** Every partition of each observed topic assigned at the high watermarks read before T0, behind a
+  gate `bus.positioned`; a `group.id` of its own per run, since librdkafka refuses `assign` without one
+  (`rdkafka_subscription.c:108-112` in librdkafka 2.12.1); `enable.auto.commit` and `enable.auto.offset.store` off,
+  `auto.offset.reset=error`. Any consumer error but a transient transport one is a harness fault.
+- **The fact table**, pure: `arm`, `see`, `expire`, its instants taken under its own lock. A fact with no waiter is
+  held for `hold` (the carrier's configuration, with a production default), up to `held` entries; an overflow is a
+  harness fault, and so is an arm later than `hold` after its dispatch. One sweeper takes back the attempts past
+  their deadlines — a look begun past the deadline, then `unanswered`; a watch never sent gets decision 19's closing
+  report. No dedup by `message_id`: a matched key is consumed, a duplicate finds no waiter and expires.
+- **The harness's part of a fact's path, inside J.** Two lag rows, in a journal version of their own, joining the
+  validity rule:
+  - the reader's: at each message, now less its last poll that returned empty. A message read in a busy period
+    entered the client's queue after the period began, so the age bounds its wait; the gap between polls would miss
+    a saturated reader;
+  - the producer's: librdkafka's internal queue latency, from its statistics.
+
+  librdkafka's fetch backoff is set low and its queues are capped, stated as the source's costs.
+- **The ports.**
+  - The host's `BusStand`: `topic(channel)`; an async `frame(record, filled)` giving a `Wire {key, headers, payload}`,
+    enveloped and sealed; `facts(channel, &Wire, &mut Vec<Fact>)`, `Fact {event, key}`, an error a harness fault.
+  - The library's `Broker`: `send`, and `read`, which positions a reader and calls back on its own thread. Adapters:
+    `Scripted` (feature `testing`, delivering from tasks on the clock's runtime) and `Kafka` (feature `kafka`,
+    rdkafka).
+  - `BusCarrier<S, B>: Carrier`, its costs stated by the library and held by `tests/costs.rs`.
+- **Not in K3**, each built on the owner's word with its cost:
+  - `Both<R, B>`, one log mixing REST and the bus (QAS-PERF-0014's cause is a REST publish, its fact on the bus): a
+    composite carrier;
+  - predicates and captures on facts: a JSON view of each fact;
+  - the broker's timestamp beside the reader's: a common clock;
+  - gRPC: no server exists in the host — no `tonic` or `h2` in any of its manifests; its ADR-0095: "No gRPC server
+    exists". The agent's contracts are streams; their carrier would be a second `Broker` over a Device's stream.
+- **Slices**, each a commit of its own: **K3a** the validator, the reference and the corpus; **K3b** the fact table;
+  **K3c** the ports, `BusCarrier` and `Scripted`; **K3d** `Kafka` on rdkafka's mock cluster, in the gate; **K3e** the
+  two lag rows; **K3f** `make test-kafka` against a real broker; **K3g** the host's `BusStand`, a scenario and a run on
+  its stand, by the owner (§ Owed).
 
 ## Consequences
 
@@ -1267,6 +1353,27 @@ percentiles, as load engines do. No per-step verdict.
    the gateway's timeout, at rate, for twice TIME_WAIT, from a non-loopback address.
 
 ## Alternatives Considered
+
+- **Decision 25's refuted** (2026-12-05 to 2026-12-08):
+  - **A fact as an input of the machine** with the reader a source of the watermark (the main position): the frontier
+    has no sources, its watermark is the clock under one lock; holding the drain while the loop takes wakes at now
+    yields `Disordered` (`load-run/src/run.rs:1774-1778`); holding the machine delays planned publishes; `Input` is
+    capped at 112 bytes (`machine.rs:67`). What it served — the reader's lag as the harness's — is a lag row.
+  - **`until` predicates over a JSON view of a fact's clear headers** (the main position): the host's stream id is
+    a JSON object of a hole and a literal, which `Value` cannot render; and a view per fact against every waiter.
+  - **A key per Device**, the cause's subject (the discriminator's synthesis): one change yields one
+    `policy.bundle.projected` per cohort on one (Device, mode) stream; a duplicate, or a fact past its censor, ends
+    another cause's waiter, and under overload waiter n matches fact n − 1 (Distributed Systems). Its remedies —
+    same-key observations chained, a per-key position floor, an orphan row — give way to the correlation.
+  - **Dedup by `message_id`**: with a key per cause, a duplicate finds no waiter.
+  - **A bus frame sealed once, two attempts byte-identical** (decision 10; the main position kept it): one attempt.
+  - **Facts held until the longest observation timeout** (decision 12): a window of false matches as long as the
+    timeout; the hold covers the arm's race only.
+  - **The reader's row as the gap between polls** (the synthesis): a saturated reader's polls return at once.
+  - **"Nothing leaves after the deadline"** as the property of `message.timeout.ms`: timeouts scanned once a second,
+    an in-flight request not scanned; the property is "no harness resend".
+  - **"No group"**: `assign` needs a `group.id`; the property is "nothing committed, no membership".
+  - **gRPC now**: no server to send to, so no executor.
 
 - **A per-step verdict that never charges the system with the harness's lateness** (decisions 14, 17 and 23, folds
   5 to 11; K2b-7e-6b-5g's rounds, 2026-12-02): frozen by decision 24, since no requirement asked for it. What 5g's
@@ -1759,7 +1866,12 @@ percentiles, as load engines do. No per-step verdict.
 | K2-6 | K2 | void twins: a refused gate each, an unplanned 429, a harness fault, a divergence, the rate monitor's refusal (its key equal to `rate`'s on every corpus call); the gateway's buckets waited for since their last use | the monitor off; the bucket wait skipped |
 | K2-7 | K2 | a stub answering only at the gateway's timeout, at rate, for twice TIME_WAIT, from a non-loopback address: no `EADDRNOTAVAIL`, the run failed; a stub never answering: abandoned connections within the bound | connections dropped at the deadline |
 | H-1 | first host run | the gateway refills continuously (spend the burst, send at 90 % of the rate for one `per_seconds`, no refusal); whether `X-Request-Id` survives the gateway in `direct` mode; the journal's attempts per route and status reconciled with Envoy's access log | — |
-| K3-1 | K3 | two attempts of one bus step read back byte-identical; a lost ack resolved by a resend leaving one inbox row; a fact between the end-offset read and T0 observed; an undecodable fact on one partition not delaying another; a duplicate counted once; a reader stalled 2 s and a zero-latency fact matched | resealing on resend; a group consumer |
+| K3-1 | K3a | twin logs with a fact-watched label, a bus probe whose cause awaits `Sent`: a key rendered of the cause's step clean; a literal key, another step's key, a non-empty `until` or `capture`, `think > 0`, an `at` equal to the cause's and one past it by two, a cause awaited `Expected` each refused; every new rule in `reached`; the reference decides the corpus; in `sim` a bus step ended Unknown early is not resent; `journal.py` holds a bus step's safety `never` | each rule dropped; the safety back to `Idempotent` |
+| K3-2 | K3b | a property over random `arm`, `see` and `expire`, instants out of order included, against a table by definition | the hold dropped; a match by event alone; the expiry off by one; an overflow silent |
+| K3-3 | K3c | on `Scripted` and the virtual clock: a time to the fact of D in the report with the cause released late; a fact before the arm matched at the arm; a fact at the deadline and one past it; an unmatched observation Unknown at its deadline, the table empty after; a never-sent watch's closing report; more than `held` facts, a `facts` error and an arm past `hold` each a fault; an unpositioned gate refused before T0; the costs two-sided | a resend; the arrival stamped at the sweep; a cost unstated; an overflow dropped by the carrier |
+| K3-4 | K3d | on rdkafka's mock cluster, the real clock: `ListOffsets` errors injected after `read` returns, a message produced then seen at explicit offsets; nothing committed after a run; two readers of one configuration each seeing every message; headers and key round-tripped; a broker down, a censor at the deadline; a possibly persisted error Unknown, a fatal one invalid; thousands of observations with facts around their arms and deadlines, each attempt ended once; the effective configuration asserted; a build without `kafka` | reset to `latest`; auto-commit; `subscribe`; every error `Unexpected` |
+| K3-5 | K3e | on `Scripted`: N facts at one instant, each costing c to decode, the reader's row about N·c and the run invalid; a stalled reader, the over-J rows exactly the reader's; a producer queue of 300 ms invalid; a golden run whose only row past J is the reader's, folded and checked by `journal.py` | the row from the gaps between polls; the row outside the validity rule |
+| K3-6 | K3f | against a real broker, a twin of `tests/realclock.rs`: a generated log of publishes and observations against an echo republishing after 5 ms, every step expected, the median time to the fact at least 5 ms, the run valid; the echo off, every observation Unknown at its deadline; no offset committed | the echo's delay dropped; an observation ended by its cause's acknowledgement |
 | D24-1 | decision 24 | `scheduler`'s `tests/histogram.rs`: against the exact nearest-rank order statistic over values of every magnitude, a quantile never below it and less than 1/128 above it, exact under 256 and at the largest, the count exact; an empty histogram and a quantile past the whole none; the buckets' edges apart. `tests/report.rs`, on `sim`'s runs whose times the script states: a root's latency its send and its answer, its service its answer; a dependent's from its dependency's end; an observation's from its cause's planned start — read with its cause, read while its cause awaits its own release, read after its cause ended within W, an orphan at a window of 0, its own cause; a lag of J valid and J + 1 invalid on the total and on the judging, a step read late in the read and total rows and not the dispatch; a fault and a journal cut short invalid; a wake that ends a step a dispatch's lag, a skip no latency; a never-sent attempt's closing report in the hand-off and the source rows; every golden run folding with its counts adding up, the journal of every variant folding | a bucket's index shifted once more; a bucket's bottom for its top; the rank floored; the cap at the largest dropped; a step's latency from its release and an attempt's service to its judgement (first survived: `sim` released every step at its planned start and judged at once — the late read and the slow judgement now assert them); an observation from its own planned start; nothing evicted; a waiting observation dropped; the bound exclusive; the judging out of the rule; faults ignored; a wake-made end's lag dropped; skips in the latency; a closing report's path dropped; a first attempt started at its due; the read lag dropped |
 | D24-2 | decision 24 | `load-run`'s `tests/realclock.rs`: a log the engine generated from thirty units (an update, a read awaiting it, a poll), validated with no violation, run over loopback on one source, its journal folded — every step expected, every answer a 200, three operations, the run valid; against a stub answering 5 ms late, the latency's and the service's medians at least that | the stub's delay dropped |
 
@@ -4555,6 +4667,13 @@ only and measures move to the 12-core box.
 
 ## Owed
 
+- **K3g, the host's, by the owner** (decision 25): how its `facts` reads a fact's correlation — unsealing, with Vault
+  decrypt on the observed channels for the harness's identity, or a clear header, a change of the host's ADR-0071; the
+  harness's principal on the stand (`bus/access.yaml`, or a counterpart's credentials with the counterpart stopped);
+  which fact ends a policy observation (the main position: the cause's first `policy.bundle.projected`). Measured
+  there: `policy.bundle.projected` per device event for a Device in two cohorts or more; `hold` from the distribution
+  of an observation's `Sent` less its cause's; the reader's busy period against librdkafka's `fetchq_cnt` at the
+  launch rate; the producer's queue latency; the gate's wall time with rdkafka linked into `load-run`'s tests.
 - **Frozen by decision 24** (2026-12-02): every item below that serves the verdict fold, the attribution of the
   harness's lateness or admission beyond what is built — K2b-7e-6b's remainders, K2b-7e-6b-5c's, 5e's and 5f's,
   decision 21's, 22's and 23's —, with K2b-7e-6b-5g (§ Alternatives Considered), K3 and K4. Each resumes only when a
@@ -5220,6 +5339,12 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-08: decision 25 decided (K3 unfrozen by the owner, 2026-12-05): facts and the bus, measured — the machine
+  unchanged, a fact the answer of its observation's one attempt; the key a value of the cause, on the host its
+  correlation; a bus step's safety `Never`; an assigned reader of its own group committing nothing; a bounded hold;
+  the reader's and the producer's lag inside J; `BusStand`, `Broker`, `BusCarrier`; gRPC not built, no server. Under
+  the gate: a blind solver and a discriminator on Fable, the main position, Distributed Systems and Verifiability on
+  Fable. Decisions 10, 11 and 12 amended; K3-1's row replaced by K3-1 to K3-6.
 - 2026-12-05: `load-run`'s README tells a host how to run a plan (docs only): what it brings, the stages from the
   commitment to the report, an example compiled as a doctest (not run: it needs a stand), a release run's report,
   where a run runs; its module list completed. Coverage measured by cargo-llvm-cov over the gate's tests: `load-run`
