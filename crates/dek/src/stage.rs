@@ -655,10 +655,12 @@ mod tests {
             (KmsError::Malformed("x".into()), causes::KMS_MALFORMED),
             (KmsError::Unsupported("x"), causes::UNSUPPORTED),
             (
-                KmsError::Conflict {
-                    tenant_id: tenant(),
-                    detail: "x".into(),
-                },
+                KmsError::conflict(
+                    tenant(),
+                    ascetic_ddd_kms::KeyForm::new("aes256-gcm96", false),
+                    ascetic_ddd_kms::KeyForm::new("aes256-gcm96", true),
+                    None,
+                ),
                 causes::CONFLICT,
             ),
             (

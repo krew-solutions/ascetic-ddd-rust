@@ -1133,3 +1133,52 @@ async fn a_sealing_tells_each_channel_s_observer_of_its_own_stage() {
     assert_eq!(held["c"].keys, 1);
     assert_eq!(held["d"].keys, 0);
 }
+
+/// The jitter spreads the ends of keys drawn together over its interval
+/// (seedwork ADR-0039 § Owed 2, built with ADR-0050): 256 tenants sealed
+/// together on a stage seeded by the process, as in production, leave memory
+/// at many instants. A key ends at its draw's start plus its lifetime less a
+/// part of the jitter, and sixteen draws fly at once, so the starts spread
+/// too, over the sealing's own span: the ends spread over at least that span
+/// and three seconds of the jitter's six, and over no more than the jitter
+/// and the span. Drawn without jitter, they would spread over the span alone;
+/// drawn of the lifetime, over tens of seconds.
+#[tokio::test(start_paused = true)]
+async fn the_jitter_spreads_the_ends_of_keys_drawn_together() {
+    let kms = Gated::new([]);
+    let stage = Arc::new(
+        EnvelopeStage::new(MemorySessionPool::new(), Kms(Arc::clone(&kms)))
+            .paced(
+                reuse(),
+                Pacing::fitted(reuse()).with_jitter(Duration::from_secs(6)),
+            )
+            .unwrap(),
+    );
+    let started = tokio::time::Instant::now();
+    for tenant in 0..256 {
+        seal(&stage, &format!("t{tenant}"), 1).await.unwrap();
+    }
+    let span = started.elapsed().as_millis().div_ceil(100) as u64;
+    assert_eq!(stage.held().keys, 256);
+    let (mut held, mut ends) = (256, Vec::new());
+    for tenth in 1..=650u64 {
+        advance(Duration::from_millis(100)).await;
+        sleep(Duration::from_millis(1)).await;
+        let now = stage.held().keys;
+        if now < held {
+            ends.push(tenth);
+            held = now;
+        }
+    }
+    assert_eq!(held, 0, "every key ended by its lifetime");
+    let spread = ends.last().unwrap() - ends.first().unwrap();
+    assert!(
+        ends.len() >= 20,
+        "the keys ended at {} instants only: {ends:?}",
+        ends.len()
+    );
+    assert!(
+        (span + 30..=span + 62).contains(&spread),
+        "the ends spread over {spread} tenths of a second, the sealing over {span}: {ends:?}"
+    );
+}

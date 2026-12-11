@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use ascetic_ddd_kms::testing::InMemoryKeys;
 use ascetic_ddd_kms::{
-    Error, KeyFactsService, KeyKind, KeyLabel, KeyOptions, KmsFacts, MacKeyCustody, MacService,
-    Material, PublicKeyService, Signature, SignatureAlgorithm, SigningKey, SigningKeyCustody,
-    SigningService,
+    Error, KeyFactsService, KeyForm, KeyKind, KeyLabel, KeyOptions, KmsFacts, MacKeyCustody,
+    MacService, Material, PublicKeyService, Signature, SignatureAlgorithm, SigningKey,
+    SigningKeyCustody, SigningService,
 };
 use ascetic_ddd_session::testing::{MemorySession, MemorySessionPool};
 use ascetic_ddd_session::{AsyncScope, Session, SessionPool};
@@ -366,4 +366,49 @@ async fn the_facts_are_the_process_s_until_a_test_plants_the_kms_s() {
     }
     let kek = try_in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Kek).await).await;
     assert!(matches!(kek, Err(Error::Unsupported(_))), "{kek:?}");
+}
+
+/// A form planted in place of the one a kind asks makes the facts' read and
+/// custody's adoption answer `Conflict`, carrying the material planted, as
+/// the Vault adapter answers a key replaced under its name (seedwork
+/// ADR-0050). The expected refusal is built through the public constructors,
+/// as a host's double builds it.
+#[tokio::test]
+async fn a_form_planted_is_refused_by_the_read_and_by_custody() {
+    let keys = InMemoryKeys::new();
+    keys.plant_facts(
+        "t",
+        KeyKind::Signing(ED25519),
+        KmsFacts::made_here().with_exportable(true),
+    );
+    keys.plant_another_form(
+        "t",
+        KeyKind::Signing(ED25519),
+        KeyForm::new("ecdsa-p256", false),
+    );
+    let expected = Error::conflict(
+        "t",
+        KeyForm::new("ecdsa-p256", false),
+        KeyForm::new("ed25519", false),
+        Some(Material::Kms(KmsFacts::made_here().with_exportable(true))),
+    );
+    let read =
+        try_in_scope(async |tx| keys.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await).await;
+    let made = try_in_scope(async |tx| {
+        keys.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+            .await
+    })
+    .await;
+    for outcome in [read.map(|_| ()), made.map(|_| ())] {
+        assert_eq!(
+            outcome.as_ref().map_err(ToString::to_string),
+            Err(expected.to_string()),
+            "{outcome:?}"
+        );
+        assert!(
+            matches!(&outcome, Err(Error::Conflict { found, material: Some(Material::Kms(facts)), .. })
+                if found.key_type == "ecdsa-p256" && facts.exportable),
+            "{outcome:?}"
+        );
+    }
 }

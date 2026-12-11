@@ -47,5 +47,11 @@ tokio-postgres = { version = "0.7.18", optional = true }
 zeroize = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
+# The live facts' test plants an imported key as a KMS operator does
+# (ADR-0050): an AES key wrapped by AES-KWP, the ephemeral key by RSA-OAEP
+# SHA-256 under the KMS's public wrapping key. Encryption under a public key
+# only, in a test: RUSTSEC-2023-0071 (a decryption's timing) does not reach it.
+aes-kw = { version = "0.2", features = ["alloc"] }
 proptest = "1"
+rsa = { version = "0.9", features = ["getrandom"] }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }

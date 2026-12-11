@@ -9,9 +9,9 @@ use ascetic_ddd_kms::vault::{VaultRequest, VaultResponse, VaultTransport};
 use std::num::NonZeroU32;
 
 use ascetic_ddd_kms::{
-    BoxError, Class, Error, KekOptions, KeyCustody, KeyFactsService, KeyKind, KeyLabel,
-    KeyManagementService, KeyOptions, KmsFacts, MacKeyCustody, MacService, Material,
-    PublicKeyService, Signature, SignatureAlgorithm, SigningKeyCustody, SigningService,
+    BoxError, Class, Error, KekOptions, KeyCustody, KeyFactsService, KeyForm, KeyKind, KeyLabel,
+    KeyManagementService, KeyOptions, KeyVersionsService, KmsFacts, MacKeyCustody, MacService,
+    Material, PublicKeyService, Signature, SignatureAlgorithm, SigningKeyCustody, SigningService,
     VaultTransitService,
 };
 use ascetic_ddd_session::rest::RestSession;
@@ -76,6 +76,12 @@ where
     let kms = VaultTransitService::new("http://vault", "t");
     pool.session(async |session| session.atomic(async |tx| scope(tx, kms).await).await)
         .await
+}
+
+/// A custodian's service: built without a context, its KEKs declared
+/// derived, as the users of its mount derive them (seedwork ADR-0050).
+fn custodian() -> VaultTransitService {
+    VaultTransitService::new("http://vault", "t").with_derived_keks(true)
 }
 
 /// The same, with a service built by the test.
@@ -1006,7 +1012,7 @@ async fn custody_makes_a_derived_key_with_its_rotation_and_refuses_one_that_exis
     ]);
     let made = {
         let options = options.clone();
-        with(&transport, |tx, kms| async move {
+        with_service(&transport, custodian(), |tx, kms| async move {
             kms.create_kek(&tx, "t", &options).await
         })
         .await
@@ -1031,12 +1037,16 @@ async fn custody_makes_a_derived_key_with_its_rotation_and_refuses_one_that_exis
         ("POST", "/keys/t", 204, json!({})),
         ("GET", "/keys/t", 200, key_description(4, 1, false)),
     ]);
-    let outcome = with(&transport, |tx, kms| async move {
+    let outcome = with_service(&transport, custodian(), |tx, kms| async move {
         kms.create_kek(&tx, "t", &options).await
     })
     .await;
     assert!(
-        matches!(outcome, Err(Error::Conflict { ref tenant_id, .. }) if tenant_id == "t"),
+        matches!(
+            &outcome,
+            Err(Error::Conflict { tenant_id, found, asked, material: Some(_), .. })
+                if tenant_id == "t" && !found.derived && asked.derived
+        ),
         "{outcome:?}"
     );
 }
@@ -1673,7 +1683,12 @@ async fn under_a_dead_token_no_operation_reads_as_a_key_gone() {
 /// A signing key as a read describes it, with the facts of its material
 /// written over a key made in the KMS (seedwork ADR-0049).
 fn signing_key_with(facts: Value) -> Value {
-    let mut key = key_of_type("ed25519", 1, 1, false);
+    key_with("ed25519", facts)
+}
+
+/// A plain key of `key_type` at version 1, its facts as given.
+fn key_with(key_type: &str, facts: Value) -> Value {
+    let mut key = key_of_type(key_type, 1, 1, false);
     let data = key["data"].as_object_mut().unwrap();
     for (field, value) in facts.as_object().unwrap() {
         data.insert(field.clone(), value.clone());
@@ -1793,10 +1808,12 @@ async fn the_facts_of_a_key_are_read_as_the_kms_tells_them() {
             "GET",
             "/keys/t.mac.refresh",
             200,
-            signing_key_with(json!({ "exportable": true, "imported_key": true })),
+            key_with("hmac", json!({ "exportable": true, "imported_key": true })),
         ),
     ]);
-    let (kek, signing, mac) = with(&transport, |tx, kms| async move {
+    // The custodian's configuration: no context, its KEKs declared derived,
+    // reading a derived KEK (seedwork ADR-0050).
+    let (kek, signing, mac) = with_service(&transport, custodian(), |tx, kms| async move {
         Ok((
             kms.key_facts(&tx, "t", KeyKind::Kek).await?,
             kms.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await?,
@@ -1862,4 +1879,327 @@ async fn the_facts_of_a_key_are_read_as_the_kms_tells_them() {
         "{signing:?}"
     );
     assert!(matches!(mac, Err(Error::MacKeyNotFound { .. })), "{mac:?}");
+}
+
+/// A read holds a key to the form its kind asks, and refuses another with
+/// every fact it found, the material included (seedwork ADR-0050): a signing
+/// key's name holding a key of another algorithm that is also exportable, a
+/// KEK of the other derivation either way, a MAC key's name holding an AES
+/// key; and without `imported_key` (Vault below 1.11) the form still decides,
+/// its material untold.
+#[tokio::test]
+async fn a_key_of_another_form_is_refused_carrying_what_the_read_found() {
+    let exportable = key_with("ecdsa-p256", json!({ "exportable": true }));
+    let label = KeyLabel::new("refresh").unwrap();
+    let transport = Scripted::answering(vec![
+        ("GET", "/keys/t.sign.ed25519", 200, exportable),
+        (
+            "GET",
+            "/keys/t.mac.refresh",
+            200,
+            key_of_type("aes256-gcm96", 1, 1, false),
+        ),
+    ]);
+    let (signing, mac) = with(&transport, |tx, kms| async move {
+        Ok((
+            kms.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await,
+            kms.key_facts(&tx, "t", KeyKind::Mac(&label)).await,
+        ))
+    })
+    .await
+    .unwrap();
+    match signing {
+        Err(Error::Conflict {
+            found,
+            asked,
+            material,
+            ..
+        }) => {
+            assert_eq!(found, KeyForm::new("ecdsa-p256", false));
+            assert_eq!(asked, KeyForm::new("ed25519", false));
+            assert_eq!(
+                material,
+                Some(Material::Kms(KmsFacts::made_here().with_exportable(true)))
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        matches!(&mac, Err(Error::Conflict { found, .. }) if found.key_type == "aes256-gcm96"),
+        "{mac:?}"
+    );
+    // A KEK, either way: a plain key where the custodian's are derived, a
+    // derived one where a context-less user's are plain.
+    for (service, found_derived) in [
+        (custodian(), false),
+        (VaultTransitService::new("http://vault", "t"), true),
+    ] {
+        let transport = Scripted::answering(vec![(
+            "GET",
+            "/keys/t",
+            200,
+            key_description(1, 1, found_derived),
+        )]);
+        let outcome = with_service(&transport, service, |tx, kms| async move {
+            kms.key_facts(&tx, "t", KeyKind::Kek).await
+        })
+        .await;
+        assert!(
+            matches!(&outcome, Err(Error::Conflict { found, asked, .. })
+                if found.derived == found_derived && asked.derived != found_derived),
+            "{outcome:?}"
+        );
+    }
+    // No `imported_key`: the form decides, the material untold.
+    let mut old = key_with("ecdsa-p256", json!({}));
+    old["data"].as_object_mut().unwrap().remove("imported_key");
+    let transport = Scripted::answering(vec![("GET", "/keys/t.sign.ed25519", 200, old)]);
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.key_facts(&tx, "t", KeyKind::Signing(ED25519)).await
+    })
+    .await;
+    assert!(
+        matches!(outcome, Err(Error::Conflict { material: None, .. })),
+        "{outcome:?}"
+    );
+}
+
+/// Custody's adoption answers the same key as the read does: the form
+/// first, carrying the material (seedwork ADR-0050).
+#[tokio::test]
+async fn custody_refuses_a_key_of_another_form_as_the_read_does() {
+    let transport = Scripted::answering(vec![
+        ("POST", "/keys/t.sign.ed25519", 204, json!({})),
+        (
+            "GET",
+            "/keys/t.sign.ed25519",
+            200,
+            key_with("ecdsa-p256", json!({ "exportable": true })),
+        ),
+    ]);
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.create_signing_key(&tx, "t", ED25519, &KeyOptions::default())
+            .await
+    })
+    .await;
+    assert!(
+        matches!(
+            &outcome,
+            Err(Error::Conflict { material: Some(Material::Kms(facts)), .. }) if facts.exportable
+        ),
+        "{outcome:?}"
+    );
+}
+
+/// A read missing `type` or `derived` is malformed, never read as empty or
+/// plain, on both paths (seedwork ADR-0050).
+#[tokio::test]
+async fn a_read_without_its_form_is_malformed() {
+    for field in ["type", "derived"] {
+        let mut read = key_description(1, 1, false);
+        read["data"].as_object_mut().unwrap().remove(field);
+        let made = read.clone();
+        let transport = Scripted::answering(vec![
+            ("GET", "/keys/t", 200, read),
+            ("POST", "/keys/t", 204, json!({})),
+            ("GET", "/keys/t", 200, made),
+        ]);
+        let (facts, created) = with(&transport, |tx, kms| async move {
+            Ok((
+                kms.key_facts(&tx, "t", KeyKind::Kek).await,
+                kms.create_kek(&tx, "t", &KekOptions::default()).await,
+            ))
+        })
+        .await
+        .unwrap();
+        for outcome in [facts.map(|_| ()), created.map(|_| ())] {
+            assert!(
+                matches!(&outcome, Err(Error::Malformed(what)) if what.contains(field)),
+                "{field}: {outcome:?}"
+            );
+        }
+    }
+}
+
+/// A service serving a context uses derived KEKs alone: declared plain, it
+/// refuses before any request; and custody asked a derivation the service
+/// does not declare sends nothing (seedwork ADR-0050).
+#[tokio::test]
+async fn a_kek_s_derivation_is_the_service_s_and_a_contradiction_sends_nothing() {
+    let transport = Scripted::answering(vec![]);
+    let contradicted = VaultTransitService::new("http://vault", "t")
+        .with_derivation_context("inbox://orders")
+        .with_derived_keks(false);
+    let outcome = with_service(&transport, contradicted, |tx, kms| async move {
+        kms.key_facts(&tx, "t", KeyKind::Kek).await
+    })
+    .await;
+    assert!(matches!(outcome, Err(Error::Unsupported(_))), "{outcome:?}");
+    let options = KekOptions {
+        derived: false,
+        auto_rotate_period: None,
+    };
+    let outcome = with_service(&transport, custodian(), |tx, kms| async move {
+        kms.create_kek(&tx, "t", &options).await
+    })
+    .await;
+    assert!(matches!(outcome, Err(Error::Unsupported(_))), "{outcome:?}");
+    assert!(transport.asked().is_empty(), "{:?}", transport.asked());
+}
+
+/// A key's versions are read from its floor to its latest, each with its
+/// making in Unix seconds (measured on three products); a version below the
+/// floor is not served; a making absent, zero or not a count, or no floor,
+/// is malformed; a signing key's versions are not read yet (seedwork
+/// ADR-0050).
+#[tokio::test]
+async fn a_key_s_versions_are_read_from_its_floor_with_their_making() {
+    let mut read = key_description(3, 2, true);
+    read["data"]["keys"] = json!({ "1": 50, "2": 100, "3": 200 });
+    let transport = Scripted::answering(vec![("GET", "/keys/t", 200, read)]);
+    let versions = with_service(&transport, custodian(), |tx, kms| async move {
+        kms.key_versions(&tx, "t", KeyKind::Kek).await
+    })
+    .await
+    .unwrap();
+    let at = |seconds| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    assert_eq!(
+        versions.iter().collect::<Vec<_>>(),
+        vec![(2, at(100)), (3, at(200))]
+    );
+    for keys in [
+        json!({ "2": 0, "3": 200 }),
+        json!({ "3": 200 }),
+        json!({ "2": { "creation_time": "x" }, "3": 200 }),
+    ] {
+        let mut read = key_description(3, 2, true);
+        read["data"]["keys"] = keys.clone();
+        let transport = Scripted::answering(vec![("GET", "/keys/t", 200, read)]);
+        let outcome = with_service(&transport, custodian(), |tx, kms| async move {
+            kms.key_versions(&tx, "t", KeyKind::Kek).await
+        })
+        .await;
+        assert!(
+            matches!(outcome, Err(Error::Malformed(_))),
+            "{keys}: {outcome:?}"
+        );
+    }
+    let mut floorless = key_description(3, 2, true);
+    floorless["data"]["keys"] = json!({ "2": 100, "3": 200 });
+    floorless["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("min_decryption_version");
+    let transport = Scripted::answering(vec![("GET", "/keys/t", 200, floorless)]);
+    let outcome = with_service(&transport, custodian(), |tx, kms| async move {
+        kms.key_versions(&tx, "t", KeyKind::Kek).await
+    })
+    .await;
+    assert!(matches!(outcome, Err(Error::Malformed(_))), "{outcome:?}");
+    let transport = Scripted::answering(vec![]);
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.key_versions(&tx, "t", KeyKind::Signing(ED25519)).await
+    })
+    .await;
+    assert!(matches!(outcome, Err(Error::Unsupported(_))), "{outcome:?}");
+    assert!(transport.asked().is_empty());
+}
+
+/// A retirement whose read has no floor writes nothing: a floor read as 1
+/// would lower it, and Transit lowers a floor when asked (seedwork
+/// ADR-0050).
+#[tokio::test]
+async fn a_retirement_without_a_floor_writes_nothing() {
+    let mut read = key_description(3, 2, false);
+    read["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("min_decryption_version");
+    let transport = Scripted::answering(vec![("GET", "/keys/t", 200, read)]);
+    let outcome = with(&transport, |tx, kms| async move {
+        kms.retire_kek_versions_before(&tx, "t", 3).await
+    })
+    .await;
+    assert!(matches!(outcome, Err(Error::Malformed(_))), "{outcome:?}");
+    assert_eq!(transport.asked().len(), 1, "{:?}", transport.asked());
+}
+
+/// No text this adapter builds names a tenant or a key (seedwork ADR-0046,
+/// ADR-0050): every error a marked tenant meets — a key vanishing while
+/// made or rotated, a read missing a fact, another form, a tenant id that
+/// cannot be a key part, a version without its making — is said without it.
+#[tokio::test]
+async fn no_text_names_a_tenant_or_its_key() {
+    const MARK: &str = "marked-tenant-7f3a";
+    let mut flagless = key_description(1, 1, false);
+    flagless["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("exportable");
+    let mut timeless = key_description(2, 1, false);
+    timeless["data"]["keys"] = json!({ "2": 5 });
+    let transport = Scripted::answering(vec![
+        ("POST", "/keys/marked-tenant-7f3a", 204, json!({})),
+        (
+            "GET",
+            "/keys/marked-tenant-7f3a",
+            404,
+            json!({ "errors": [] }),
+        ),
+        ("POST", "/keys/marked-tenant-7f3a/rotate", 204, json!({})),
+        (
+            "GET",
+            "/keys/marked-tenant-7f3a",
+            404,
+            json!({ "errors": [] }),
+        ),
+        ("GET", "/keys/marked-tenant-7f3a", 200, flagless),
+        (
+            "GET",
+            "/keys/marked-tenant-7f3a.sign.ed25519",
+            200,
+            key_with("ecdsa-p256", json!({})),
+        ),
+        ("GET", "/keys/marked-tenant-7f3a", 200, timeless),
+    ]);
+    let errors = with(&transport, |tx, kms| async move {
+        Ok(vec![
+            kms.create_kek(&tx, MARK, &KekOptions::default())
+                .await
+                .err(),
+            kms.rotate_kek(&tx, MARK).await.err(),
+            kms.key_facts(&tx, MARK, KeyKind::Kek).await.err(),
+            kms.key_facts(&tx, MARK, KeyKind::Signing(ED25519))
+                .await
+                .err(),
+            kms.key_facts(&tx, "marked.tenant!7f3a", KeyKind::Signing(ED25519))
+                .await
+                .err(),
+            kms.key_versions(&tx, MARK, KeyKind::Kek).await.err(),
+        ])
+    })
+    .await
+    .unwrap();
+    for error in errors {
+        let error = error.expect("each call fails");
+        let said = error.to_string();
+        assert!(!said.contains("7f3a"), "{said}");
+    }
+}
+
+/// The adapter's own sources build no error naming a key or a tenant: a new
+/// site that interpolates `{name}` or `{tenant_id}` into an error's words is
+/// refused here before any test reaches it (seedwork ADR-0050).
+#[test]
+fn no_error_is_built_naming_a_key_or_a_tenant() {
+    let source = include_str!("../src/vault/mod.rs");
+    let mut found = Vec::new();
+    for (at, _) in source.match_indices("Error::Malformed(format!(") {
+        let literal: String = source[at..].chars().take(400).collect();
+        let first = literal.split('"').nth(1).unwrap_or_default();
+        if first.contains("{name}") || first.contains("{tenant_id}") {
+            found.push(first.to_owned());
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
 }

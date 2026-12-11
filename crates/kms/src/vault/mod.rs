@@ -80,14 +80,14 @@ use serde_json::{Value, json};
 use zeroize::Zeroize as _;
 
 use crate::domain::{
-    Key, KeyLabel, Mac, MacKey, PublicKey, PublicKeyring, Signature, SignatureAlgorithm,
-    SigningKey, is_key_part,
+    Key, KeyLabel, KeyVersions, Mac, MacKey, PublicKey, PublicKeyring, Signature,
+    SignatureAlgorithm, SigningKey, is_key_part,
 };
 use crate::error::Error;
 use crate::port::{
-    KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyKind, KeyManagementService, KeyOptions,
-    KmsFacts, MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody,
-    SigningService,
+    KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyForm, KeyKind, KeyManagementService,
+    KeyOptions, KeyVersionsService, KmsFacts, MacKeyCustody, MacService, Material,
+    PublicKeyService, SigningKeyCustody, SigningService,
 };
 
 pub use self::credential::{Credential, Token};
@@ -158,6 +158,7 @@ pub struct VaultTransitService {
     mount: String,
     key_type: String,
     context: Option<String>,
+    derived_keks: Option<bool>,
     managed_keys: bool,
     admits_imported_keys: bool,
 }
@@ -180,6 +181,7 @@ impl VaultTransitService {
             mount: "transit".to_owned(),
             key_type: "aes256-gcm96".to_owned(),
             context: None,
+            derived_keks: None,
             managed_keys: false,
             admits_imported_keys: false,
         }
@@ -221,10 +223,54 @@ impl VaultTransitService {
         }
     }
 
-    /// What a KEK this service makes is made with: its type, and `derived`
-    /// when the service serves a context.
-    fn kek_body(&self) -> Value {
-        json!({ "type": self.key_type, "derived": self.context.is_some() })
+    /// The same service declaring whether the tenants' KEKs on its mount
+    /// are derived (ADR-0050): a custodian built without a context makes
+    /// and reads keys its users derive under one. By default they are
+    /// derived when the service serves a context; a service serving one
+    /// that declares them plain refuses every KEK operation, since it can
+    /// only use a derived key.
+    pub fn with_derived_keks(self, derived: bool) -> Self {
+        VaultTransitService {
+            derived_keks: Some(derived),
+            ..self
+        }
+    }
+
+    /// Whether the tenants' KEKs on this mount are derived, as declared or
+    /// as a context implies; `None` for an instance that declares nothing
+    /// and serves no context.
+    fn declared_derivation(&self) -> Result<Option<bool>, Error> {
+        match (self.derived_keks, &self.context) {
+            (Some(false), Some(_)) => Err(Error::Unsupported(
+                "a service serving a derivation context uses derived KEKs alone",
+            )),
+            (Some(derived), _) => Ok(Some(derived)),
+            (None, Some(_)) => Ok(Some(true)),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// Whether the tenants' KEKs on this mount are derived: as declared, as
+    /// a context implies, plain otherwise.
+    fn kek_derived(&self) -> Result<bool, Error> {
+        Ok(self.declared_derivation()?.unwrap_or(false))
+    }
+
+    /// The form this service holds a tenant's key of `kind` to (ADR-0050):
+    /// a KEK of its type and declared derivation, a signing key of the
+    /// algorithm's Transit type, a MAC key `hmac`; the last two plain.
+    fn form_for(&self, kind: KeyKind<'_>) -> Result<KeyForm, Error> {
+        Ok(match kind {
+            KeyKind::Kek => KeyForm::new(self.key_type.clone(), self.kek_derived()?),
+            KeyKind::Signing(algorithm) => KeyForm::new(transit_key_type(algorithm), false),
+            KeyKind::Mac(_) => KeyForm::new("hmac", false),
+        })
+    }
+
+    /// What a KEK this service makes is made with: its type and its
+    /// declared derivation.
+    fn kek_body(&self) -> Result<Value, Error> {
+        Ok(json!({ "type": self.key_type, "derived": self.kek_derived()? }))
     }
 
     /// `body` with the derivation context, base64, when the service serves
@@ -265,9 +311,9 @@ impl VaultTransitService {
         if is_key_part(tenant_id) {
             Ok(tenant_id)
         } else {
-            Err(Error::Malformed(format!(
-                "a tenant id in a key name is letters, digits, `_` and `-`, not `{tenant_id}`"
-            )))
+            Err(Error::Malformed(
+                "a tenant id in a key name is letters, digits, `_` and `-`".into(),
+            ))
         }
     }
 
@@ -516,34 +562,14 @@ impl VaultTransitService {
         let answer = self
             .read_named(session, token, name)
             .await?
-            .ok_or_else(|| Error::Malformed(format!("key `{name}` vanished while being made")))?;
+            .ok_or_else(|| Error::Malformed("the key vanished while being made".into()))?;
         let data = answer.get("data");
-        let found_type = data
-            .and_then(|data| data.get("type"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let found_derived = data
-            .and_then(|data| data.get("derived"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let facts = kms_facts_of(&answer, name)?;
+        held_to(&answer, KeyForm::new(key_type, derived), tenant_id)?;
+        let facts = kms_facts_of(&answer)?;
         if facts.extractable() || facts.restored || (facts.imported && !self.admits_imported_keys) {
             return Err(Error::NotAdoptable {
                 tenant_id: tenant_id.to_owned(),
                 facts,
-            });
-        }
-        if found_type != key_type || found_derived != derived {
-            let kind = |key_type: &str, derived: bool| {
-                format!("{}{key_type}", if derived { "derived " } else { "" })
-            };
-            return Err(Error::Conflict {
-                tenant_id: tenant_id.to_owned(),
-                detail: format!(
-                    "`{name}` is a {} key, a {} one was asked",
-                    kind(found_type, found_derived),
-                    kind(key_type, derived)
-                ),
             });
         }
         if let Some(period) = auto_rotate_period {
@@ -600,7 +626,7 @@ impl VaultTransitService {
         let answer = self
             .read_named(session, token, name)
             .await?
-            .ok_or_else(|| Error::Malformed(format!("key `{name}` vanished while rotating")))?;
+            .ok_or_else(|| Error::Malformed("the key vanished while rotating".into()))?;
         version_field(&answer, "latest_version")
     }
 
@@ -633,7 +659,7 @@ impl VaultTransitService {
         if version > latest {
             return Err(Error::NoKeyOfVersion(version));
         }
-        let floor = version_field(&answer, "min_decryption_version").unwrap_or(1);
+        let floor = version_field(&answer, "min_decryption_version")?;
         if version <= floor {
             return Ok(());
         }
@@ -732,7 +758,7 @@ impl VaultTransitService {
             return Ok(());
         }
         let path = format!("/keys/{}", Self::key_name(tenant_id));
-        self.transit(session, token, "POST", &path, Some(self.kek_body()))
+        self.transit(session, token, "POST", &path, Some(self.kek_body()?))
             .await?;
         Ok(())
     }
@@ -965,14 +991,14 @@ fn ciphertext_text(encrypted_dek: &[u8]) -> Result<&str, Error> {
 /// must be there — a Vault below 1.11 answers no `imported_key` — and a
 /// missing one is [`Error::Malformed`], never read as false; `restore_info`
 /// and `backup_info` are there only for a key restored or backed up.
-fn kms_facts_of(answer: &Value, name: &str) -> Result<KmsFacts, Error> {
+fn kms_facts_of(answer: &Value) -> Result<KmsFacts, Error> {
     let data = answer.get("data");
     let flag = |field: &str| {
         data.and_then(|data| data.get(field))
             .and_then(Value::as_bool)
             .ok_or_else(|| {
                 Error::Malformed(format!(
-                    "the read of key `{name}` carries no `{field}`: a KMS that does not tell it (Vault below 1.11) cannot be held to it"
+                    "a key's read carries no `{field}`: a KMS that does not tell it (Vault below 1.11) cannot be held to it"
                 ))
             })
     };
@@ -986,6 +1012,65 @@ fn kms_facts_of(answer: &Value, name: &str) -> Result<KmsFacts, Error> {
         .with_imported(flag("imported_key")?)
         .with_restored(present("restore_info"))
         .with_backed_up(present("backup_info")))
+}
+
+/// The form a key's read `answer` names (ADR-0050): `type` and `derived`
+/// must be there, and a missing one is [`Error::Malformed`], never read as
+/// empty or plain.
+fn form_of(answer: &Value) -> Result<KeyForm, Error> {
+    let data = answer.get("data");
+    let key_type = data
+        .and_then(|data| data.get("type"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Malformed("a key's read carries no `type`".into()))?;
+    let derived = data
+        .and_then(|data| data.get("derived"))
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Error::Malformed("a key's read carries no `derived`".into()))?;
+    Ok(KeyForm::new(key_type, derived))
+}
+
+/// The key a read `answer` describes, held to the form `asked`: another is
+/// [`Error::Conflict`], carrying the material the read tells when it tells
+/// it all (ADR-0050). Both paths that read a key — the facts' read and
+/// custody's adoption — hold it here, the form before the material.
+fn held_to(answer: &Value, asked: KeyForm, tenant_id: &str) -> Result<(), Error> {
+    let found = form_of(answer)?;
+    if found == asked {
+        return Ok(());
+    }
+    let material = kms_facts_of(answer).ok().map(Material::Kms);
+    Err(Error::conflict(tenant_id, found, asked, material))
+}
+
+/// The versions a symmetric key's read `answer` serves, from its floor to
+/// its latest, each made when `data.keys.{n}` says, in Unix seconds
+/// (measured on OpenBao 2.7.2, Vault 1.21.4 and 1.11.0): a version served
+/// without a making, a making of zero or not a count, or no floor, is
+/// [`Error::Malformed`].
+fn versions_of(answer: &Value) -> Result<KeyVersions, Error> {
+    let floor = version_field(answer, "min_decryption_version")?;
+    let latest = version_field(answer, "latest_version")?;
+    let keys = answer
+        .get("data")
+        .and_then(|data| data.get("keys"))
+        .and_then(Value::as_object)
+        .ok_or_else(|| Error::Malformed("a key's read carries no `keys`".into()))?;
+    let made = (floor..=latest)
+        .map(|version| {
+            keys.get(&version.to_string())
+                .and_then(Value::as_u64)
+                .filter(|seconds| *seconds > 0)
+                .map(|seconds| {
+                    (
+                        version,
+                        std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+                    )
+                })
+                .ok_or_else(|| Error::Malformed("a version served carries no making".into()))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    KeyVersions::new(made)
 }
 
 /// `data.<field>` of an answer as a version.
@@ -1171,7 +1256,55 @@ where
         tenant_id: &str,
         kind: KeyKind<'_>,
     ) -> Result<KeyFacts, Error> {
-        let (name, missing) = match kind {
+        let asked = self.form_for(kind)?;
+        let (name, missing) = Self::named(tenant_id, kind)?;
+        let answer = under_one_token!(self, session, tenant_id, "read", |token| async {
+            self.read_named(session, token, &name).await
+        })?
+        .ok_or(missing)?;
+        held_to(&answer, asked, tenant_id)?;
+        Ok(KeyFacts {
+            latest_version: version_field(&answer, "latest_version")?,
+            material: Material::Kms(kms_facts_of(&answer)?),
+        })
+    }
+}
+
+impl<S> KeyVersionsService<S> for VaultTransitService
+where
+    S: Session + HttpAccess + Sync,
+    S::Client: VaultTransport,
+{
+    async fn key_versions(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> Result<KeyVersions, Error> {
+        if let KeyKind::Signing(_) = kind {
+            // An asymmetric key's `keys.{n}` is an object whose
+            // `creation_time` is RFC 3339 text (measured): read when a
+            // signing key is first retired by age (ADR-0050 § Owed).
+            return Err(Error::Unsupported(
+                "the versions of a signing key are not read",
+            ));
+        }
+        let asked = self.form_for(kind)?;
+        let (name, missing) = Self::named(tenant_id, kind)?;
+        let answer = under_one_token!(self, session, tenant_id, "read", |token| async {
+            self.read_named(session, token, &name).await
+        })?
+        .ok_or(missing)?;
+        held_to(&answer, asked, tenant_id)?;
+        versions_of(&answer)
+    }
+}
+
+impl VaultTransitService {
+    /// The name of a tenant's key of `kind`, and the error a read finding
+    /// none answers.
+    fn named(tenant_id: &str, kind: KeyKind<'_>) -> Result<(String, Error), Error> {
+        Ok(match kind {
             KeyKind::Kek => (
                 Self::key_name(tenant_id),
                 Error::KekNotFound {
@@ -1193,14 +1326,6 @@ where
                     purpose: purpose.to_string(),
                 },
             ),
-        };
-        let answer = under_one_token!(self, session, tenant_id, "read", |token| async {
-            self.read_named(session, token, &name).await
-        })?
-        .ok_or(missing)?;
-        Ok(KeyFacts {
-            latest_version: version_field(&answer, "latest_version")?,
-            material: Material::Kms(kms_facts_of(&answer, &name)?),
         })
     }
 }
@@ -1352,6 +1477,18 @@ where
         tenant_id: &str,
         options: &KekOptions,
     ) -> Result<u32, Error> {
+        // A KEK's derivation declared by the service, or implied by its
+        // context, is not contradicted by the options: asked otherwise,
+        // nothing is sent (ADR-0050). An instance that declares nothing and
+        // serves no context takes the options' word.
+        if self
+            .declared_derivation()?
+            .is_some_and(|declared| declared != options.derived)
+        {
+            return Err(Error::Unsupported(
+                "a KEK's derivation is the service's, declared with `with_derived_keks`",
+            ));
+        }
         under_one_token!(self, session, tenant_id, "create", |token| async {
             self.create_named(
                 session,

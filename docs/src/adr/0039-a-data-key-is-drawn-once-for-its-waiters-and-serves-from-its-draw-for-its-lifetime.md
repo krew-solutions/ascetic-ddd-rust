@@ -389,10 +389,19 @@ flight never lands; no bound on a draw; no tick; no century's clamp.
 ## Owed
 
 1. **S1b, `dek`'s pure core** — built 2026-11-15 (§ Executors).
-2. **S1c, `dek`'s shell** — built 2026-11-15 (§ Executors). Still owed of
-   its list: the jitter's spread over its interval (a mutation drawing no
-   jitter survives); a landing reaching only its own slot across two
-   stages. Its original list: N misses cost one draw; a
+2. **S1c, `dek`'s shell** — built 2026-11-15 (§ Executors). What its list
+   still owed was closed on 2026-12-12 with ADR-0050: the jitter's spread by
+   `the_jitter_spreads_the_ends_of_keys_drawn_together` (an unseeded stage,
+   the process's seed); a landing reaching only its own slot across two
+   stages by the tests that already held it, measured against mutants on
+   2026-12-12: one stage built for every channel of a `Sealing` is killed by
+   `a_sealing_tells_each_channel_s_observer_of_its_own_stage`
+   (`tests/draws.rs`) and by the stage tests on PostgreSQL
+   (`tests/stage.rs`); a stage configured again (`anew`) given the old
+   stage's flights is an equivalent mutant — a flight lands in the state of
+   the draws that launched it, which it holds, and `held()` reads the core —
+   so the property holds by construction: each draws owns its state, and
+   only the parts (sessions, KMS) are shared. Its original list: N misses cost one draw; a
    landed key serves its waiters no more than its uses; a waiter refuses
    at its bound and the draw lands for the next; a dropped caller does not
    cancel the draw; a late draw refuses at once; the first draw after a
