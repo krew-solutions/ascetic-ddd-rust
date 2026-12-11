@@ -2885,6 +2885,26 @@ a connection of its own (retired at once); the journal folded, each Root classed
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
 
+**The bus path at rate** (2026-12-12, after K3h; a measurement whose test is not kept): `tests/realbroker.rs`'s echoed
+twin with its units and spacing from the environment, the echo answering at once, on the load server against a
+Redpanda v25.2.1 of its own, `--release`, each rate twice (the two agree within a few per cent; the first run's
+figures):
+
+| publishes a second | publish service p50 / p99 / max | time to the fact p50 / p99 / max | harness's total lag p99 / max | valid |
+|---|---|---|---|---|
+| 1,000 (2,000 units) | 172 / 227 / 570 µs | 439 / 567 / 1,767 µs | 97 / 1,664 µs | yes |
+| 5,000 (10,000) | 193 / 331 / 549 µs | 543 / 863 / 7,491 µs | 101 / 6,557 µs | yes |
+| 10,000 (20,000) | 249 / 505 / 1,251 µs | 779 / 1,503 / 7,547 µs | 104 / 6,224 µs | yes |
+| 20,000 (40,000) | 303 / 795 / 1,742 µs | 1,011 / 2,079 / 3,497 µs | 101 / 1,923 µs | yes |
+
+What K3e's rows would add is bounded here by what is measured: the producer's queue lies inside the publish's
+service (p99 under 0.8 ms at 20,000 a second), the reader's busy period inside the time to the fact (p99 about 2
+ms); a time to the fact's max of 7.5 ms has the harness's own lag spike of 6.6 ms beside it, in its row. Against
+QAS-PERF-0014's seconds (p95 5 s a routine publish, 30 s a mass one) neither matters, so K3e is not built ahead of
+K3g; it is the precondition of a mass publish whose facts cost the reader much each (the host's `facts` unsealing
+through Vault — K3g's first question): fifty thousand facts at a millisecond each is fifty seconds of the reader's,
+charged to the system without its row.
+
 **K3h — the producer as the ones a plan stands for, ready before T0** (2026-12-12, decision 25's amendment): `load-run`'s
 `kafka`, `bus`, `stand`, `stages` and `clock` (§ Decision, 25, "The producer, and its readiness before T0").
 - **The round.** A blind solver, given K3f's facts and not the session's position, took the 223 ms as the harness's
@@ -4898,6 +4918,9 @@ only and measures move to the 12-core box.
   there: `policy.bundle.projected` per device event for a Device in two cohorts or more; `hold` from the distribution
   of an observation's `Sent` less its cause's; the reader's busy period against librdkafka's `fetchq_cnt` at the
   launch rate; the producer's queue latency; the gate's wall time with rdkafka linked into `load-run`'s tests.
+- **K3e before a mass publish with costly facts** (2026-12-12, § Measured "The bus path at rate"): not before K3g's
+  first run, whose facts are few; before a run of tens of thousands of facts whose `facts` decode costs the reader
+  a millisecond or more each.
 - **K3h's remainders** (2026-12-12, decision 25's amendment): with K3e, librdkafka's statistics on a context of the
   producer's — its row `int_latency` + `outbuf_latency`; the duplicates' traces, Σ`txmsgs` − Σ`msgs`, Σ`req_timeouts`,
   Σ`disconnects`, and the facts let go unmatched, at a run's end — and its error callback, so that an
@@ -5569,6 +5592,8 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-12: the bus path measured at rate, 1,000 to 20,000 publishes a second, every run valid (§ Measured): K3e
+  owed before a mass publish with costly facts, not before K3g's first run.
 - 2026-12-12: K3h decided and built (§ Measured): decision 25 amended in its round — the producer not idempotent,
   `allow.auto.create.topics` off, its retries not pinned; `Broker::ready` and the gate `bus.producing` before T0,
   every channel's topic's leaders known and their connections up; `Broker::read` positioning with the same tries;
