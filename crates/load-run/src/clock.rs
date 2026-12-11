@@ -238,6 +238,46 @@ impl RealClock {
     }
 }
 
+/// A deadline an adapter's own thread keeps before T0 — a broker's gate
+/// (ADR-0047 decision 25, K3h): on the system's monotonic clock, never the
+/// run's. It hands out what is left and waits between an adapter's tries, so
+/// the adapter reads no clock and makes no timed wait of its own; a wait ends
+/// early, false, once its gate is gone.
+#[derive(Clone, Copy, Debug)]
+pub struct Deadline {
+    start: Instant,
+    within: Duration,
+}
+
+impl Deadline {
+    /// `within` from now.
+    pub fn after(within: Duration) -> Deadline {
+        Deadline {
+            start: Instant::now(),
+            within,
+        }
+    }
+
+    /// What is left of it: none once it has passed.
+    pub fn left(&self) -> Duration {
+        self.within.saturating_sub(self.start.elapsed())
+    }
+
+    /// Whether it has passed.
+    pub fn passed(&self) -> bool {
+        self.left().is_zero()
+    }
+
+    /// Waits `pause`, at most what is left — true —, or until `alive`'s
+    /// senders are gone — false: its gate dropped.
+    pub fn pause(&self, alive: &std::sync::mpsc::Receiver<()>, pause: Duration) -> bool {
+        !matches!(
+            alive.recv_timeout(pause.min(self.left())),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        )
+    }
+}
+
 impl Timer {
     fn now(&self) -> u64 {
         micros(self.t0.elapsed())

@@ -1,34 +1,50 @@
 //! The library's broker over Kafka (ADR-0047 decision 25, feature `kafka`).
 //!
-//! - **The producer**: rdkafka's, idempotent, acknowledged by every in-sync
-//!   replica, nothing lingering, its delivery timeout the caller's — at or
-//!   below the channels' least. A message the broker refused and never stored
-//!   is [`Refusal::NotPersisted`]; a timeout, or an error that leaves it
-//!   unknown whether it was stored, [`Refusal::Unknown`]; a fatal producer
-//!   error [`Refusal::Fatal`].
+//! - **The producer**: rdkafka's, as the producers a plan's publishes stand
+//!   for — not idempotent, librdkafka's retries its own —, acknowledged by
+//!   every in-sync replica, nothing lingering, its delivery timeout the
+//!   caller's — at or below the channels' least —, no topic made by asking
+//!   for it (K3h). A message the broker refused and never stored is
+//!   [`Refusal::NotPersisted`]; a timeout, or an error that leaves it unknown
+//!   whether it was stored, [`Refusal::Unknown`]. A retry may store a message
+//!   twice: a publish is acknowledged, at least one copy.
+//! - **Ready before T0** ([`Broker::ready`]): on a thread of its own, every
+//!   topic's metadata fetched on the producer's client — the topic object its
+//!   first publish would make, every partition's leader —, then one offsets'
+//!   query on each leader's own connection, which the producer publishes on:
+//!   nothing a first publish would build is left for it. Tried again, a pause
+//!   apart, until the deadline, unless denied or invalid.
 //! - **The reader**: a thread of its own, assigned at the ends of its topics'
-//!   partitions, read before [`Broker::read`] returns — explicit offsets; a
-//!   group of its own, since librdkafka assigns nothing without one, which
-//!   commits nothing and stores no offset; an offset out of range a failure,
-//!   never a jump to the end. Its polls wait on rdkafka, not the run's clock:
-//!   it stamps nothing — the carrier stamps each fact under its table's lock.
+//!   partitions, read before [`Broker::read`] returns — explicit offsets,
+//!   tried again as the producer is; a group of its own, since librdkafka
+//!   assigns nothing without one, which commits nothing and stores no offset;
+//!   an offset out of range a failure, never a jump to the end. Its polls
+//!   wait on rdkafka, not the run's clock: it stamps nothing — the carrier
+//!   stamps each fact under its table's lock.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use rdkafka::client::{Client, ClientContext};
 use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::message::{BorrowedMessage, Header, Headers, Message as _, OwnedHeaders};
 use rdkafka::producer::{FutureProducer, FutureRecord, Producer};
 use rdkafka::{ClientConfig, Offset, TopicPartitionList};
 
-use crate::bus::{Broker, Failed, Refusal, Seen, Wire};
+use crate::bus::{Broker, Failed, Refusal, Seen, Unreadiness, Unready, Wire};
+use crate::clock::Deadline;
 
-/// How long a reader waits for its topics' metadata and watermarks.
+/// A call's longest wait for a broker's answer, within the deadline's.
 const ADMIN: Duration = Duration::from_secs(10);
+
+/// The pause between two tries before T0.
+const RETRY: Duration = Duration::from_millis(50);
 
 /// A poll's longest wait: how soon a reader dropped stops.
 const POLL: Duration = Duration::from_millis(50);
@@ -44,9 +60,10 @@ pub struct Kafka {
 }
 
 impl Kafka {
-    /// A broker at `brokers` (`host:port,…`), `extra` settings — SASL, say —
-    /// on its producer and its readers before the library's own, which win;
-    /// a message given up `message_timeout_ms` after its send.
+    /// A broker at `brokers` (`host:port,…`), `extra` settings — SASL, say,
+    /// or the retries of the producers a plan stands for — on its producer
+    /// and its readers before the library's own, which win; a message given
+    /// up `message_timeout_ms` after its send.
     pub fn new(
         brokers: &str,
         extra: &[(&str, &str)],
@@ -62,10 +79,11 @@ impl Kafka {
         };
         let mut producing = base();
         producing
-            .set("enable.idempotence", "true")
+            .set("enable.idempotence", "false")
             .set("acks", "all")
             .set("linger.ms", "0")
-            .set("message.timeout.ms", message_timeout_ms.to_string());
+            .set("message.timeout.ms", message_timeout_ms.to_string())
+            .set("allow.auto.create.topics", "false");
         let mut reading = base();
         reading
             .set("enable.auto.commit", "false")
@@ -123,7 +141,6 @@ impl Broker for Kafka {
         topic: &str,
         wire: Wire,
     ) -> impl Future<Output = Result<(), Refusal>> + Send + 'static {
-        let fatal = self.producer.client().fatal_error();
         let headers = wire
             .headers
             .iter()
@@ -140,9 +157,6 @@ impl Broker for Kafka {
         // Enqueued here, as the carrier stamps it: librdkafka copies it.
         let enqueued = self.producer.send_result(record).map_err(|(e, _)| e);
         async move {
-            if let Some((_, why)) = fatal {
-                return Err(Refusal::Fatal(why));
-            }
             match enqueued {
                 Err(e) => Err(refusal(&e)),
                 Ok(delivery) => match delivery.await {
@@ -154,12 +168,45 @@ impl Broker for Kafka {
         }
     }
 
+    fn ready(
+        &self,
+        topics: Vec<String>,
+        deadline: Deadline,
+    ) -> impl Future<Output = Result<(), Unready>> + Send {
+        let producer = self.producer.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), Unready>>();
+        // Held by the gate's future: dropped with it, the thread stops at its
+        // next pause.
+        let (alive, gone) = mpsc::channel::<()>();
+        let thread = std::thread::Builder::new()
+            .name("bus-producer".to_owned())
+            .spawn(move || {
+                let client = producer.client();
+                let ready = topics.iter().enumerate().try_for_each(|(t, topic)| {
+                    tried(&deadline, &gone, || {
+                        let led = leaders(client, t, topic, &deadline)?;
+                        connected(client, t, topic, &led, &deadline)
+                    })
+                });
+                let _ = tx.send(ready);
+            });
+        async move {
+            let _alive = alive;
+            thread.map_err(|e| Unready::harness(format!("the producer's thread: {e}")))?;
+            match rx.await {
+                Ok(ready) => ready,
+                Err(_) => Err(Unready::harness("the producer's thread ended")),
+            }
+        }
+    }
+
     fn read(
         &self,
         topics: Vec<String>,
         mut seen: Seen,
         failed: Failed,
-    ) -> impl Future<Output = Result<Reading, String>> + Send {
+        deadline: Deadline,
+    ) -> impl Future<Output = Result<Reading, Unready>> + Send {
         let group = format!(
             "load-run-{}-{}",
             std::process::id(),
@@ -167,7 +214,8 @@ impl Broker for Kafka {
         );
         let mut config = self.reading.clone();
         config.set("group.id", &group);
-        let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), Unready>>();
+        let (alive, gone) = mpsc::channel::<()>();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let thread = std::thread::Builder::new()
@@ -175,11 +223,12 @@ impl Broker for Kafka {
             .spawn(move || {
                 let consumer: BaseConsumer = match config.create() {
                     Ok(c) => c,
-                    Err(e) => return drop(tx.send(Err(e.to_string()))),
+                    Err(e) => return drop(tx.send(Err(Unready::harness(e.to_string())))),
                 };
-                if let Err(why) = position(&consumer, &topics) {
-                    return drop(tx.send(Err(why)));
+                if let Err(unready) = position(&consumer, &topics, &deadline, &gone) {
+                    return drop(tx.send(Err(unready)));
                 }
+                drop(gone);
                 if tx.send(Ok(())).is_err() {
                     return;
                 }
@@ -193,7 +242,9 @@ impl Broker for Kafka {
                 }
             });
         async move {
-            let thread = thread.map_err(|e| e.to_string())?;
+            let _alive = alive;
+            let thread =
+                thread.map_err(|e| Unready::harness(format!("the reader's thread: {e}")))?;
             let reading = Reading {
                 stop,
                 thread: Some(thread),
@@ -201,41 +252,202 @@ impl Broker for Kafka {
             };
             match rx.await {
                 Ok(Ok(())) => Ok(reading),
-                Ok(Err(why)) => Err(why),
-                Err(_) => Err("the reader's thread ended".to_owned()),
+                Ok(Err(unready)) => Err(unready),
+                Err(_) => Err(Unready::harness("the reader's thread ended")),
             }
         }
     }
 }
 
-/// Every partition of `topics` assigned at its end as read now.
-fn position(consumer: &BaseConsumer, topics: &[String]) -> Result<(), String> {
-    let mut assignment = TopicPartitionList::new();
-    for topic in topics {
-        let metadata = consumer
-            .fetch_metadata(Some(topic), ADMIN)
-            .map_err(|e| format!("{topic}: {e}"))?;
-        let t = metadata
-            .topics()
-            .iter()
-            .find(|t| t.name() == topic)
-            .ok_or_else(|| format!("{topic}: no such topic"))?;
-        if let Some(e) = t.error() {
-            return Err(format!("{topic}: {e:?}"));
-        }
-        if t.partitions().is_empty() {
-            return Err(format!("{topic}: no partition"));
-        }
-        for p in t.partitions() {
-            let (_, high) = consumer
-                .fetch_watermarks(topic, p.id(), ADMIN)
-                .map_err(|e| format!("{topic}/{}: {e}", p.id()))?;
-            assignment
-                .add_partition_offset(topic, p.id(), Offset::Offset(high))
-                .map_err(|e| e.to_string())?;
+/// A try's outcome before T0: done, or not yet — tried again — or never.
+enum Try {
+    Again(Unready),
+    Never(Unready),
+}
+
+/// `step` tried until it is done, never can be, or `deadline` passes — a
+/// pause apart —, or its gate is gone: the last try's reason, with the
+/// tries' count.
+fn tried<T>(
+    deadline: &Deadline,
+    gone: &mpsc::Receiver<()>,
+    mut step: impl FnMut() -> Result<T, Try>,
+) -> Result<T, Unready> {
+    let mut tries = 0u32;
+    loop {
+        tries = tries.saturating_add(1);
+        let unready = match step() {
+            Ok(done) => return Ok(done),
+            Err(Try::Never(unready)) => return Err(unready),
+            Err(Try::Again(unready)) => unready,
+        };
+        if deadline.passed() || !deadline.pause(gone, RETRY) || deadline.passed() {
+            return Err(Unready {
+                why: format!("{}; {tries} tries", unready.why),
+                ..unready
+            });
         }
     }
-    consumer.assign(&assignment).map_err(|e| e.to_string())
+}
+
+/// A call's wait: what is left of the deadline, at most [`ADMIN`], in whole
+/// milliseconds rounded up — rdkafka truncates to them, and none is
+/// librdkafka's "do not wait".
+fn wait(deadline: &Deadline) -> Duration {
+    let left = deadline.left().min(ADMIN);
+    Duration::from_millis(u64::try_from(left.as_micros().div_ceil(1_000)).unwrap_or(u64::MAX))
+}
+
+/// What an error code says of a topic or a partition, and whether trying
+/// again may change it.
+fn unready(code: RDKafkaErrorCode, topic: usize, partition: Option<i32>, why: String) -> Try {
+    use RDKafkaErrorCode as Code;
+    let kind = match code {
+        Code::TopicAuthorizationFailed | Code::ClusterAuthorizationFailed => Unreadiness::Denied,
+        Code::UnknownTopicOrPartition | Code::UnknownTopic => Unreadiness::Absent,
+        Code::InvalidTopic => Unreadiness::Invalid,
+        Code::LeaderNotAvailable
+        | Code::NotLeaderForPartition
+        | Code::OffsetNotAvailable
+        | Code::ReplicaNotAvailable
+        | Code::KafkaStorageError
+        | Code::UnknownPartition
+        | Code::FencedLeaderEpoch
+        | Code::UnknownLeaderEpoch => Unreadiness::Leaderless,
+        _ => Unreadiness::Unreachable,
+    };
+    let unready = Unready {
+        topic: Some(topic),
+        partition,
+        kind,
+        why,
+    };
+    match kind {
+        Unreadiness::Denied | Unreadiness::Invalid => Try::Never(unready),
+        _ => Try::Again(unready),
+    }
+}
+
+/// `topic`'s partitions and their leaders: its metadata fetched on `client`,
+/// which keeps its topic object and its leaders.
+fn leaders<C: ClientContext>(
+    client: &Client<C>,
+    t: usize,
+    topic: &str,
+    deadline: &Deadline,
+) -> Result<Vec<(i32, i32)>, Try> {
+    let fail = |code: RDKafkaErrorCode, partition: Option<i32>, why: String| {
+        Err(unready(code, t, partition, format!("{topic}: {why}")))
+    };
+    let metadata = match client.fetch_metadata(Some(topic), wait(deadline)) {
+        Ok(m) => m,
+        Err(e) => {
+            let code = e
+                .rdkafka_error_code()
+                .unwrap_or(RDKafkaErrorCode::BrokerTransportFailure);
+            return fail(code, None, e.to_string());
+        }
+    };
+    let Some(found) = metadata.topics().iter().find(|m| m.name() == topic) else {
+        return fail(
+            RDKafkaErrorCode::UnknownTopic,
+            None,
+            "not in the answer".to_owned(),
+        );
+    };
+    if let Some(e) = found.error() {
+        let code = RDKafkaErrorCode::from(e);
+        return fail(code, None, code.to_string());
+    }
+    if found.partitions().is_empty() {
+        return fail(
+            RDKafkaErrorCode::UnknownTopic,
+            None,
+            "no partition".to_owned(),
+        );
+    }
+    let mut led = Vec::new();
+    for p in found.partitions() {
+        if let Some(e) = p.error() {
+            let code = RDKafkaErrorCode::from(e);
+            return fail(code, Some(p.id()), code.to_string());
+        }
+        // A leader of −1 is the offsets' query's to refuse, as an unknown
+        // partition: leaderless, tried again.
+        led.push((p.id(), p.leader()));
+    }
+    Ok(led)
+}
+
+/// Each leader's own connection up: one offsets' query on a partition it
+/// leads, sent on its handle — the one the producer publishes on.
+fn connected<C: ClientContext>(
+    client: &Client<C>,
+    t: usize,
+    topic: &str,
+    led: &[(i32, i32)],
+    deadline: &Deadline,
+) -> Result<(), Try> {
+    let mut by_leader = BTreeMap::new();
+    for (partition, leader) in led {
+        by_leader.entry(*leader).or_insert(*partition);
+    }
+    for partition in by_leader.into_values() {
+        watermarks(client, t, topic, partition, deadline)?;
+    }
+    Ok(())
+}
+
+/// `partition`'s high watermark, queried on its leader's connection.
+fn watermarks<C: ClientContext>(
+    client: &Client<C>,
+    t: usize,
+    topic: &str,
+    partition: i32,
+    deadline: &Deadline,
+) -> Result<i64, Try> {
+    client
+        .fetch_watermarks(topic, partition, wait(deadline))
+        .map(|(_, high)| high)
+        .map_err(|e| {
+            let code = e
+                .rdkafka_error_code()
+                .unwrap_or(RDKafkaErrorCode::BrokerTransportFailure);
+            unready(
+                code,
+                t,
+                Some(partition),
+                format!("{topic}/{partition}: {e}"),
+            )
+        })
+}
+
+/// Every partition of `topics` assigned at its end as read now, tried until
+/// `deadline`.
+fn position(
+    consumer: &BaseConsumer,
+    topics: &[String],
+    deadline: &Deadline,
+    gone: &mpsc::Receiver<()>,
+) -> Result<(), Unready> {
+    let client = consumer.client();
+    let mut assignment = TopicPartitionList::new();
+    for (t, topic) in topics.iter().enumerate() {
+        let ends = tried(deadline, gone, || {
+            leaders(client, t, topic, deadline)?
+                .into_iter()
+                .map(|(p, _)| watermarks(client, t, topic, p, deadline).map(|high| (p, high)))
+                .collect::<Result<Vec<_>, _>>()
+        })?;
+        for (p, high) in ends {
+            assignment
+                .add_partition_offset(topic, p, Offset::Offset(high))
+                .map_err(|e| Unready::harness(e.to_string()))?;
+        }
+    }
+    consumer
+        .assign(&assignment)
+        .map_err(|e| Unready::harness(e.to_string()))
 }
 
 /// A message read, as the carrier takes it.
@@ -269,7 +481,9 @@ fn transient(e: &KafkaError) -> bool {
 }
 
 /// A producer's error as a refusal: not persisted only where the broker
-/// refused it, or it never left; unknown otherwise.
+/// refused it, or it never left; unknown otherwise. A producer that is not
+/// idempotent has no fatal error of librdkafka's; one of another broker's is
+/// [`Refusal::Fatal`].
 fn refusal(e: &KafkaError) -> Refusal {
     use RDKafkaErrorCode as Code;
     match e.rdkafka_error_code() {

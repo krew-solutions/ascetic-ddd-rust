@@ -128,8 +128,9 @@ impl<C: Clock, X: Carrier<C>> Measured<C, X> {
             let opening = Opening {
                 header: admitted.header(),
                 namespace,
+                bound,
             };
-            passed.extend(gates(&admitted, opening, &*stopwatch, bound).await?);
+            passed.extend(gates(&admitted, opening, &*stopwatch).await?);
             passed.push(descriptors(&admitted)?);
             Ok::<(), Refused>(())
         }
@@ -472,18 +473,21 @@ pub fn descriptors<C, X>(admitted: &Admitted<C, X>) -> Result<Gate, Refused> {
         })
 }
 
-/// The most gates a stand may have: past it, one that never says it is done.
+/// The most gates a carrier may have, its stand's with its own: past it, one
+/// that never says it is done.
 pub const GATES: usize = 64;
 
-/// The stand's gates in turn (the third stage), each given `bound` µs of
-/// `stopwatch` to pass: the gates passed and their times, or the first
-/// refusal — one unanswered within its bound refused as `stand.unanswered`.
+/// The carrier's gates in turn (the third stage), each given the opening's
+/// bound, µs of `stopwatch`, to pass: the gates passed and their times, or the
+/// first refusal — one unanswered within its bound refused as
+/// `stand.unanswered`. The bound has one source, the opening, which the
+/// carrier's own gates read too (ADR-0047 decision 25, K3h).
 pub async fn gates<C: Clock, X: Carrier<C>>(
     admitted: &Admitted<C, X>,
     opening: Opening<'_>,
     stopwatch: &C,
-    bound: u64,
 ) -> Result<Vec<Gate>, Refused> {
+    let bound = opening.bound;
     let mut passed = Vec::new();
     for i in 0..GATES {
         let start = stopwatch.now();

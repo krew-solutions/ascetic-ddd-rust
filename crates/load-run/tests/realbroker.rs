@@ -38,7 +38,7 @@ use ascetic_ddd_load_run::bus::{
     Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Seen, Wire,
 };
 use ascetic_ddd_load_run::carrier::Carrier;
-use ascetic_ddd_load_run::clock::{Clock, RealClock};
+use ascetic_ddd_load_run::clock::{Clock, Deadline, RealClock};
 use ascetic_ddd_load_run::kafka::{Kafka, Reading};
 use ascetic_ddd_load_run::live::Live;
 use ascetic_ddd_load_run::run::{Ran, Ready, RunEnd, admitted, run};
@@ -240,7 +240,12 @@ impl Echo {
         });
         let failed: Failed = Box::new(|why: String| panic!("the echo's reader failed: {why}"));
         let reading = runtime
-            .block_on(kafka.read(vec![topics.published.clone()], seen, failed))
+            .block_on(kafka.read(
+                vec![topics.published.clone()],
+                seen,
+                failed,
+                Deadline::after(Duration::from_secs(10)),
+            ))
             .unwrap();
         let to = topics.facts.clone();
         runtime.spawn(async move {
@@ -350,8 +355,9 @@ fn generated() -> Vec<Record> {
     records
 }
 
-/// `records` run through the library's `Kafka` from one `Live` source, its
-/// reader positioned first.
+/// `records` run through the library's `Kafka` from one `Live` source, the
+/// carrier's gates passed first — the producer made ready, the reader
+/// positioned.
 fn ran(records: &[Record], topics: &Topics) -> Ran<Vec<Line>> {
     let live = Live::start(1, 1_024).unwrap();
     let header = Arc::new(bus_header());
@@ -375,12 +381,17 @@ fn ran(records: &[Record], topics: &Topics) -> Ran<Vec<Line>> {
         let opening = Opening {
             header: &header,
             namespace: NAMESPACE,
+            bound: 10_000_000,
         };
-        match Carrier::<RealClock>::gate(&*carrier, 0, opening).await {
-            Some(Ok(gate)) => assert_eq!(gate, "bus.positioned"),
-            Some(Err(refused)) => panic!("{}: {}", refused.gate, refused.why),
-            None => panic!("no reader's gate"),
+        let mut passed = Vec::new();
+        for i in 0..64 {
+            match Carrier::<RealClock>::gate(&*carrier, i, opening).await {
+                Some(Ok(gate)) => passed.push(gate),
+                Some(Err(refused)) => panic!("{}: {}", refused.gate, refused.why),
+                None => break,
+            }
         }
+        assert_eq!(passed, ["bus.producing", "bus.positioned"]);
         let admitted = admitted(
             Plan::assumed(header.clone(), Default::default()),
             header.read_ahead,

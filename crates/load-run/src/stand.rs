@@ -26,6 +26,10 @@ pub struct Opening<'a> {
     pub header: &'a Header,
     /// The run's namespace: one the stand must not have seen.
     pub namespace: Namespace,
+    /// What each gate has to pass, µs: past it the stages refuse it
+    /// (`stand.unanswered`). A carrier's own gate keeps its client's calls
+    /// within it, so that its refusal names it (ADR-0047 decision 25, K3h).
+    pub bound: u64,
 }
 
 /// A gate's refusal (decision 18): its name — a dotted name the stand

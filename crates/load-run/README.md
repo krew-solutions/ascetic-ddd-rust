@@ -56,7 +56,9 @@ before them comes at once, each reason in it.
 4. `admitted.measure(stopwatch)`: the judging time at the plan's cap, kept as
    evidence in the journal's header.
 5. `measured.gates(namespace, stopwatch, bound)`: the carrier's sockets
-   probed, the stand's gates in turn, each within `bound` µs. It gives a
+   probed, its gates in turn — the stand's, then a carrier's own, such as the
+   bus's producer made ready and its reader positioned —, each within `bound`
+   µs, which `Opening.bound` hands the gates. It gives a
    `Gated`, or a `Barred` whose `journal` writes the refusal as a journal of
    its own.
 6. `gated.start(source, open)`: T0. The journal's output opened, the run's
@@ -268,7 +270,9 @@ over loopback against a stub, its journal folded into the report.
 - `bus` — the bus (ADR-0047 decision 25): the host's `BusStand` (a channel's
   topic, a message enveloped and sealed, a message read decoded to its facts)
   and the library's `Broker`; `BusCarrier` — a publish one attempt, never
-  resent; an observation armed under its cause's key, ended by its fact.
+  resent; an observation armed under its cause's key, ended by its fact; its
+  gates after the stand's, the producer made ready (`bus.producing`), the
+  reader positioned (`bus.positioned`).
 - `clock` — the one clock: a real one from T0, its sleeps a timed wait on a
   thread of its own; a virtual one (feature `testing`) moved only when every
   task is idle.
@@ -278,9 +282,12 @@ over loopback against a stub, its journal folded into the report.
   and `admit` before it.
 - `stages` — before T0: the judging measured, the stand's gates, the
   journal's header.
-- `kafka` (feature `kafka`) — the library's broker over Kafka: an idempotent
-  producer that lingers not; a reader of its own thread assigned at its
-  topics' ends before T0, its group committing nothing (ADR-0047 decision 25).
+- `kafka` (feature `kafka`) — the library's broker over Kafka: a producer as
+  the ones a plan stands for, not idempotent, that lingers not, made ready
+  before T0 — every topic's leaders known, their connections up —; a reader
+  of its own thread assigned at its topics' ends before T0, its group
+  committing nothing; both tried until the gate's deadline (ADR-0047 decision
+  25, K3h).
 - `memory`, `sample` — what a run holds, priced before T0 and sampled while
   it runs (ADR-0047 decision 22).
 - `rest` — the REST carrier: an attempt over hyper's own HTTP/1.1 connection,

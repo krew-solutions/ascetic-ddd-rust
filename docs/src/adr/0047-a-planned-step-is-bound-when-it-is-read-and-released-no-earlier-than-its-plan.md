@@ -10,7 +10,7 @@ header's read-ahead the bound's horizon, what it leaves past a run's the lag the
 refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end to end), K2b-7e-6b-5e decided in its
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
-round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b, K3c-1, K3d and K3f built (§ Measured), K3c-2 after K3d; K3f found the producer's own setup measured in a run's first publishes — the producer ready before T0 owed, before K3g (§ Owed). Stage 3 of three toward the host's
+round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b, K3c-1, K3d, K3f and K3h built (§ Measured), K3c-2 after K3d; decision 25 amended in K3h's round (2026-12-12), after K3f found a run's first publishes measuring the producer's own setup: the producer as the ones a plan stands for, not idempotent, made ready before T0 behind `bus.producing`; the carrier's gates after the stand's, the reader's last. Stage 3 of three toward the host's
 fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
@@ -1282,18 +1282,50 @@ keeps what each refuted.
   its observation arms is held by the carrier for `hold` — the arm's race through the hand-off, microseconds to
   milliseconds — and ends it at the arm, whose lag is the hand-off row's.
 - **One attempt.** `plan::safety(Action::Bus)` is `Never` (it was `Idempotent`, `command-log/src/plan.rs:75`): the
-  harness never resends a bus step; librdkafka's idempotent producer retries inside `message.timeout.ms`, set at or
-  below the channel's timeout. Decision 10's frame sealed once and its producer with no stages have no requirement
+  harness never resends a bus step; librdkafka's producer retries inside `message.timeout.ms`, set at or below the
+  channel's timeout — not idempotent, as the producers a plan stands for (amended by K3h, below). Decision 10's frame sealed once and its producer with no stages have no requirement
   left with one attempt: the host's `frame` envelopes and seals. Nothing promises that no byte leaves after a step's
   deadline — librdkafka scans timeouts once a second and an in-flight request not at all — so a delivery after an
   Unknown is possible; its dependents are already skipped.
 - **A publish's outcome.** An acknowledgement: Expected. A broker's refusal with the message not persisted:
   Unexpected. A delivery error whose status is possibly persisted, or a local timeout: Unknown. A fatal producer
-  error: a harness fault.
+  error: a harness fault (`Kafka`'s producer, not idempotent, has none of librdkafka's).
 - **The reader.** Every partition of each observed topic assigned at the high watermarks read before T0, behind a
-  gate `bus.positioned`; a `group.id` of its own per run, since librdkafka refuses `assign` without one
+  gate `bus.positioned`, the carrier's last (K3h); a `group.id` of its own per run, since librdkafka refuses `assign` without one
   (`rdkafka_subscription.c:108-112` in librdkafka 2.12.1); `enable.auto.commit` and `enable.auto.offset.store` off,
   `auto.offset.reset=error`. Any consumer error but a transient transport one is a harness fault.
+- **The producer, and its readiness before T0** (amended 2026-12-12, K3h, under the library's gate: a blind solver and
+  a discriminator, three roles — Distributed Systems, Verifiability, Operability —, then a narrow round, on Opus;
+  § Measured K3h). Nothing the harness's own client builds lazily falls inside a measured interval, and the client
+  imposes on a publish nothing the producers a plan stands for would not:
+  - The producer is not idempotent (librdkafka's default; the host's producers'): no producer id to wait for at a
+    fresh broker — K3f's 223 ms —, no in-flight cap of five, no drain-and-bump (under idempotence one message's
+    timeout drains the producer and bumps its epoch, no partition of any topic transmitting meanwhile). Its retries
+    are librdkafka's or the caller's (`extra`), never pinned; `allow.auto.create.topics` off. A retry may store a
+    message twice: Expected means acknowledged, at least one copy — one delivery report, one end. An undeviated
+    stream's next message awaits the one before Expected, so no retry reorders a stream; a stream line deviated from
+    `stream` may have two in the client and accepts its reordering, as the host's own producers would. A duplicate
+    fact finds no waiter, is held `hold` and let go; its key is its own cause's.
+  - Gate `bus.producing`: `Broker::ready(topics, deadline)` on every channel's topic (a published channel may be
+    observed too; the header does not tell them apart). `Kafka`, on a thread of its own: each topic's metadata
+    fetched on the producer's client — the topic object a first publish would make, every partition's leader —,
+    then one offsets' query per distinct leader on a partition it leads, sent on that leader's own connection, the
+    one the producer publishes on (a metadata answer may come from the bootstrap connection, which publishes
+    nothing). An absent topic, a leaderless partition, a leader not yet serving and an unreachable broker are tried
+    again, 50 ms apart, until the deadline; denied and invalid at once. `bus.positioned` positions the reader with
+    the same tries (it refused a stand whose leaders were just elected: ListOffsets' `NOT_LEADER_FOR_PARTITION` and
+    `OFFSET_NOT_AVAILABLE` are refreshed by librdkafka, not retried).
+  - The refusal's code `bus.producing|bus.positioned[.t<topic>][.p<partition>].<kind>`, kind one of `unreachable`,
+    `denied` (denied or absent: a broker answers both alike to a principal that may not describe the topic),
+    `absent`, `leaderless`, `invalid`, `unanswered`, `harness`; its why — the client's error and the tries' count —
+    the caller's.
+  - The bound: `Opening.bound`, the stages' one source of it; each carrier gate keeps its client's calls within
+    nine tenths of it, counted from its own start, every call's wait rounded up to whole milliseconds (rdkafka
+    truncates; none is librdkafka's "do not wait"). A gate's future holds what its thread waits on between tries:
+    dropped, the thread stops at its next pause. The waits are the clock module's (`clock::Deadline`).
+  - The order: the stand's gates first, each asked once, until its first none; then `bus.producing`; then
+    `bus.positioned`, last — what the producer built is fresh at T0, and the reader keeps in `Early` only what
+    comes after the last gate. The stand's gates and the carrier's together are at most the stages' 64.
 - **The fact table**, pure: `arm`, `see`, `expire`, its instants taken under its own lock. A fact with no waiter is
   held for `hold` (the carrier's configuration, with a production default), up to `held` entries; an overflow is a
   harness fault, and so is an arm later than `hold` after its dispatch. One sweeper takes back the attempts past
@@ -1323,7 +1355,8 @@ keeps what each refuted.
     exists". The agent's contracts are streams; their carrier would be a second `Broker` over a Device's stream.
 - **Slices**, each a commit of its own: **K3a** the validator, the reference and the corpus; **K3b** the fact table;
   **K3c** the ports, `BusCarrier` and `Scripted`; **K3d** `Kafka` on rdkafka's mock cluster, in the gate; **K3e** the
-  two lag rows; **K3f** `make test-kafka` against a real broker; **K3g** the host's `BusStand`, a scenario and a run on
+  two lag rows; **K3f** `make test-kafka` against a real broker; **K3h** the producer as the ones a plan stands for,
+  ready before T0 (an amendment K3f's run forced); **K3g** the host's `BusStand`, a scenario and a run on
   its stand, by the owner (§ Owed).
 
 ## Consequences
@@ -1376,6 +1409,23 @@ keeps what each refuted.
     an in-flight request not scanned; the property is "no harness resend".
   - **"No group"**: `assign` needs a `group.id`; the property is "nothing committed, no membership".
   - **gRPC now**: no server to send to, so no executor.
+- **K3h's refuted** (2026-12-11 to 2026-12-12):
+  - **Idempotence kept, the producer id awaited before T0** through librdkafka's statistics (the session's position):
+    statistics come once a second at the finest; the in-flight cap of five and the drain-and-bump coupling stay, the
+    latter making one Unknown inflate unrelated publishes' service; and its readiness condition, each leader's
+    connection up, was one nothing it did would cause.
+  - **Retries off** (`message.send.max.retries=0`, one attempt on the wire, no duplicate): the producers a plan
+    stands for retry, and the system would be charged with errors a real producer hides.
+  - **A warm-up publish to a topic of the harness's own**: a topic and a principal on the host's stand; and
+    **dropping the first publishes from the report**: what is measured is still wrong, only hidden.
+  - **An offsets' query per partition** (the solver's): two ListOffsets each, `2·P·RTT` against the gate's bound;
+    one per leader opens its connection.
+  - **`connections.max.idle.ms=0`**: a no-op unless a broker's name holds "azure", where librdkafka closes idle
+    connections before a balancer silently drops them.
+  - **An absent topic refused at once**: a topic just made is unknown on a broker for a while
+    (`topic.metadata.propagation.max.ms`); tried until the deadline.
+  - **The reader positioned before the stand's gates** (K3c-1's layout, never argued): it keeps in `Early`, unbounded,
+    what the stand's gates take; and **the producer readied first**: what it builds goes stale while they run.
 
 - **A per-step verdict that never charges the system with the harness's lateness** (decisions 14, 17 and 23, folds
   5 to 11; K2b-7e-6b-5g's rounds, 2026-12-02): frozen by decision 24, since no requirement asked for it. What 5g's
@@ -1875,6 +1925,7 @@ keeps what each refuted.
 | K3-4 | K3d | `tests/kafka.rs` on rdkafka's mock cluster, in the gate: a reader positioned between two publishes sees the second alone, key, headers and payload whole — the broker refusing every offset query once it is positioned, so a position resolved lazily at the end misses it —; its group's committed offsets none; a publish acknowledged, one past the producer's size not persisted, one to a broker gone past its timeout unknown; the library's settings over a caller's; `load-run` linted without its `kafka` feature (`make clippy`) | the position at `latest`; auto-commit; `subscribe` for `assign`; every producer error not persisted |
 | K3-5 | K3e | on `Scripted`: N facts at one instant, each costing c to decode, the reader's row about N·c and the run invalid; a stalled reader, the over-J rows exactly the reader's; a producer queue of 300 ms invalid; a golden run whose only row past J is the reader's, folded and checked by `journal.py` | the row from the gaps between polls; the row outside the validity rule |
 | K3-6 | K3f | `load-run`'s `tests/realbroker.rs` against a real broker (`make test-kafka`), a twin of `tests/realclock.rs`: a generated log of fifty publishes and their observations, validated, against an echo republishing each message as its fact 0 and 5 ms late — every step expected, one attempt each, the time to the fact's median at least 5 ms, the run valid; no echo, every publish expected and every observation unknown at its deadline; no group of the process the broker lists with a committed offset | the echo's delay dropped; an observation ended at its arm without its fact; the reader committing |
+| K3-7 | K3h | `load-run`'s `tests/kafka.rs` on the mock cluster: made ready, publishes acknowledged with every new connection failing, on one broker and on three each leading a partition, every partition published on; a producer id refused throughout, a publish acknowledged within a shorter timeout; an absent topic refused `absent` at the deadline after 2 to 25 tries, one made meanwhile ready; a leaderless partition waited for, one never led refused with its partition; a reader's leader not yet serving waited for, never serving refused; a publish refused once retried by its client; a gate over brokers down refused `bus.producing.t0.unreachable` within the opening's bound, its future never blocking its runtime; the settings. `tests/bus.rs`: the stand's gates first, each asked once, then `bus.producing` on every channel's topic, `bus.positioned` last; an unready producer refusing before T0 with its code, the reader never positioned | idempotence on; auto-create on; `retries` pinned; `ready` building nothing; the leaders' queries dropped, or one leader's only; no retry; no pause; the deadline ignored; the work inside the future; absent or leaderless refused at once; the gates swapped; the stand asked again; the observed topics alone; the bound ignored; the gate skipped |
 | D24-1 | decision 24 | `scheduler`'s `tests/histogram.rs`: against the exact nearest-rank order statistic over values of every magnitude, a quantile never below it and less than 1/128 above it, exact under 256 and at the largest, the count exact; an empty histogram and a quantile past the whole none; the buckets' edges apart. `tests/report.rs`, on `sim`'s runs whose times the script states: a root's latency its send and its answer, its service its answer; a dependent's from its dependency's end; an observation's from its cause's planned start — read with its cause, read while its cause awaits its own release, read after its cause ended within W, an orphan at a window of 0, its own cause; a lag of J valid and J + 1 invalid on the total and on the judging, a step read late in the read and total rows and not the dispatch; a fault and a journal cut short invalid; a wake that ends a step a dispatch's lag, a skip no latency; a never-sent attempt's closing report in the hand-off and the source rows; every golden run folding with its counts adding up, the journal of every variant folding | a bucket's index shifted once more; a bucket's bottom for its top; the rank floored; the cap at the largest dropped; a step's latency from its release and an attempt's service to its judgement (first survived: `sim` released every step at its planned start and judged at once — the late read and the slow judgement now assert them); an observation from its own planned start; nothing evicted; a waiting observation dropped; the bound exclusive; the judging out of the rule; faults ignored; a wake-made end's lag dropped; skips in the latency; a closing report's path dropped; a first attempt started at its due; the read lag dropped |
 | D24-2 | decision 24 | `load-run`'s `tests/realclock.rs`: a log the engine generated from thirty units (an update, a read awaiting it, a poll), validated with no violation, run over loopback on one source, its journal folded — every step expected, every answer a 200, three operations, the run valid; against a stub answering 5 ms late, the latency's and the service's medians at least that | the stub's delay dropped |
 
@@ -2834,6 +2885,52 @@ a connection of its own (retired at once); the journal folded, each Root classed
 - A hog over the deadline while connecting or writing on a thread others hold is the source thread's lag (K2b-7c-2's
   twins, the path's lag counted from the thread's last blocked park); the stall twin is its whole-process case.
 
+**K3h — the producer as the ones a plan stands for, ready before T0** (2026-12-12, decision 25's amendment): `load-run`'s
+`kafka`, `bus`, `stand`, `stages` and `clock` (§ Decision, 25, "The producer, and its readiness before T0").
+- **The round.** A blind solver, given K3f's facts and not the session's position, took the 223 ms as the harness's
+  and proposed the producer not idempotent with a readiness gate; the session had kept idempotence and waited for
+  the producer id through librdkafka's statistics. The discriminator checked both against librdkafka 2.12.1:
+  confirmed the id's 500 ms retry timer (`rdkafka_idempotence.c:402-411, 441-464`), no transmission without an id
+  (`rdkafka_broker.c:4181-4197`), the in-flight cap of five per connection and partition under idempotence; refuted
+  the session's readiness condition (a leader's connection "up" that nothing it did would open) and the solver's
+  "the leader query waits" (a cached leader of −1 is answered at once); found what both missed — the
+  drain-and-bump coupling under idempotence, the echo itself idempotent and probably the broker's first id request.
+  Its synthesis: each position a case of "the client builds before T0 what a first publish would build lazily";
+  idempotence off (the stream rule already orders a stream). The roles: Distributed Systems — a deviated stream
+  line may reorder (said in the decision), ListOffsets' refresh-only errors refuse a stand whose leaders were just
+  elected (retried now, the reader's too), `__consumer_offsets` made by the readers' first coordinator lookup on a
+  fresh broker (measured below); Verifiability — an executor for every part, a three-broker mock for the leaders'
+  connections, counts not times; Operability — the bound had no way into a carrier's gate (`Opening.bound`), the
+  thread outlived its gate, the refusal's kinds, an absent topic tried until the deadline (a topic just made is
+  unknown on a broker for a while), `connections.max.idle.ms=0` refuted (a no-op unless a broker's name holds
+  "azure", where it writes into sockets a balancer dropped), a query per partition where one per leader opens the
+  connection, the gates' order. The narrow round: a metadata answer may come from the bootstrap connection, so the
+  leaders' queries are built, not owed; the bound from one source; whole milliseconds; every channel's topic; no
+  stand gate asked twice; two tests that took gate 0 for the reader's.
+- **Measured, M3** (the laptop, `--release`, a warm Redpanda v25.2.1, the producer not idempotent; 20 rounds per arm,
+  interleaved; 30 publishes every 4 ms after a 100 ms pause): the first publish's median 3.4 ms with nothing built
+  before (the run's max in 18 of 20), 1.27 ms after the topic's metadata (3 of 20), 1.30 ms with the offsets'
+  queries beside it (2 of 20), the rest's median 1.1 to 1.2 ms. On one broker the metadata alone opened the leader's
+  connection in these runs; the narrow round showed why it need not.
+- **Measured, the twin** (the load server, `--release`, `tests/realbroker.rs` against a Redpanda v25.2.1 made fresh
+  for each of ten runs; five of them with a consumer group joined first, so that `__consumer_offsets` existed before
+  the run — Distributed Systems' question whether its creation by the readers' first coordinator lookup is what a
+  fresh broker's first publishes pay): the first run's publish service p50 183 to 225 µs, p99 = max 488 to 617 µs,
+  against K3f's 223 ms and 323 ms; the same run's later tests on the same broker 292 to 866 µs at the max; the
+  groups joined first, 488 to 617 µs, the plain 516 to 567 µs — no difference; no `id_allocator` made by any. The
+  fresh broker's first run is now a warm one.
+- **Executors**: § Executors' row K3-7, on rdkafka's mock cluster and the tests' scripted broker, in the gate.
+  Mutants, 17 of 18 red: idempotence on; auto-create on; `retries` pinned to 0; `ready` building nothing; the
+  leaders' queries dropped; one leader's only; no retry; no pause between tries; the deadline ignored; the work
+  run inside the gate's future; an absent topic, a leaderless partition, each refused at once; the gates swapped;
+  the stand asked again; the observed channels' topics alone made ready; the opening's bound ignored; the producer's
+  gate skipped. The one that survived, a partition's leader of −1 unchecked in the metadata, is the leaders'
+  queries' to refuse — an unknown partition, leaderless — with the same code: the check is gone.
+- **Left** (§ Owed): K3e's producer row `int_latency` + `outbuf_latency`, and the duplicates' traces from librdkafka's
+  statistics (retransmitted messages, request timeouts, disconnects) with the facts let go unmatched; a client
+  context, so that an authentication failure is told from a broker down (both `unreachable` now: librdkafka gives
+  the cause only to its error callback).
+
 **K3f — the bus against a real broker** (2026-12-11, decision 25): `load-run`'s `tests/realbroker.rs`, ignored for
 want of Kafka and run by `make test-kafka` at `ASCETIC_DDD_TEST_KAFKA_BROKERS` (SASL from the environment, as
 `crates/bus`'s tests take it). A test-only slice: no library code changed.
@@ -2864,8 +2961,8 @@ want of Kafka and run by `make test-kafka` at `ASCETIC_DDD_TEST_KAFKA_BROKERS` (
   about 1.3 ms against a 200 µs median): its topic's metadata is fetched at its send. The host's producers are not
   idempotent (librdkafka's default; neither `crates/bus` nor a service sets `enable.idempotence`), so on a stand just
   brought up (`make remote`) the harness's producer is the first to ask for an id: K3g's first run would measure
-  this. The reader is positioned before T0 (`bus.positioned`); the producer has no such gate — owed, a decision of
-  its own before K3g (§ Owed).
+  this. The reader is positioned before T0 (`bus.positioned`); the producer had no such gate — decided and built in
+  K3h, below.
 - **Executors**: § Executors' row K3-6. Mutants, each red: the echo's delay dropped (the 5 ms run's median 2.6 ms on
   the laptop, below the delay); an observation ended at its arm without its fact (no echo: 50 expected); the reader
   committing (`enable.auto.commit` and `enable.auto.offset.store` on: the echo's group's offset 17 committed). The
@@ -4801,13 +4898,12 @@ only and measures move to the 12-core box.
   there: `policy.bundle.projected` per device event for a Device in two cohorts or more; `hold` from the distribution
   of an observation's `Sent` less its cause's; the reader's busy period against librdkafka's `fetchq_cnt` at the
   launch rate; the producer's queue latency; the gate's wall time with rdkafka linked into `load-run`'s tests.
-- **The producer ready before T0** (K3f, 2026-12-11; decision 25 — a library change, its round): a run's first
-  publishes measure the producer's own setup — its id on a fresh broker (223 ms of the median service on a fresh
-  Redpanda), each topic's metadata at its first send (about 1 ms warm) —, and the host's producers are not
-  idempotent, so a stand just brought up gives K3g's first run the first case. The reader has its gate before T0;
-  the producer none. Its executor: on rdkafka's mock cluster, the producer's id request refused for a while, the
-  first publish's service the warm one's and the wait before T0; K3f's fresh-broker run on the server its twin.
-  Before K3g.
+- **K3h's remainders** (2026-12-12, decision 25's amendment): with K3e, librdkafka's statistics on a context of the
+  producer's — its row `int_latency` + `outbuf_latency`; the duplicates' traces, Σ`txmsgs` − Σ`msgs`, Σ`req_timeouts`,
+  Σ`disconnects`, and the facts let go unmatched, at a run's end — and its error callback, so that an
+  authentication failure is told from a broker down (a measurement on a stand with SASL: wrong credentials). A
+  broker's own idle close on a long quiet run (a broker's default ten minutes): a publish after a longer gap,
+  measured on the stand.
 - **Frozen by decision 24** (2026-12-02): every item below that serves the verdict fold, the attribution of the
   harness's lateness or admission beyond what is built — K2b-7e-6b's remainders, K2b-7e-6b-5c's, 5e's and 5f's,
   decision 21's, 22's and 23's —, with K2b-7e-6b-5g (§ Alternatives Considered), K3 and K4. Each resumes only when a
@@ -5473,6 +5569,12 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   — no sleep after it —, which kills "no turn stored" without the race; 3e-2b's mutants rerun, seven red, "a handle at
   its deadline past" now aimed at the sum K2b-7e-2b-3e-3c-1 kept as its tests' oracle (its production twin, "the range
   closed at now", red there).
+- 2026-12-12: K3h decided and built (§ Measured): decision 25 amended in its round — the producer not idempotent,
+  `allow.auto.create.topics` off, its retries not pinned; `Broker::ready` and the gate `bus.producing` before T0,
+  every channel's topic's leaders known and their connections up; `Broker::read` positioning with the same tries;
+  refusal codes by topic, partition and kind; `Opening.bound` the one source of a gate's bound, `stages::gates`
+  taking it from there; `clock::Deadline`; the carrier's gates after the stand's, the reader's last. Owed: K3h's
+  remainders with K3e.
 - 2026-12-11: K3f built (§ Measured): `load-run`'s `tests/realbroker.rs`, the bus against a real broker in
   `make test-kafka` — a test-only slice; run on the load server against a Redpanda of its own. It found a run's first
   publishes measuring the producer's own setup: the producer ready before T0 owed, a decision of its own before K3g.

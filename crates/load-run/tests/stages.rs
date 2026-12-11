@@ -232,10 +232,9 @@ fn gated(
         let opening = Opening {
             header: &h,
             namespace: Namespace(1),
+            bound,
         };
-        clock
-            .within(gates_of(&admitted, opening, &clock, bound))
-            .await
+        clock.within(gates_of(&admitted, opening, &clock)).await
     })
 }
 
@@ -243,9 +242,8 @@ async fn gates_of(
     admitted: &ascetic_ddd_load_run::run::Admitted<VirtualClock, Gated>,
     opening: Opening<'_>,
     clock: &Arc<VirtualClock>,
-    bound: u64,
 ) -> Result<Vec<ascetic_ddd_scheduler::journal::Gate>, Refused> {
-    gates(admitted, opening, &**clock, bound).await
+    gates(admitted, opening, &**clock).await
 }
 
 /// The gates in turn: each passed named and timed; the first refusal stops

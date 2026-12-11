@@ -3190,8 +3190,9 @@ fn the_rest_carrier_s_gates_are_its_stand_s() {
         let opening = ascetic_ddd_load_run::stand::Opening {
             header: &header,
             namespace: NAMESPACE,
+            bound: 1_000,
         };
-        ascetic_ddd_load_run::stages::gates(&admitted, opening, &*clock, 1_000)
+        ascetic_ddd_load_run::stages::gates(&admitted, opening, &*clock)
             .await
             .unwrap_err()
     });

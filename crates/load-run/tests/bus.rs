@@ -9,6 +9,7 @@
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
@@ -16,14 +17,15 @@ use ascetic_ddd_command_log::fills::Namespace;
 use ascetic_ddd_command_log::record::{Header, Of, On, Record, Rendering, StepId};
 use ascetic_ddd_command_log::render::{Filled, RunSecret, render};
 use ascetic_ddd_load_run::bus::{
-    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Refusal, Seen, Wire,
+    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Refusal, Seen, Unreadiness,
+    Unready, Wire,
 };
 use ascetic_ddd_load_run::carrier::Carrier;
-use ascetic_ddd_load_run::clock::{Clock, VirtualClock};
+use ascetic_ddd_load_run::clock::{Clock, Deadline, VirtualClock};
 use ascetic_ddd_load_run::run::{Ran, Ready, RunEnd, Runtimes, admitted, run};
 use ascetic_ddd_load_run::sink::{Journal, Lines};
 use ascetic_ddd_load_run::source::{Plan, Records};
-use ascetic_ddd_load_run::stand::Opening;
+use ascetic_ddd_load_run::stand::{Opening, Refused};
 use ascetic_ddd_scheduler::journal::{self, Action, FaultClass, Line};
 use ascetic_ddd_scheduler::report::{Report, report};
 use fixture::*;
@@ -53,8 +55,13 @@ fn header_of(wire: &Wire, name: &str) -> Option<Vec<u8>> {
 
 /// The stand: a channel's topic its name prefixed; the observed channel `c`;
 /// a message's correlation in a clear header; a fact its event's header and
-/// its correlation — a message headed `fail` undecodable.
-struct Stand;
+/// its correlation — a message headed `fail` undecodable; `gates` gates of
+/// its own, each asking counted.
+#[derive(Default)]
+struct Stand {
+    gates: usize,
+    asked: Arc<Mutex<BTreeMap<usize, u32>>>,
+}
 
 impl BusStand for Stand {
     fn topic(&self, channel: &str) -> Result<String, String> {
@@ -90,6 +97,15 @@ impl BusStand for Stand {
         }
         Ok(())
     }
+
+    fn gate(
+        &self,
+        i: usize,
+        _: Opening<'_>,
+    ) -> impl Future<Output = Option<Result<String, Refused>>> + Send {
+        *self.asked.lock().unwrap().entry(i).or_insert(0) += 1;
+        std::future::ready((i < self.gates).then(|| Ok(format!("stand.g{i}"))))
+    }
 }
 
 /// A fact of event `e` with `correlation`, as the system would publish it on
@@ -117,6 +133,10 @@ struct Scripted {
     echo: Option<u64>,
     unbidden: Vec<(u64, Wire)>,
     unpositioned: bool,
+    /// The producer's answer before T0: ready, or not.
+    unready: Option<Unready>,
+    /// The topics it was made ready on, each time.
+    readied: Arc<Mutex<Vec<Vec<String>>>>,
     /// When the reader fails after it was positioned, if it does.
     fails: Option<u64>,
     readers: Readers,
@@ -130,6 +150,8 @@ impl Scripted {
             echo: Some(2_000),
             unbidden: vec![],
             unpositioned: false,
+            unready: None,
+            readied: Arc::new(Mutex::new(Vec::new())),
             fails: None,
             readers: Arc::new(Mutex::new(Vec::new())),
         }
@@ -174,12 +196,22 @@ impl Broker for Scripted {
         }
     }
 
+    fn ready(
+        &self,
+        topics: Vec<String>,
+        _: Deadline,
+    ) -> impl Future<Output = Result<(), Unready>> + Send {
+        self.readied.lock().unwrap().push(topics);
+        std::future::ready(self.unready.clone().map_or(Ok(()), Err))
+    }
+
     fn read(
         &self,
         topics: Vec<String>,
         seen: Seen,
         failed: Failed,
-    ) -> impl Future<Output = Result<(), String>> + Send {
+        _: Deadline,
+    ) -> impl Future<Output = Result<(), Unready>> + Send {
         if let Some(at) = self.fails {
             let clock = self.clock.clone();
             tokio::spawn(async move {
@@ -188,7 +220,12 @@ impl Broker for Scripted {
             });
         }
         let positioned = if self.unpositioned {
-            Err("no partition".to_owned())
+            Err(Unready {
+                topic: Some(0),
+                partition: Some(0),
+                kind: Unreadiness::Leaderless,
+                why: "no leader".to_owned(),
+            })
         } else {
             self.readers.lock().unwrap().push((topics, seen));
             for (at, wire) in &self.unbidden {
@@ -229,13 +266,24 @@ fn plan() -> (Record, Record) {
     (cause, watch)
 }
 
-/// The plan run over `broker`, its reader positioned first: the run, or the
-/// gate's refusal.
+/// The plan run over `broker`, the carrier's gates passed first — the
+/// producer made ready, the reader positioned —: the run, or the gate's
+/// refusal.
 fn ran(
     records: Vec<Record>,
     config: Config,
     broker: impl FnOnce(Arc<VirtualClock>) -> Scripted,
 ) -> Result<Ran<Vec<Line>>, String> {
+    ran_on(records, config, Stand::default(), broker).map(|(ran, _)| ran)
+}
+
+/// [`ran`] over `stand`: the run and the gates passed, or the refusal.
+fn ran_on(
+    records: Vec<Record>,
+    config: Config,
+    stand: Stand,
+    broker: impl FnOnce(Arc<VirtualClock>) -> Scripted,
+) -> Result<(Ran<Vec<Line>>, Vec<String>), String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -244,7 +292,7 @@ fn ran(
         let clock = Arc::new(VirtualClock::start(0));
         let header = Arc::new(bus_header());
         let carrier = Arc::new(
-            BusCarrier::new(header.clone(), Stand, broker(clock.clone()), config).unwrap(),
+            BusCarrier::new(header.clone(), stand, broker(clock.clone()), config).unwrap(),
         );
         let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 1_024);
         let admitted = admitted(
@@ -258,19 +306,24 @@ fn ran(
         let opening = Opening {
             header: &header,
             namespace: NAMESPACE,
+            bound: 1_000_000,
         };
-        match Carrier::<VirtualClock>::gate(&*carrier, 0, opening).await {
-            Some(Ok(gate)) => assert_eq!(gate, "bus.positioned"),
-            Some(Err(refused)) => return Err(refused.gate),
-            None => panic!("no reader's gate"),
+        let mut passed = Vec::new();
+        for i in 0..64 {
+            match Carrier::<VirtualClock>::gate(&*carrier, i, opening).await {
+                Some(Ok(gate)) => passed.push(gate),
+                Some(Err(refused)) => return Err(refused.gate),
+                None => break,
+            }
         }
-        clock
+        let ran = clock
             .within(run(
                 Ready::assumed(admitted, clock.clone(), Lines::new(), NAMESPACE),
                 Records::new(records.into_iter()),
             ))
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        Ok((ran, passed))
     })
 }
 
@@ -475,7 +528,64 @@ fn an_unpositioned_reader_refuses_the_run_before_t0() {
         unpositioned: true,
         ..Scripted::new(clock)
     });
-    assert_eq!(refused.err().as_deref(), Some("bus.positioned"));
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("bus.positioned.t0.p0.leaderless")
+    );
+}
+
+/// The stand's gates first, each asked once and none after its first none;
+/// then the carrier's own, the producer made ready on every channel's topic,
+/// the reader positioned last.
+#[test]
+fn the_stand_s_gates_come_first_each_asked_once() {
+    let (cause, watch) = plan();
+    let asked = Arc::new(Mutex::new(BTreeMap::new()));
+    let readied = Arc::new(Mutex::new(Vec::new()));
+    let stand = Stand {
+        gates: 2,
+        asked: asked.clone(),
+    };
+    let r = readied.clone();
+    let (ran, passed) = ran_on(vec![cause, watch], config(), stand, move |clock| Scripted {
+        readied: r,
+        ..Scripted::new(clock)
+    })
+    .unwrap();
+    assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
+    assert_eq!(
+        passed,
+        ["stand.g0", "stand.g1", "bus.producing", "bus.positioned"]
+    );
+    assert_eq!(
+        *asked.lock().unwrap(),
+        BTreeMap::from([(0, 1), (1, 1), (2, 1)])
+    );
+    assert_eq!(
+        *readied.lock().unwrap(),
+        [vec!["t.c".to_owned(), "t.device.lifecycle".to_owned()]]
+    );
+}
+
+/// A producer not ready refuses the run before T0, its code naming the topic
+/// and the kind; the reader is never positioned.
+#[test]
+fn an_unready_producer_refuses_the_run_before_t0() {
+    let (cause, watch) = plan();
+    let readers: Readers = Arc::new(Mutex::new(Vec::new()));
+    let r = readers.clone();
+    let refused = ran(vec![cause, watch], config(), move |clock| Scripted {
+        unready: Some(Unready {
+            topic: Some(1),
+            partition: None,
+            kind: Unreadiness::Absent,
+            why: "not on the broker".to_owned(),
+        }),
+        readers: r,
+        ..Scripted::new(clock)
+    });
+    assert_eq!(refused.err().as_deref(), Some("bus.producing.t1.absent"));
+    assert!(readers.lock().unwrap().is_empty());
 }
 
 /// The carrier carries a log of the bus alone: one with REST operations is
@@ -491,15 +601,20 @@ fn a_log_with_rest_operations_is_refused() {
         let header = Arc::new(header());
         let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
             header.clone(),
-            Stand,
+            Stand::default(),
             Scripted::new(clock.clone()),
             config(),
         )
         .unwrap();
         assert!(Carrier::<VirtualClock>::carries(&carrier, &header).is_err());
         let bus = Arc::new(bus_header());
-        let carrier: BusCarrier<VirtualClock, _, _> =
-            BusCarrier::new(bus.clone(), Stand, Scripted::new(clock), config()).unwrap();
+        let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
+            bus.clone(),
+            Stand::default(),
+            Scripted::new(clock),
+            config(),
+        )
+        .unwrap();
         assert!(Carrier::<VirtualClock>::carries(&carrier, &bus).is_ok());
     });
 }

@@ -4,8 +4,11 @@
 //! - The host's [`BusStand`]: a channel's topic; a message, its holes filled
 //!   by the library, enveloped and sealed as the stand's bus takes it; a
 //!   message read, decoded to the facts it is.
-//! - The library's [`Broker`]: a publish acknowledged or refused; a reader
-//!   positioned at the end of its topics before T0, no group's offsets.
+//! - The library's [`Broker`]: a publish acknowledged or refused; a
+//!   producer made ready before T0 — every topic's leaders known and their
+//!   connections up —, so that a run's first publishes measure nothing its
+//!   client builds lazily; a reader positioned at the end of its topics
+//!   before T0, no group's offsets.
 //! - [`BusCarrier`]: a bus step is one attempt — sent at its enqueue, ended
 //!   at its acknowledgement, never resent; an observation is armed under its
 //!   key in the facts' table ([`crate::facts`]) and ended by its fact on the
@@ -17,6 +20,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::Poll;
+use std::time::Duration;
 
 use ascetic_ddd_command_log::fills::Fills;
 use ascetic_ddd_command_log::record::{Action, Bus, Header, Name, Observe, Probe, Record, Value};
@@ -25,7 +29,7 @@ use ascetic_ddd_command_log::validate::Peaks;
 use ascetic_ddd_scheduler::machine::{Judgement, Seen as Saw};
 
 use crate::carrier::{AttemptCosts, Carrier, Needs, SourceCosts, StatedBy, Unprobed, Unstated};
-use crate::clock::Clock;
+use crate::clock::{Clock, Deadline};
 use crate::facts::Facts;
 use crate::stamps::{Attempt, Started};
 use crate::stand::{GateBytes, Opening, Refused};
@@ -75,6 +79,84 @@ pub enum Refusal {
     Fatal(String),
 }
 
+/// Why a broker's client is not ready before T0 (ADR-0047 decision 25, K3h):
+/// the gate's refusal, its code `<gate>.t<topic>[.p<partition>].<kind>`
+/// journaled, its why the caller's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unready {
+    /// The topic, by its index in the topics asked for; none for the
+    /// harness's own failure.
+    pub topic: Option<usize>,
+    /// The partition, when one is.
+    pub partition: Option<i32>,
+    /// What kind.
+    pub kind: Unreadiness,
+    /// Why, never journaled.
+    pub why: String,
+}
+
+/// What kind of not ready.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadiness {
+    /// No broker answered: down, unreachable, or the client never
+    /// authenticated.
+    Unreachable,
+    /// The principal may not describe the topic — or it is absent: a broker
+    /// answers both alike to one that may not.
+    Denied,
+    /// The topic is not on the broker.
+    Absent,
+    /// A partition has no leader, or its leader did not yet serve it.
+    Leaderless,
+    /// The broker refused the topic's name.
+    Invalid,
+    /// The gate was gone before an answer.
+    Unanswered,
+    /// The harness's own: its thread, its client.
+    Harness,
+}
+
+impl Unreadiness {
+    /// Its part of a code.
+    pub fn name(self) -> &'static str {
+        match self {
+            Unreadiness::Unreachable => "unreachable",
+            Unreadiness::Denied => "denied",
+            Unreadiness::Absent => "absent",
+            Unreadiness::Leaderless => "leaderless",
+            Unreadiness::Invalid => "invalid",
+            Unreadiness::Unanswered => "unanswered",
+            Unreadiness::Harness => "harness",
+        }
+    }
+}
+
+impl Unready {
+    /// The harness's own failure.
+    pub fn harness(why: impl Into<String>) -> Unready {
+        Unready {
+            topic: None,
+            partition: None,
+            kind: Unreadiness::Harness,
+            why: why.into(),
+        }
+    }
+
+    /// Its code under `gate`: `<gate>[.t<topic>][.p<partition>].<kind>`.
+    pub fn code(&self, gate: &str) -> String {
+        let mut code = gate.to_owned();
+        if let Some(t) = self.topic {
+            code.push_str(&format!(".t{t}"));
+        }
+        if let Some(p) = self.partition {
+            code.push_str(&format!(".p{p}"));
+        }
+        code.push('.');
+        code.push_str(self.kind.name());
+        code
+    }
+}
+
 /// The stand's bus, as its host knows it (ADR-0047 decision 25).
 pub trait BusStand: Send + Sync + 'static {
     /// The topic of `channel`, one of the header's channels.
@@ -96,8 +178,9 @@ pub trait BusStand: Send + Sync + 'static {
     /// observation names. An error is the harness's fault.
     fn facts(&self, channel: &str, wire: &Wire, out: &mut Vec<Fact>) -> Result<(), String>;
 
-    /// Its gate `i` before T0, after the reader's: a Tenant's keys warmed,
-    /// say. None by default.
+    /// Its gate `i` before T0, before the carrier's own — the producer made
+    /// ready, the reader positioned, last: a Tenant's keys warmed, say. Asked
+    /// once each, in turn, until its first none. None by default.
     fn gate(
         &self,
         i: usize,
@@ -135,16 +218,27 @@ pub trait Broker: Send + Sync + 'static {
         wire: Wire,
     ) -> impl Future<Output = Result<(), Refusal>> + Send + 'static;
 
+    /// The producer ready to publish on `topics` by `deadline`: built now
+    /// whatever its first publish to each would build — every partition's
+    /// leader known, its connection up —, producing nothing; or why not,
+    /// tried again until the deadline unless it cannot change.
+    fn ready(
+        &self,
+        topics: Vec<String>,
+        deadline: Deadline,
+    ) -> impl Future<Output = Result<(), Unready>> + Send;
+
     /// A reader of every partition of `topics`, positioned at their ends as
     /// read now — explicit offsets, nothing committed: ready once
-    /// positioned; then `seen` with each message read, until its reading is
-    /// dropped, or `failed` once if it fails.
+    /// positioned, by `deadline`; then `seen` with each message read, until
+    /// its reading is dropped, or `failed` once if it fails.
     fn read(
         &self,
         topics: Vec<String>,
         seen: Seen,
         failed: Failed,
-    ) -> impl Future<Output = Result<Self::Reading, String>> + Send;
+        deadline: Deadline,
+    ) -> impl Future<Output = Result<Self::Reading, Unready>> + Send;
 }
 
 /// The bus carrier's settings.
@@ -211,6 +305,12 @@ struct Inner<C: Clock, S, B: Broker> {
     topics: BTreeMap<String, String>,
     channels: BTreeMap<String, String>,
     observed: Vec<String>,
+    /// Every channel's topic, in the header's order: what the producer is
+    /// made ready on — a channel the plan publishes on may be observed too.
+    all: Vec<String>,
+    /// The first of the carrier's gate indices that is no longer its
+    /// stand's: learned from the stand's first none.
+    stand_end: Mutex<Option<usize>>,
     table: Mutex<Facts<Key, Attempt<C>>>,
     started: OnceLock<Started<C>>,
     early: Mutex<Early>,
@@ -238,6 +338,11 @@ impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
         if let Some(c) = observed.iter().find(|c| !topics.contains_key(*c)) {
             return Err(format!("observed channel {c} is not in the header's table"));
         }
+        let all = header
+            .channels
+            .iter()
+            .filter_map(|c| topics.get(&c.name).cloned())
+            .collect();
         let table = Mutex::new(Facts::new(config.hold, config.held));
         Ok(BusCarrier {
             inner: Arc::new(Inner {
@@ -248,6 +353,8 @@ impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
                 topics,
                 channels,
                 observed,
+                all,
+                stand_end: Mutex::new(None),
                 table,
                 started: OnceLock::new(),
                 early: Mutex::new(Early::default()),
@@ -351,27 +458,62 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
         async move { inner.carry(attempt).await }
     }
 
-    /// Gate 0 the reader's, `bus.positioned`: every observed topic's
-    /// partitions at their ends before T0. Then the stand's.
+    /// The stand's gates first, each asked once; then the carrier's own,
+    /// last, so that what they build is fresh at T0 and the reader keeps
+    /// only what comes after them: `bus.producing`, the producer made ready
+    /// on every channel's topic; `bus.positioned`, every observed topic's
+    /// partitions at their ends. Each keeps its client's calls within nine
+    /// tenths of the opening's bound, counted from its own start, so that
+    /// its refusal names it before the stages' would.
     fn gate(
         &self,
         i: usize,
         opening: Opening<'_>,
     ) -> impl Future<Output = Option<Result<String, Refused>>> + Send {
-        let stand = (i > 0).then(|| self.inner.stand.gate(i - 1, opening));
+        let end = *lock(&self.inner.stand_end);
+        let stand = match end {
+            Some(e) if i >= e => None,
+            _ => Some(self.inner.stand.gate(i, opening)),
+        };
         let inner = self.inner.clone();
+        let within = Duration::from_micros(opening.bound - opening.bound / 10);
         async move {
-            match stand {
-                Some(gate) => gate.await,
-                None => Some(inner.position().await),
+            let deadline = Deadline::after(within);
+            let end = match stand {
+                Some(gate) => match gate.await {
+                    Some(answer) => return Some(answer),
+                    None => {
+                        *lock(&inner.stand_end) = Some(i);
+                        i
+                    }
+                },
+                None => end.unwrap_or(i),
+            };
+            match i.checked_sub(end) {
+                Some(0) => Some(inner.ready(deadline).await),
+                Some(1) => Some(inner.position(deadline).await),
+                _ => None,
             }
         }
     }
 }
 
 impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
+    /// The producer made ready on every channel's topic.
+    async fn ready(&self, deadline: Deadline) -> Result<String, Refused> {
+        const GATE: &str = "bus.producing";
+        match self.broker.ready(self.all.clone(), deadline).await {
+            Ok(()) => Ok(GATE.to_owned()),
+            Err(unready) => Err(Refused {
+                gate: unready.code(GATE),
+                why: unready.why,
+            }),
+        }
+    }
+
     /// The reader positioned on the observed channels' topics.
-    async fn position(self: Arc<Self>) -> Result<String, Refused> {
+    async fn position(self: Arc<Self>, deadline: Deadline) -> Result<String, Refused> {
+        const GATE: &str = "bus.positioned";
         let topics: Vec<String> = self
             .observed
             .iter()
@@ -381,14 +523,14 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
         let seen: Seen = Box::new(move |topic: &str, wire: Wire| inner.read(topic, wire));
         let inner = self.clone();
         let failed: Failed = Box::new(move |why: String| inner.failed(why));
-        match self.broker.read(topics, seen, failed).await {
+        match self.broker.read(topics, seen, failed, deadline).await {
             Ok(reading) => {
                 *lock(&self.reading) = Some(reading);
-                Ok("bus.positioned".to_owned())
+                Ok(GATE.to_owned())
             }
-            Err(why) => Err(Refused {
-                gate: "bus.positioned".to_owned(),
-                why,
+            Err(unready) => Err(Refused {
+                gate: unready.code(GATE),
+                why: unready.why,
             }),
         }
     }
