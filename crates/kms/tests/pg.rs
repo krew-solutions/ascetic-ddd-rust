@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ascetic_ddd_kms::{
-    Algorithm, Class, Error, KekOptions, Key, KeyCustody, KeyManagementService,
-    PgKeyManagementService, WrappedKey,
+    Algorithm, Class, Error, KekOptions, Key, KeyCustody, KeyKind, KeyManagementService,
+    KeyVersionsService, PgKeyManagementService, WrappedKey,
 };
 use ascetic_ddd_session::pg::Identifier;
 use ascetic_ddd_session::pg::deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
@@ -617,4 +617,47 @@ fn the_released_migrations_keep_their_checksums() {
             ),
         ]
     );
+}
+
+/// A version's making is the statement's clock under the tenant's lock, not
+/// its transaction's start: a transaction begun before a concurrent rotation
+/// committed, rotating after it, still makes the later version later, so the
+/// makings ascend with the versions (seedwork ADR-0050). Under
+/// `DEFAULT CURRENT_TIMESTAMP` the earlier transaction's version 3 would be
+/// made before version 2.
+#[tokio::test]
+#[ignore = "needs a live PostgreSQL"]
+async fn the_makings_ascend_when_an_earlier_transaction_rotates_later() {
+    let f = fixture("makings_ascend").await;
+    f.atomic(|tx, kms| async move { kms.create_kek(&tx, "1", &KekOptions::default()).await })
+        .await
+        .unwrap();
+    let (began, rotated) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let earlier = {
+        let (began, rotated) = (Arc::clone(&began), Arc::clone(&rotated));
+        f.atomic(|tx, kms| async move {
+            // The transaction's start is fixed by its first statement.
+            tx.connection().execute("SELECT 1", &[]).await?;
+            began.notify_one();
+            rotated.notified().await;
+            kms.rotate_kek(&tx, "1").await
+        })
+    };
+    let later = async {
+        began.notified().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let version = f
+            .atomic(|tx, kms| async move { kms.rotate_kek(&tx, "1").await })
+            .await;
+        rotated.notify_one();
+        version
+    };
+    let (earlier, later) = tokio::join!(earlier, later);
+    assert_eq!((later.unwrap(), earlier.unwrap()), (2, 3));
+    let versions = f
+        .atomic(|tx, kms| async move { kms.key_versions(&tx, "1", KeyKind::Kek).await })
+        .await
+        .unwrap();
+    assert_eq!((versions.oldest(), versions.latest()), (1, 3));
+    assert!(versions.ordered(), "{versions:?}");
 }

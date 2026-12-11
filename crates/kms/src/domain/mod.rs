@@ -24,6 +24,7 @@
 mod cipher;
 mod kek;
 mod key;
+mod key_versions;
 mod mac_key;
 mod master_key;
 mod public_keyring;
@@ -33,6 +34,7 @@ mod signing_key;
 pub use self::cipher::{Aes256Gcm, Algorithm, Cipher};
 pub use self::kek::Kek;
 pub use self::key::{Key, VERSION_SIZE, WrappedKey};
+pub use self::key_versions::KeyVersions;
 pub use self::mac_key::MacKey;
 pub use self::master_key::{MASTER_KEY_VERSION, MasterKey};
 pub use self::public_keyring::PublicKeyring;

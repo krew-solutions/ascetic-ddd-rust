@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use ascetic_ddd_session::Session;
 
-use crate::domain::{Key, KeyLabel, Mac, PublicKeyring, Signature, SignatureAlgorithm};
+use crate::domain::{
+    Key, KeyLabel, KeyVersions, Mac, PublicKeyring, Signature, SignatureAlgorithm,
+};
 use crate::error::Error;
 
 /// Envelope encryption for one tenant at a time: data-encryption keys are
@@ -399,9 +401,11 @@ pub trait MacKeyCustody<S: Session>: Send + Sync {
     ) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
-/// Which of a tenant's keys a fact is read of (ADR-0049): its KEK, as the
-/// service is built — its mount, derived or not — its signing key of an
-/// algorithm, or its MAC key for a purpose.
+/// Which of a tenant's keys a fact is read of (ADR-0049): its KEK on the
+/// service's mount, its signing key of an algorithm, or its MAC key for a
+/// purpose. What is expected of it — its form — is the service's (ADR-0050):
+/// a signing key the algorithm's type, a MAC key `hmac`, a KEK the service's
+/// type and the derivation its instance declares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KeyKind<'a> {
@@ -411,6 +415,40 @@ pub enum KeyKind<'a> {
     Signing(SignatureAlgorithm),
     /// The tenant's MAC key for the purpose.
     Mac(&'a KeyLabel),
+}
+
+/// A key's form as the KMS names it (ADR-0050): its type and whether it
+/// derives a key per context. A read holds a key to the form its kind asks,
+/// and refuses another with [`Error::Conflict`] carrying both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KeyForm {
+    /// The type, as the KMS names it: `aes256-gcm96`, `ecdsa-p256`,
+    /// `ed25519`, `hmac`, or one this library does not make.
+    pub key_type: String,
+    /// Whether the key derives a key per context.
+    pub derived: bool,
+}
+
+impl KeyForm {
+    /// The form of a key of `key_type`, derived or not.
+    #[must_use]
+    pub fn new(key_type: impl Into<String>, derived: bool) -> Self {
+        Self {
+            key_type: key_type.into(),
+            derived,
+        }
+    }
+}
+
+impl std::fmt::Display for KeyForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.derived {
+            write!(f, "derived {} key", self.key_type)
+        } else {
+            write!(f, "{} key", self.key_type)
+        }
+    }
 }
 
 /// What the KMS tells of a tenant's key, as facts (ADR-0049): the library
@@ -522,11 +560,35 @@ pub trait KeyFactsService<S: Session>: Send + Sync {
     /// [`Error::MacKeyNotFound`] when the tenant has no such key;
     /// [`Error::Malformed`] when the KMS's answer lacks a fact it must carry
     /// (a Vault below 1.11 answers no `imported_key`): never read as
-    /// "not extractable".
+    /// "not extractable"; [`Error::Conflict`] when the name holds a key of
+    /// another form than `kind` asks, carrying what the read found
+    /// (ADR-0050).
     fn key_facts(
         &self,
         session: &S,
         tenant_id: &str,
         kind: KeyKind<'_>,
     ) -> impl Future<Output = Result<KeyFacts, Error>> + Send;
+}
+
+/// The versions a tenant's key serves, each with its making (ADR-0050): a
+/// read, which makes no key and needs no right but `read` on the key. A port
+/// of its own, as [`KeyFactsService`] is, so that a host's doubles of the
+/// other ports are untouched.
+pub trait KeyVersionsService<S: Session>: Send + Sync {
+    /// The versions the tenant's key of `kind` serves, from its floor to its
+    /// latest, with the time the KMS recorded each was made.
+    ///
+    /// # Errors
+    /// The kind's not-found error when the tenant has no such key;
+    /// [`Error::Conflict`] when the name holds a key of another form;
+    /// [`Error::Malformed`] when a version served has no making or the
+    /// answer has no floor; [`Error::Unsupported`] for a kind whose versions
+    /// the adapter does not read.
+    fn key_versions(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> impl Future<Output = Result<KeyVersions, Error>> + Send;
 }

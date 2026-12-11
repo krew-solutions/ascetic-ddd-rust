@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex};
 
 use ascetic_ddd_kms::vault::{VaultRequest, VaultResponse, VaultTransport};
 use ascetic_ddd_kms::{
-    BoxError, Error, KekOptions, Key, KeyCustody, KeyLabel, KeyManagementService, KeyOptions,
-    MacKeyCustody, SignatureAlgorithm, SigningKeyCustody, VaultTransitService,
+    BoxError, Error, KekOptions, Key, KeyCustody, KeyFactsService, KeyKind, KeyLabel,
+    KeyManagementService, KeyOptions, KeyVersionsService, MacKeyCustody, SignatureAlgorithm,
+    SigningKeyCustody, VaultTransitService,
 };
 use ascetic_ddd_session::rest::RestSession;
 use ascetic_ddd_session::{RestSessionPool, Session, SessionPool};
@@ -148,7 +149,9 @@ async fn no_request_of_the_library_carries_a_flag_or_a_parameter_beyond_the_tabl
     let ed25519 = SignatureAlgorithm::Ed25519;
     with(
         &transport,
-        VaultTransitService::new("http://vault", "t"),
+        // A custodian built without a context, its KEKs declared derived
+        // (seedwork ADR-0050).
+        VaultTransitService::new("http://vault", "t").with_derived_keks(true),
         |tx, kms| async move {
             // Custody: every making, rotation, retirement and deletion.
             kms.create_kek(&tx, "t", &kek).await?;
@@ -226,4 +229,39 @@ async fn no_request_of_the_library_carries_a_flag_or_a_parameter_beyond_the_tabl
         seen["POST keys/{n}/config"].contains("deletion_allowed"),
         "{seen:?}"
     );
+}
+
+/// The reads of a key — its facts and its versions, of every kind — ask
+/// `GET keys/{n}` and nothing else: a service whose `create` and `update`
+/// the host withdraws keeps them (seedwork ADR-0050).
+#[tokio::test]
+async fn the_reads_of_a_key_ask_nothing_but_its_read() {
+    let transport = Arc::new(Permissive::default());
+    let label = KeyLabel::new("refresh").unwrap();
+    with(
+        &transport,
+        VaultTransitService::new("http://vault", "t").managed_keys(),
+        |tx, kms| async move {
+            let _ = kms.key_facts(&tx, "t", KeyKind::Kek).await;
+            let _ = kms
+                .key_facts(&tx, "t", KeyKind::Signing(SignatureAlgorithm::Ed25519))
+                .await;
+            let _ = kms.key_facts(&tx, "t", KeyKind::Mac(&label)).await;
+            let _ = kms.key_versions(&tx, "t", KeyKind::Kek).await;
+            let _ = kms.key_versions(&tx, "t", KeyKind::Mac(&label)).await;
+            Ok(())
+        },
+    )
+    .await
+    .unwrap();
+    let asked = transport.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 5, "{asked:?}");
+    for (method, path, body) in &asked {
+        assert_eq!(
+            (method.as_str(), template(path).as_str()),
+            ("GET", "keys/{n}"),
+            "{path}"
+        );
+        assert!(body.is_none(), "{method} {path}: {body:?}");
+    }
 }

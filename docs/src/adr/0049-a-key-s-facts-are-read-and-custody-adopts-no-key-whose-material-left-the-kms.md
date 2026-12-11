@@ -123,12 +123,15 @@ What was measured, alike on both products unless noted:
 |---|---|---|
 | Evidence of whose material an imported key is (a registered public key, a challenge), and a key epoch in a key's name so that a refused key can be replaced | the host's BYOK | a custody test planting a foreign imported key |
 | What `KeyFacts` answers for Vault Enterprise's managed (HSM) keys | the first deployment on Vault Enterprise | a live read on that product |
-| A live test on both products planting an exportable, a restored and an imported key under root | the next change of this crate's live tests | the planted keys refused, live |
 
 ## References
 
 - ADR-0020 (custody), ADR-0039 (dek's pacing), ADR-0040, ADR-0046, ADR-0048; the host's ADR-0114.
 
 ## Change Log
+
+- **2026-12-12:** § Owed row 3, the live planting test, closed by ADR-0050 (`tests/vault_facts_live.rs`, both products).
+  Decision 1 is revised by ADR-0050 for a key's form: a read refuses a key of another form than its kind asks, carrying
+  what it found; the material it reports stays a fact, never a verdict.
 
 - **2026-12-01:** proposed and built.

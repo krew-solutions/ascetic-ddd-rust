@@ -26,8 +26,8 @@ use crate::domain::{
 };
 use crate::error::Error;
 use crate::port::{
-    KeyFacts, KeyFactsService, KeyKind, KeyOptions, KmsFacts, MacKeyCustody, MacService, Material,
-    PublicKeyService, SigningKeyCustody, SigningService,
+    KeyFacts, KeyFactsService, KeyForm, KeyKind, KeyOptions, KmsFacts, MacKeyCustody, MacService,
+    Material, PublicKeyService, SigningKeyCustody, SigningService,
 };
 
 /// Signing keyrings by tenant and algorithm: the versions that serve, by
@@ -103,7 +103,20 @@ pub struct InMemoryKeys {
     /// What a test plants as the KMS's word on a key (ADR-0049), by the
     /// key: the kind's name and the tenant.
     planted: Mutex<HashMap<(String, String), KmsFacts>>,
+    /// The form a test plants under a key's name in place of the one its
+    /// kind asks (ADR-0050), by the key.
+    forms: Mutex<HashMap<(String, String), KeyForm>>,
     admits_imported_keys: bool,
+}
+
+/// The form this adapter holds a key of `kind` to: the algorithm's name for
+/// a signing key, `hmac` for a MAC key, neither derived.
+fn form_asked(kind: KeyKind<'_>) -> Option<KeyForm> {
+    match kind {
+        KeyKind::Signing(algorithm) => Some(KeyForm::new(algorithm.as_str(), false)),
+        KeyKind::Mac(_) => Some(KeyForm::new("hmac", false)),
+        _ => None,
+    }
 }
 
 /// A key's name in the planted facts: its kind and purpose.
@@ -187,9 +200,60 @@ impl InMemoryKeys {
             .insert((tenant_id.to_owned(), name), facts);
     }
 
-    /// Custody's adoption of a key planted (ADR-0049): refused, as the
-    /// Vault adapter refuses it, when its material is or was outside.
+    /// Plants `found` as the form the KMS holds under the tenant's key of
+    /// `kind` (ADR-0050), the key made if it is not there: the facts' read
+    /// and custody's adoption then answer [`Error::Conflict`] with it and
+    /// the material planted, as the Vault adapter does for a key replaced
+    /// under its name by another type. A KEK is not this adapter's.
+    pub fn plant_another_form(&self, tenant_id: &str, kind: KeyKind<'_>, found: KeyForm) {
+        let Some(name) = planted_name(kind) else {
+            return;
+        };
+        let facts = self
+            .planted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(tenant_id.to_owned(), name.clone()))
+            .copied()
+            .unwrap_or_else(KmsFacts::made_here);
+        self.plant_facts(tenant_id, kind, facts);
+        self.forms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((tenant_id.to_owned(), name), found);
+    }
+
+    /// The key held to its kind's form (ADR-0050): a form planted in its
+    /// place is [`Error::Conflict`] carrying the material planted.
+    fn held_to_form(&self, tenant_id: &str, kind: KeyKind<'_>) -> Result<(), Error> {
+        let (Some(name), Some(asked)) = (planted_name(kind), form_asked(kind)) else {
+            return Ok(());
+        };
+        let key = (tenant_id.to_owned(), name);
+        let Some(found) = self
+            .forms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let material = self
+            .planted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .copied()
+            .map_or(Material::Process, Material::Kms);
+        Err(Error::conflict(tenant_id, found, asked, Some(material)))
+    }
+
+    /// Custody's adoption of a key planted (ADR-0049, ADR-0050): refused, as
+    /// the Vault adapter refuses it, when its form is another — the form
+    /// first — or its material is or was outside.
     fn adoptable(&self, tenant_id: &str, kind: KeyKind<'_>) -> Result<(), Error> {
+        self.held_to_form(tenant_id, kind)?;
         let facts = planted_name(kind).and_then(|name| {
             self.planted
                 .lock()
@@ -443,6 +507,7 @@ impl<S: Session> KeyFactsService<S> for InMemoryKeys {
                 })?,
             _ => return Err(Error::Unsupported("a KEK's facts in memory")),
         };
+        self.held_to_form(tenant_id, kind)?;
         let planted = planted_name(kind).and_then(|name| {
             self.planted
                 .lock()

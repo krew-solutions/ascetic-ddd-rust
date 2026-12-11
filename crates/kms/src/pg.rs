@@ -50,13 +50,14 @@ use ascetic_ddd_session::{Session, SessionPool};
 use tokio_postgres::Row;
 
 use crate::domain::{
-    Algorithm, Kek, Key, KeyLabel, Mac, MacKey, MasterKey, PublicKeyring, Signature,
+    Algorithm, Kek, Key, KeyLabel, KeyVersions, Mac, MacKey, MasterKey, PublicKeyring, Signature,
     SignatureAlgorithm, SigningKey, WrappedKey,
 };
 use crate::error::Error;
 use crate::port::{
     KekOptions, KeyCustody, KeyFacts, KeyFactsService, KeyKind, KeyManagementService, KeyOptions,
-    MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody, SigningService,
+    KeyVersionsService, MacKeyCustody, MacService, Material, PublicKeyService, SigningKeyCustody,
+    SigningService,
 };
 
 /// The KEKs' table as created, `{table}` standing for its name.
@@ -447,8 +448,8 @@ impl PgKeyManagementService {
             .master_key(self.master_algorithm)?
             .wrap(&key.name(), key.private())?;
         let sql = format!(
-            "INSERT INTO {} (tenant_id, algorithm, key_version, encrypted_key, public_key, master_algorithm) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO {} (tenant_id, algorithm, key_version, encrypted_key, public_key, master_algorithm, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())",
             self.signing_table
         );
         session
@@ -560,8 +561,8 @@ impl PgKeyManagementService {
             .master_key(self.master_algorithm)?
             .wrap(&key.name(), key.key())?;
         let sql = format!(
-            "INSERT INTO {} (tenant_id, purpose, key_version, encrypted_key, master_algorithm) \
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO {} (tenant_id, purpose, key_version, encrypted_key, master_algorithm, created_at) \
+             VALUES ($1, $2, $3, $4, $5, clock_timestamp())",
             self.mac_table
         );
         session
@@ -731,8 +732,8 @@ impl PgKeyManagementService {
         S: Session + PgAccess + Sync,
     {
         let sql = format!(
-            "INSERT INTO {} (tenant_id, key_version, encrypted_key, master_algorithm, key_algorithm) \
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO {} (tenant_id, key_version, encrypted_key, master_algorithm, key_algorithm, created_at) \
+             VALUES ($1, $2, $3, $4, $5, clock_timestamp())",
             self.table
         );
         session
@@ -820,6 +821,82 @@ where
             latest_version: latest,
             material: Material::Process,
         })
+    }
+}
+
+impl<S> KeyVersionsService<S> for PgKeyManagementService
+where
+    S: Session + PgAccess + Sync,
+{
+    /// The rows of the tenant's key of `kind`, each made when its insert ran
+    /// — `clock_timestamp()` under the tenant's lock, so the makings ascend
+    /// with the versions (ADR-0050). A retired version's row is gone.
+    async fn key_versions(
+        &self,
+        session: &S,
+        tenant_id: &str,
+        kind: KeyKind<'_>,
+    ) -> Result<KeyVersions, Error> {
+        const MADE: &str =
+            "SELECT key_version, (extract(epoch FROM created_at) * 1000000)::bigint FROM";
+        let rows = match kind {
+            KeyKind::Kek => {
+                let sql = format!(
+                    "{MADE} {} WHERE tenant_id = $1 ORDER BY key_version",
+                    self.table
+                );
+                session.connection().query(&sql, &[&tenant_id]).await?
+            }
+            KeyKind::Signing(algorithm) => {
+                let sql = format!(
+                    "{MADE} {} WHERE tenant_id = $1 AND algorithm = $2 ORDER BY key_version",
+                    self.signing_table
+                );
+                session
+                    .connection()
+                    .query(&sql, &[&tenant_id, &algorithm.as_str()])
+                    .await?
+            }
+            KeyKind::Mac(purpose) => {
+                let sql = format!(
+                    "{MADE} {} WHERE tenant_id = $1 AND purpose = $2 ORDER BY key_version",
+                    self.mac_table
+                );
+                session
+                    .connection()
+                    .query(&sql, &[&tenant_id, &purpose.as_str()])
+                    .await?
+            }
+        };
+        if rows.is_empty() {
+            return Err(match kind {
+                KeyKind::Kek => Error::KekNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    key_version: None,
+                },
+                KeyKind::Signing(algorithm) => Error::SigningKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    algorithm,
+                },
+                KeyKind::Mac(purpose) => Error::MacKeyNotFound {
+                    tenant_id: tenant_id.to_owned(),
+                    purpose: purpose.as_str().to_owned(),
+                },
+            });
+        }
+        let made = rows
+            .iter()
+            .map(|row| {
+                let version = read_version(row.try_get::<_, i32>(0)?)?;
+                let micros = u64::try_from(row.try_get::<_, i64>(1)?)
+                    .map_err(|_| Error::Malformed("a version made before 1970".into()))?;
+                Ok((
+                    version,
+                    std::time::UNIX_EPOCH + std::time::Duration::from_micros(micros),
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        KeyVersions::new(made)
     }
 }
 

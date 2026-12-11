@@ -7,7 +7,7 @@ use std::time::Duration;
 use ascetic_ddd_session::SessionError;
 
 use crate::domain::SignatureAlgorithm;
-use crate::port::KmsFacts;
+use crate::port::{KeyForm, KmsFacts, Material};
 
 /// An error of a transport this crate does not know the inside of, boxed.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -65,15 +65,22 @@ pub enum Error {
     /// carry its version, a nonce and a tag; a key of the wrong length for
     /// its algorithm; a version that is not a count.
     Malformed(String),
-    /// The key exists with other options than the ones asked for — another
-    /// type under the name, derived where a plain one was asked, or the
-    /// reverse — and an option that is fixed at creation cannot be changed
-    /// on it.
+    /// The key under the name is of another form than the one asked for —
+    /// another type, derived where a plain one was asked, or the reverse —
+    /// and a form is fixed at creation (ADR-0020, ADR-0050). It carries what
+    /// the read found, the material included, so that a host judges the
+    /// material as it judges [`Error::NotAdoptable`]'s.
+    #[non_exhaustive]
     Conflict {
         /// The tenant whose key it is.
         tenant_id: String,
-        /// What differs.
-        detail: String,
+        /// The form the KMS holds under the name.
+        found: KeyForm,
+        /// The form asked for.
+        asked: KeyForm,
+        /// What the KMS said of the key's material; `None` when its read
+        /// lacked a flag (a Vault below 1.11).
+        material: Option<Material>,
     },
     /// The custodian found the key it was to make already there, and its
     /// material is or was outside the KMS: made exportable or backed up in
@@ -320,6 +327,23 @@ pub enum Class {
 }
 
 impl Error {
+    /// [`Error::Conflict`]: the key under the name is a `found`, a `asked`
+    /// was asked, its material as the read told it.
+    #[must_use]
+    pub fn conflict(
+        tenant_id: impl Into<String>,
+        found: KeyForm,
+        asked: KeyForm,
+        material: Option<Material>,
+    ) -> Self {
+        Error::Conflict {
+            tenant_id: tenant_id.into(),
+            found,
+            asked,
+            material,
+        }
+    }
+
     /// Whether this is a refusal of the caller's own credentials: a `403`
     /// under a token the KMS refused its own `lookup-self` — expired,
     /// revoked, unknown — or a login the KMS refused (seedwork ADR-0048).
@@ -453,8 +477,8 @@ impl fmt::Display for Error {
                 write!(f, "the signature is not the key's over these bytes")
             }
             Error::UnsupportedAlgorithm(name) => write!(f, "unsupported algorithm `{name}`"),
-            Error::Conflict { detail, .. } => {
-                write!(f, "the tenant's key exists otherwise: {detail}")
+            Error::Conflict { found, asked, .. } => {
+                write!(f, "the tenant's key is a {found}, a {asked} was asked")
             }
             Error::NotAdoptable { facts, .. } => {
                 let ways: Vec<&str> = [
@@ -594,10 +618,12 @@ mod tests {
                 tenant_id: tenant(),
                 purpose: "p".to_owned(),
             },
-            Error::Conflict {
-                tenant_id: tenant(),
-                detail: "x".to_owned(),
-            },
+            Error::conflict(
+                tenant(),
+                KeyForm::new("ed25519", false),
+                KeyForm::new("ecdsa-p256", false),
+                None,
+            ),
             Error::Forbidden {
                 tenant_id: tenant(),
                 operation: "datakey",
@@ -663,10 +689,12 @@ mod tests {
             (Error::UnsupportedAlgorithm("x".to_owned()), Class::Refused),
             (Error::Malformed("x".to_owned()), Class::Refused),
             (
-                Error::Conflict {
-                    tenant_id: tenant(),
-                    detail: "x".to_owned(),
-                },
+                Error::conflict(
+                    tenant(),
+                    KeyForm::new("ed25519", false),
+                    KeyForm::new("ecdsa-p256", false),
+                    None,
+                ),
                 Class::Refused,
             ),
             (
