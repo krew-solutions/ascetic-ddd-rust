@@ -187,7 +187,8 @@ Each part has a reason:
   and the credential would log in back to back.
 
 **`LoginPacing`** is checked when built: a zero cap, step, wait or timeout, or a floor below twice the timeout,
-would loop or stall the login. Its defaults are hypotheses until a deployment measures them:
+would loop or stall the login. Its defaults are hypotheses until a deployment measures them (the host's to
+measure, architecture-docs ADR-0113 § Owed):
 
 | Parameter | Default |
 |---|---|
@@ -348,10 +349,7 @@ What the host does with this, in its own records:
 | What | Trigger | Executor when built |
 |---|---|---|
 | A handler's use of the KMS as a bus `Dependency`, so that `Unauthenticated` holds rows instead of spending attempts | the host's M10 drill | the drill's leg: 0 rows parked in an hour's identity outage |
-| A `412` retried (Vault Enterprise's performance standbys) | Vault Enterprise in a deployment | a scripted `412` then `200` |
-| The operation transport rebuilt at a certificate's rotation (listener mTLS with SVIDs rotating each minute) | a deployment that requires client certificates at the KMS's listener | a transport whose certificate expires mid-run |
-| A namespace's prefix on the login and token paths, an additive field of `LoginParameters` | a customer's KMS under a namespace | a scripted URL test |
-| A revocation's lag on HA standbys, measured on OpenBao 2.7 Raft with three nodes | an HA deployment | the measurement, then `disable_standby_reads` pinned by the host's chart gate |
+| A KMS whose answering nodes do not all forward (ADR-0052): a read that confirms an absence by the writer's index (`X-Vault-Index`), the headers a `VaultResponse` needs for it, and the landing lookup retried on a `412` (server-side consistent tokens) rather than its token revoked | a customer's KMS that cannot meet ADR-0039 decision 8's precondition | a scripted stale `404` then an index-carrying read, never `Gone`; a transport test of the headers; a scripted `412` then `200` at the landing lookup, landing |
 
 ## References
 
@@ -360,6 +358,13 @@ What the host does with this, in its own records:
 - Vault API: `auth/token/lookup-self`, `auth/token/revoke-self`, `auth/approle`, `auth/jwt`.
 
 ## Change Log
+
+- **2026-12-12:** § Owed revised by ADR-0052. The `412` row and the headers folded into one row, "a KMS whose
+  answering nodes do not all forward", with an executor per part. The client certificate and the namespace rows
+  withdrawn: every request of the library goes through a client the host builds (the login's `Presented` client,
+  the credential's transport), so a client identity or an `X-Vault-Namespace` header is the host's, owed in its
+  ADR. The revocation's lag row withdrawn: the pin is the decision, held by the host, its HA leg the executor;
+  under it a revocation is immediate (a pinned standby forwards before it reads a token).
 
 - **2026-12-01:** § Owed row 1, the export flags, closed by ADR-0049: a key's facts read under the credential, and custody adopting no key whose material left the KMS.
 

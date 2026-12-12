@@ -91,8 +91,8 @@ renders the opening's families by channel, and pages on a sentinel read `Absent`
 | Row | Trigger | Owner |
 |---|---|---|
 | The inbox intake's tenant predicate: the tenant inside the host's admission (`admitting`'s closure taking it, so that every inbox must pass it), set aside as `Malformed`, never a new `Reason` | the first producer admitted to a host's channel outside its one sealing constructor | library, with the host |
-| Slices 2-4 (decisions 2-4) | the host's pin past `ea6a09e` | library |
-| A consumer's memory after 1,024 parked messages with 256 KiB `dek` headers, before and after decision 2's bound; Vault's statuses for collapsed paths and for `%2F` | slice 2 | host |
+| The host's adoption of slices 2-4: the kernel's sealing through `SealingOptions` with its tenant grammar, a `StageObserver` with the opening's families and their alerts | the host's pin past this branch's merge | host |
+| A consumer's memory after 1,024 parked messages with 256 KiB `dek` headers, before and after decision 2's bound; Vault's statuses for collapsed paths and for `%2F` | the host's adoption of slice 2 | host |
 
 ## References
 
@@ -100,6 +100,9 @@ ADR-0039 (the draw and the opening), ADR-0040 (`Unavailable`), ADR-0042 (the bre
 opening's dependency), ADR-0046 (no tenant in an error's words), ADR-0050 (`main` before this).
 
 ## Change Log
+
+- 2026-12-12 — § Owed: the slices, built on this branch, left it; the host's adoption stands in their place
+  (the host's audit of every KMS and DEK § Owed against the code).
 
 - 2026-12-12 — Proposed; slice 1 (decision 1) built with its executors, two mutations killed.
 - 2026-12-12 — Slice 2 (decision 2) built: `EnvelopeStage::with_tenants`, `any_tenant`, `WRAPPED_KEY_WIDTH`, one

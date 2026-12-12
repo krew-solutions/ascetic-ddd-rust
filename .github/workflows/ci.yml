@@ -76,7 +76,7 @@ jobs:
         # The KMS products the host runs, its default and its variant (the
         # host's ADR-0112 decision 8): a credential's login and the Transit
         # adapter are proved on each (ADR-0048).
-        kms: ["openbao/openbao:2.7.2", "hashicorp/vault:1.21.4"]
+        kms: ["openbao/openbao:2.7.3", "hashicorp/vault:1.21.4"]
     services:
       kms:
         image: ${{ matrix.kms }}

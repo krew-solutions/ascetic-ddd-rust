@@ -460,11 +460,14 @@ impl Error {
             Error::Migration(_) => Class::Moment,
             #[cfg(feature = "vault")]
             Error::Transport(_) => Class::Unavailable,
-            // 412: a node not yet consistent (Enterprise); 429: a quota;
-            // 5xx: sealed, failing over, overloaded.
+            // 307: a standby that cannot forward, the seconds of an election
+            // (a client that follows no redirect - seedwork ADR-0052); 412: a
+            // node not yet consistent (Enterprise); 429: a quota; 5xx:
+            // sealed, failing over, overloaded. Another 3xx is a proxy's,
+            // not a standby's: of the moment.
             #[cfg(feature = "vault")]
             Error::Vault {
-                status: 412 | 429 | 500..=599,
+                status: 307 | 412 | 429 | 500..=599,
                 ..
             } => Class::Unavailable,
             #[cfg(feature = "vault")]
@@ -769,6 +772,9 @@ mod tests {
             message: String::new(),
         };
         for (status, class) in [
+            (302, Class::Moment),
+            (307, Class::Unavailable),
+            (308, Class::Moment),
             (400, Class::Moment),
             (403, Class::Moment),
             (404, Class::Moment),
