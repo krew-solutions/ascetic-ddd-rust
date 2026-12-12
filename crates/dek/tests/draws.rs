@@ -941,13 +941,10 @@ fn a_sealing_whose_keys_would_outlive_its_ceiling_is_refused() {
         ascetic_ddd_dek::Sealing::over_paced(
             Arc::new(MemorySessionPool::new()),
             ["c"],
-            (
-                parameters,
-                pacing,
-                ascetic_ddd_dek::Opening::fitted(parameters.cache, 16),
-            ),
-            Some(ceiling),
-            None,
+            ascetic_ddd_dek::SealingOptions::fitted(parameters)
+                .paced(pacing)
+                .opened(ascetic_ddd_dek::Opening::fitted(parameters.cache, 16))
+                .ceiling(ceiling),
             |_| Arc::new(()),
             |_| Kms(Arc::clone(&kms)),
         )
@@ -1096,13 +1093,8 @@ async fn a_sealing_tells_each_channel_s_observer_of_its_own_stage() {
     let sealing = ascetic_ddd_dek::Sealing::over_paced(
         Arc::new(MemorySessionPool::new()),
         ["c", "d"],
-        (
-            parameters,
-            Pacing::fitted(parameters.reuse),
-            ascetic_ddd_dek::Opening::fitted(parameters.cache, 16),
-        ),
-        None,
-        None,
+        ascetic_ddd_dek::SealingOptions::fitted(parameters)
+            .opened(ascetic_ddd_dek::Opening::fitted(parameters.cache, 16)),
         |channel| {
             let recorded = Arc::new(Recorded::default());
             observers

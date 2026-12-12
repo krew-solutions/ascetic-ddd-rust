@@ -26,6 +26,7 @@ use tokio::sync::{Notify, watch};
 
 use crate::draws::{Landed, Last, Parts, Unavailable, causes, unavailable_cause};
 use crate::pace::{Generation, Outcome, Reason, Scope, Start};
+use crate::stage::TenantGrammar;
 use crate::unwraps::{Opened, Opening, Unwraps};
 
 /// A wrapped key, as the core keys its entries.
@@ -102,6 +103,8 @@ pub(crate) struct Opener<P, K> {
     ticking: Arc<AtomicBool>,
     /// Keys the KMS opened for flights: the dependency's `served`.
     served: AtomicU64,
+    /// The stage's grammar of the tenant's claim, for the check's head.
+    tenants: TenantGrammar,
 }
 
 /// Its tick's flag, cleared however the tick ends.
@@ -174,10 +177,12 @@ where
         parts: Arc<Parts<P, K>>,
         opening: Opening,
         sentinel: Option<String>,
+        tenants: TenantGrammar,
     ) -> Self {
         Opener {
             parts,
             opening,
+            tenants,
             state: Mutex::new(State {
                 core: Unwraps::new(opening),
                 flights: HashMap::new(),
@@ -548,6 +553,10 @@ where
     }
 
     /// The keys the KMS opened for flights so far.
+    pub(crate) fn tenants(&self) -> &TenantGrammar {
+        &self.tenants
+    }
+
     pub(crate) fn served(&self) -> u64 {
         self.served.load(Ordering::Relaxed)
     }

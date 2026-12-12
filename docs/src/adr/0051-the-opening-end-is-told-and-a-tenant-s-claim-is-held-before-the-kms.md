@@ -2,8 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-12). Slice 1 - the KMS adapter's route rule - built on the branch `opening-observer`; slices 2-4
-owed, in this order, each under the library's gate. Decided by the host's round (the host's task
+Proposed (2026-12-12). Slices 1 (the KMS adapter's route rule) and 2 (the stage's tenant grammar and the wrapped
+key's width, with `SealingOptions`) built on the branch `opening-observer`; slices 3 (the sealing end's sentinel) and
+4 (the observer) owed, in this order, each under the library's gate. Decided by the host's round (the host's task
 `t-kms-dek-debts-close`, step 13 round B): a blind solver, the host's main position, a discriminator, and the roles
 Security, Evolution with Software Design, Verifiability and Operability. It closes ADR-0039 § Owed item 5's first
 two rows ("the opening's observer, its metrics and alerts in the host"; "a tenant id validated at the header") and
@@ -75,7 +76,7 @@ revises ADR-0039's sealing end, whose gone key was for good whatever the sentine
 | Decision | Executor | Red under |
 |---|---|---|
 | 1 | `vault/mod.rs` unit: `""`, `.`, `..`, `a/b`, `/`, `x/../y` refused, `...`, `.hidden`, `a..b`, `é` admitted; `vault_requests::a_name_that_leaves_its_route_asks_nothing` - nine operations, no request, no marker in the refusal; `reqwest::a_dot_segment_leaves_its_route_in_the_url` pins the premise | `..` dropped (killed 2026-12-12); `/` dropped (killed) |
-| 2 | messages sealed under a valid tenant then re-stamped, at `inbound`, `outbound`, the check head: refused, 0 KMS calls, 0 entries, told; the unchanged message opens; the default admits `é`, `x.y_z~`, `t` and refuses `""` and 129 characters; a 2 KiB `dek` header refused before the KMS | grammar removed at each site; checked after the KMS; bound removed |
+| 2 | `opens::a_tenant_outside_the_grammar_asks_the_kms_nothing_at_either_end` - three builder orders; a message sealed under an admitted tenant then re-stamped: refused at `inbound`, at `outbound` and as the check's head, 0 unwraps, 0 draws, 0 sentinel reads, `dek.malformed`; the unchanged message opens; `a_wrapped_key_past_its_width_asks_the_kms_nothing`; `the_library_s_grammar_admits_any_tenant_s_text`; `a_sentinel_outside_the_grammar_is_refused_up_front` | grammar off (killed 2026-12-12); the opener built with the library's grammar instead of the stage's (killed); the width check off (killed); the sentinel unchecked (killed) |
 | 3 | draws answering `KekNotFound`: sentinel absent → `Unavailable`, told `Absent`; unreadable → `Unread`; present → `Permanent kms.gone` | the sealing end skipping the sentinel; `Unread` merged into `Absent` |
 | 4 | every builder order × sentinel present/absent: opens and unwraps told, the grammar refuses, the capacity given; told-outside-the-lock on a spawned thread with its own paused runtime; N opens of one key → N `Served`, 1 `Opened`; another tenant's Gone within the memo → 2 unwraps, 1 sentinel read; a check whose asks both fail → 2 told, whose first opens → 1; a hung head → 1 `Abandoned`; `waited` and `elapsed` equal the scripted latency; `Debug` of a `KekNotFound` unwrap lacks the tenant | the observer not carried by a builder; told inside the lock; told on memo hits; `elapsed` zero; `Landed` exposed |
 
@@ -101,3 +102,7 @@ opening's dependency), ADR-0046 (no tenant in an error's words), ADR-0050 (`main
 ## Change Log
 
 - 2026-12-12 — Proposed; slice 1 (decision 1) built with its executors, two mutations killed.
+- 2026-12-12 — Slice 2 (decision 2) built: `EnvelopeStage::with_tenants`, `any_tenant`, `WRAPPED_KEY_WIDTH`, one
+  private `reopened` through which every builder makes the opening end, `SealingOptions` replacing `over_paced`'s
+  tuple, ceiling and sentinel; four mutations killed. A first width check on the header's text before decoding was
+  an equivalent mutant of the check on the decoded bytes and was dropped. The tenant's refusal is told with slice 4.

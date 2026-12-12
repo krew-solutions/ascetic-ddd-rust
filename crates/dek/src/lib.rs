@@ -32,7 +32,11 @@ pub use crate::opens::OpeningHeld;
 pub use crate::pg::PgDekStore;
 pub use crate::port::DekStore;
 #[cfg(feature = "bus")]
-pub use crate::sealing::{ByDestination, Sealing, SealingParameters, Unroutable, UnsealedChannel};
+pub use crate::sealing::{
+    ByDestination, Sealing, SealingOptions, SealingParameters, Unroutable, UnsealedChannel,
+};
 #[cfg(feature = "bus")]
-pub use crate::stage::{EnvelopeStage, Pacing, Reuse};
+pub use crate::stage::{
+    EnvelopeStage, Pacing, Reuse, TenantGrammar, WRAPPED_KEY_WIDTH, any_tenant,
+};
 pub use crate::unwraps::Opening;
