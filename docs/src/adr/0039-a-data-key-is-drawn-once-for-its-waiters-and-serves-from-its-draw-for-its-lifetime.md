@@ -438,8 +438,10 @@ flight never lands; no bound on a draw; no tick; no century's clamp.
    - S4f deleted `Cached`, and the ceiling reads `Opening::keep`.
    - ADR-0017 decision 2 is revised.
    - Owed:
-     - the opening's observer, its metrics and alerts in the host;
-     - a tenant id validated at the header;
+     - the opening's observer, its metrics and alerts in the host - decided by
+       ADR-0051 (decision 4), owed there as its slice 4;
+     - a tenant id validated at the header - decided by ADR-0051 (decisions 1
+       and 2; the adapter's route rule built);
      - the decrypt-versus-DELETE race and the residual window, measured
        on the stand.
 6. **Measurements**:

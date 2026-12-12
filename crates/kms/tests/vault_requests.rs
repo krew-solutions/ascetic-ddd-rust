@@ -265,3 +265,44 @@ async fn the_reads_of_a_key_ask_nothing_but_its_read() {
         assert!(body.is_none(), "{method} {path}: {body:?}");
     }
 }
+
+/// A tenant's id that would leave its route on Vault - empty, a dot segment,
+/// holding `/` - asks nothing, of any operation, and its refusal names it
+/// not (ADR-0051 decision 1).
+#[tokio::test]
+async fn a_name_that_leaves_its_route_asks_nothing() {
+    for leaving in ["", ".", "..", "a/b-zq7marker"] {
+        let transport = Arc::new(Permissive::default());
+        let refusals = with(
+            &transport,
+            VaultTransitService::new("http://vault", "t").managed_keys(),
+            |tx, kms| async move {
+                let key = Key::new(vec![7; 32]);
+                let options = KekOptions::default();
+                Ok(vec![
+                    kms.key_exists(&tx, leaving).await.err(),
+                    kms.encrypt_dek(&tx, leaving, &key).await.err(),
+                    kms.decrypt_dek(&tx, leaving, b"vault:v1:AAAA").await.err(),
+                    kms.generate_dek(&tx, leaving).await.err(),
+                    kms.rewrap_dek(&tx, leaving, b"vault:v1:AAAA").await.err(),
+                    kms.create_kek(&tx, leaving, &options).await.err(),
+                    kms.rotate_kek(&tx, leaving).await.err(),
+                    kms.delete_kek(&tx, leaving).await.err(),
+                    kms.key_facts(&tx, leaving, KeyKind::Kek).await.err(),
+                ])
+            },
+        )
+        .await
+        .unwrap();
+        for refusal in refusals {
+            let refusal = refusal.unwrap_or_else(|| panic!("{leaving:?} was admitted"));
+            assert!(
+                matches!(refusal, Error::Malformed(_)),
+                "{leaving:?}: {refusal:?}"
+            );
+            assert!(!refusal.to_string().contains("zq7marker"), "{refusal}");
+        }
+        let asked = transport.asked.lock().unwrap().clone();
+        assert!(asked.is_empty(), "{leaving:?} asked {asked:?}");
+    }
+}
