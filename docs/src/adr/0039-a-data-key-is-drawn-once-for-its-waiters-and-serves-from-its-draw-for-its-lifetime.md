@@ -406,11 +406,15 @@ flight never lands; no bound on a draw; no tick; no century's clamp.
    adoption of this stage, and of ADR-0050 and ADR-0051 with its pin.
 2. **The decrypt-versus-DELETE race and the residual window**, measured on
    the stand (the opening side's).
-3. **Measurements owed to staging**:
-   - Vault's datakey latency under load, to set `wait` and `draw`;
-   - a cold start of 500 and 2 000 tenants on one channel, counting the
-     seals refused `FlightsFull` after their wait for a place, to set
-     `flights`.
+3. **A cluster's measurements**, with the host's HA chart (its ADR-0114
+   § Owed). Measured 2026-12-13 on the host's load server, one OpenBao
+   node on the same host (the host's `make drill-kms-sealing`, its ADR-0071
+   decision 11): a draw's median 0.3 ms alone and 0.5-0.9 ms at 8 to 128 at
+   once, p99 at most 1.9 ms, 15 000-22 500 draws a second; a cold start of
+   500 and of 2 000 tenants on one channel every seal served, none refused
+   `FlightsFull` under 16 flights. A ratio and a shape: a deployment sets
+   `flights` to at least N tenants times its own draw latency over the
+   seal's `wait`, and `wait` and `draw` from its own latency.
 
 The items built and closed - S1b, S1c and its list, the inbox's
 `Unavailable` marker (ADR-0040), the opening side (S4b-S4d, S4f), its
@@ -508,3 +512,6 @@ ADR-0017 (amended: decision 8 above replaces its point 5's reading of a
   it, named in its closing paragraph; § Status, decision 2's `purge`, the
   executors' `cache::tests` and the consequence of a long stall brought up
   to the code (`Cached` deleted in S4f, ADR-0040's hold built).
+- 2026-12-13 — § Owed 3: the data key's latency and a cold start of 500 and
+  2 000 tenants measured on the host's load server, one node; a cluster's
+  figures stay owed with the host's HA chart.
