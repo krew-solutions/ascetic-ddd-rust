@@ -60,9 +60,10 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use crate::domain::canonical;
-use crate::draws::{Draws, Held, SealingObserver, causes};
-use crate::opens::{Opener, OpeningHeld};
+use crate::draws::{Draws, Held, causes};
+use crate::opens::{Opener, OpeningHeld, OpeningState};
 use crate::supply::{InvalidParameters, LONGEST, Supply, SupplyParameters};
+use crate::told::StageObserver;
 use crate::unwraps::Opening;
 
 /// The header naming the tenant, and the associated data of the payload.
@@ -266,6 +267,8 @@ pub struct EnvelopeStage<P, K> {
     sentinel: Option<String>,
     /// The tenant's claim held to it, at both ends and for the check's head.
     tenants: TenantGrammar,
+    /// What the stage tells its host, both ends (ADR-0051 decision 4).
+    observer: Arc<dyn StageObserver>,
     algorithm: Algorithm,
     bound_to: Vec<String>,
     reuse: Reuse,
@@ -296,11 +299,13 @@ impl<P, K> EnvelopeStage<P, K> {
             .expect("a fitted pacing fits its reuse");
         let draws = Arc::new(Draws::new(sessions, kms, supply));
         let tenants = any_tenant();
+        let observer: Arc<dyn StageObserver> = Arc::new(());
         let opener = Arc::new(Opener::over(
             Arc::clone(&draws.parts),
             Opening::fitted(PER_MESSAGE.lifetime, KEYS),
             None,
             Arc::clone(&tenants),
+            Arc::clone(&observer),
         ));
         EnvelopeStage {
             draws,
@@ -308,6 +313,7 @@ impl<P, K> EnvelopeStage<P, K> {
             opener,
             sentinel: None,
             tenants,
+            observer,
             algorithm: Algorithm::Aes256Gcm,
             bound_to: vec![TENANT_ID.to_owned(), MESSAGE_ID.to_owned()],
             reuse: PER_MESSAGE,
@@ -370,15 +376,19 @@ impl<P, K> EnvelopeStage<P, K> {
         self.redrawn(supply, |draws| draws.with_seed(seed))
     }
 
-    /// The same stage telling `observer` what becomes of its draws.
-    pub fn observed_by(self, observer: Arc<dyn SealingObserver>) -> Self
+    /// The same stage telling `observer` what becomes of its draws, its
+    /// opens, its unwraps and its sentinel's reads (ADR-0051 decision 4).
+    pub fn observed_by(self, observer: Arc<dyn StageObserver>) -> Self
     where
         P: SessionPool + Send + Sync + 'static,
         P::Session: Sync,
         K: KeyManagementService<P::Session> + 'static,
     {
         let supply = self.draws.supply();
-        self.redrawn(supply, |draws| draws.with_observer(observer))
+        let opening = *self.opener.opening();
+        let told = Arc::clone(&observer);
+        let stage = self.redrawn(supply, |draws| draws.with_observer(told));
+        EnvelopeStage { observer, ..stage }.reopened(opening)
     }
 
     /// The same stage drawing for `sentinel` — the host's own account,
@@ -443,6 +453,7 @@ impl<P, K> EnvelopeStage<P, K> {
             opening,
             self.sentinel.clone(),
             Arc::clone(&self.tenants),
+            Arc::clone(&self.observer),
         ));
         EnvelopeStage {
             dependency: Arc::new(OpeningDependency(Arc::clone(&opener))),
@@ -478,6 +489,18 @@ impl<P, K> EnvelopeStage<P, K> {
     #[must_use]
     pub fn dependency(&self) -> Arc<dyn bus::Dependency> {
         Arc::clone(&self.dependency)
+    }
+
+    /// What the opening end holds now, read in constant time: its entries,
+    /// its capacity, its evictions, its unwraps in flight - what a host
+    /// renders at every scrape.
+    pub fn opening_state(&self) -> OpeningState
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
+        self.opener.state()
     }
 
     /// What the opening end holds now: its keys, its entries, its unwraps.
@@ -527,7 +550,8 @@ where
 {
     fn outbound(&self, message: Message) -> BoxFuture<'_, Result<Message, BoxError>> {
         Box::pin(async move {
-            let tenant_id = tenant_of(&message, &self.tenants)?;
+            let tenant_id =
+                tenant_of(&message, &self.tenants).inspect_err(|_| self.draws.malformed())?;
             let aad = associated_data(&message, &self.bound_to)?;
             let served = self.draws.key(&tenant_id).await?;
             let (dek, wrapped) = (served.dek, served.wrapped);
@@ -543,8 +567,14 @@ where
 
     fn inbound(&self, message: Message) -> BoxFuture<'_, Result<Message, BoxError>> {
         Box::pin(async move {
-            let tenant_id = tenant_of(&message, &self.tenants)?;
-            let wrapped = wrapped_of(&message)?;
+            let (tenant_id, wrapped) =
+                match (tenant_of(&message, &self.tenants), wrapped_of(&message)) {
+                    (Ok(tenant_id), Ok(wrapped)) => (tenant_id, wrapped),
+                    (Err(refused), _) | (_, Err(refused)) => {
+                        self.opener.malformed();
+                        return Err(refused);
+                    }
+                };
             let algorithm: Algorithm = header(&message, DEK_ALGORITHM)?.parse().map_err(verdict)?;
             let bound_to: Vec<String> = header(&message, DEK_BOUND_TO)?
                 .split(',')

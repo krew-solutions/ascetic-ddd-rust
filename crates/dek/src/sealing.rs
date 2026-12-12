@@ -37,8 +37,10 @@ use ascetic_ddd_kms::KeyManagementService;
 use ascetic_ddd_session::SessionPool;
 use futures::future::BoxFuture;
 
-use crate::draws::{Held, SealingObserver, causes};
+use crate::draws::{Held, causes};
+use crate::opens::OpeningState;
 use crate::stage::{EnvelopeStage, Pacing, Reuse, TenantGrammar, any_tenant};
+use crate::told::StageObserver;
 use crate::unwraps::Opening;
 
 /// The entries an opening end holds by default.
@@ -85,6 +87,7 @@ pub struct Sealing {
 /// A stage seen for what it holds.
 trait Holding: Send + Sync {
     fn held(&self) -> Held;
+    fn opening_state(&self) -> OpeningState;
 }
 
 impl<P, K> Holding for EnvelopeStage<P, K>
@@ -95,6 +98,10 @@ where
 {
     fn held(&self) -> Held {
         EnvelopeStage::held(self)
+    }
+
+    fn opening_state(&self) -> OpeningState {
+        EnvelopeStage::opening_state(self)
     }
 }
 
@@ -241,7 +248,7 @@ impl Sealing {
         sessions: P,
         channels: impl IntoIterator<Item = impl Into<String>>,
         options: SealingOptions,
-        observer: impl Fn(&str) -> Arc<dyn SealingObserver>,
+        observer: impl Fn(&str) -> Arc<dyn StageObserver>,
         kms: impl Fn(&str) -> K,
     ) -> Result<Self, InvalidParameters>
     where
@@ -325,6 +332,14 @@ impl Sealing {
         self.holding
             .iter()
             .map(|(channel, stage)| (channel.as_str(), stage.held()))
+    }
+
+    /// What each channel's opening end holds now, read in constant time
+    /// (ADR-0051 decision 4).
+    pub fn opening_state(&self) -> impl Iterator<Item = (&str, OpeningState)> {
+        self.holding
+            .iter()
+            .map(|(channel, stage)| (channel.as_str(), stage.opening_state()))
     }
 
     /// The stage of an inbox that receives several channels: for each

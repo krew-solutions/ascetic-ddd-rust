@@ -27,6 +27,7 @@ use tokio::sync::{Notify, watch};
 use crate::draws::{Landed, Last, Parts, Unavailable, causes, unavailable_cause};
 use crate::pace::{Generation, Outcome, Reason, Scope, Start};
 use crate::stage::TenantGrammar;
+use crate::told::{End, OpenOutcome, OpenTold, Sentinel, StageObserver, UnwrapOutcome, Unwrapped};
 use crate::unwraps::{Opened, Opening, Unwraps};
 
 /// A wrapped key, as the core keys its entries.
@@ -78,6 +79,7 @@ const REFUSALS: usize = 1_024;
 
 /// What an opening end holds now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OpeningHeld {
     /// Keys unwrapped and held.
     pub keys: usize,
@@ -89,6 +91,21 @@ pub struct OpeningHeld {
     pub evicted: u64,
     /// Tenants whose key is remembered gone.
     pub gone: usize,
+}
+
+/// What an opening end holds now, read in constant time (ADR-0051
+/// decision 4): what a host renders at every scrape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OpeningState {
+    /// Entries held: keys and memories of refusals.
+    pub entries: usize,
+    /// The most entries held.
+    pub capacity: usize,
+    /// Entries evicted to make room, in all.
+    pub evicted: u64,
+    /// Unwraps in flight.
+    pub flights: usize,
 }
 
 /// A stage's opening end.
@@ -105,6 +122,8 @@ pub(crate) struct Opener<P, K> {
     served: AtomicU64,
     /// The stage's grammar of the tenant's claim, for the check's head.
     tenants: TenantGrammar,
+    /// What the opening end tells its host (ADR-0051 decision 4).
+    observer: Arc<dyn StageObserver>,
 }
 
 /// Its tick's flag, cleared however the tick ends.
@@ -178,11 +197,13 @@ where
         opening: Opening,
         sentinel: Option<String>,
         tenants: TenantGrammar,
+        observer: Arc<dyn StageObserver>,
     ) -> Self {
         Opener {
             parts,
             opening,
             tenants,
+            observer,
             state: Mutex::new(State {
                 core: Unwraps::new(opening),
                 flights: HashMap::new(),
@@ -217,6 +238,21 @@ where
         tenant: &str,
         wrapped: &[u8],
     ) -> Result<Key, BoxError> {
+        let started = now();
+        let (opened, outcome) = self.opened_key(tenant, wrapped).await;
+        self.observer.on_open(&OpenTold {
+            outcome,
+            waited: now().saturating_duration_since(started),
+        });
+        opened
+    }
+
+    /// An open's work, and what it came to, for its one telling.
+    async fn opened_key(
+        self: &Arc<Self>,
+        tenant: &str,
+        wrapped: &[u8],
+    ) -> (Result<Key, BoxError>, OpenOutcome) {
         let wrapped: Wrapped = Arc::from(wrapped);
         let deadline = now() + self.opening.wait;
         let mut gave_up = false;
@@ -248,17 +284,20 @@ where
                 if matches!(answer, Opened::Join(..)) {
                     self.lock().core.left(&tenant.to_owned(), &wrapped, now());
                 }
-                return Err(self.unavailable(
-                    tenant,
-                    &wrapped,
-                    Reason::Unspawned,
-                    None,
-                    Some(Scope::Stage),
-                ));
+                return (
+                    Err(self.unavailable(
+                        tenant,
+                        &wrapped,
+                        Reason::Unspawned,
+                        None,
+                        Some(Scope::Stage),
+                    )),
+                    OpenOutcome::Unserved(Reason::Unspawned),
+                );
             }
             let generation = match answer {
-                Opened::Hit(key) => return Ok(key),
-                Opened::Gone => return Err(gone(tenant)),
+                Opened::Hit(key) => return (Ok(key), OpenOutcome::Served),
+                Opened::Gone => return (Err(gone(tenant)), OpenOutcome::Gone),
                 Opened::Rejected => {
                     let cause = self
                         .lock()
@@ -266,7 +305,7 @@ where
                         .iter()
                         .find(|(refused, _)| *refused == wrapped)
                         .map(|(_, cause)| *cause);
-                    return Err(rejected(cause));
+                    return (Err(rejected(cause)), OpenOutcome::Rejected);
                 }
                 Opened::Refused {
                     reason,
@@ -278,13 +317,10 @@ where
                     } else {
                         reason
                     };
-                    return Err(self.unavailable(
-                        tenant,
-                        &wrapped,
-                        reason,
-                        retry_after,
-                        Some(scope),
-                    ));
+                    return (
+                        Err(self.unavailable(tenant, &wrapped, reason, retry_after, Some(scope))),
+                        OpenOutcome::Unserved(reason),
+                    );
                 }
                 Opened::Join(generation, _) => generation,
             };
@@ -298,7 +334,10 @@ where
             };
             if gave_up {
                 drop(joined);
-                return Err(self.unavailable(tenant, &wrapped, Reason::Waited, None, None));
+                return (
+                    Err(self.unavailable(tenant, &wrapped, Reason::Waited, None, None)),
+                    OpenOutcome::Unserved(Reason::Waited),
+                );
             }
             let landed = matches!(
                 tokio::time::timeout_at(
@@ -491,12 +530,31 @@ where
             .chain(other.into_iter().map(|known| (false, known)))
             .map(|(is_control, known)| async move {
                 let asked = AtomicBool::new(false);
+                let started = now();
                 let judged = tokio::time::timeout(
                     self.opening.draw,
                     self.judged(&known.tenant, &known.wrapped, &asked),
                 )
                 .await;
-                (is_control, known, asked.load(Ordering::Acquire), judged)
+                let asked = asked.load(Ordering::Acquire);
+                if asked {
+                    // An ask that reached the KMS, told as it completes; one
+                    // a check's early answer drops is not.
+                    let (outcome, failure) = match &judged {
+                        Ok(Judged::Opened(_)) => (UnwrapOutcome::Opened, None),
+                        Ok(Judged::Failed(_, landed, error)) => (
+                            UnwrapOutcome::of(*landed),
+                            error.as_ref().map(KmsError::fault),
+                        ),
+                        Err(_) => (UnwrapOutcome::Abandoned, None),
+                    };
+                    self.observer.on_unwrap(&Unwrapped {
+                        outcome,
+                        failure,
+                        elapsed: now().saturating_duration_since(started),
+                    });
+                }
+                (is_control, known, asked, judged)
             })
             .collect();
         let (mut control_cause, mut other_cause) = (None, None);
@@ -557,6 +615,26 @@ where
         &self.tenants
     }
 
+    /// An open refused for good before the KMS, told.
+    pub(crate) fn malformed(&self) {
+        self.observer.on_open(&OpenTold {
+            outcome: OpenOutcome::Malformed,
+            waited: Duration::ZERO,
+        });
+    }
+
+    /// What the opening end holds now, read in constant time: its entries,
+    /// its capacity, its evictions in all, its unwraps in flight.
+    pub(crate) fn state(&self) -> OpeningState {
+        let state = self.lock();
+        OpeningState {
+            entries: state.core.entries(),
+            capacity: self.opening.keys,
+            evicted: state.core.evicted(),
+            flights: state.flights.len(),
+        }
+    }
+
     pub(crate) fn served(&self) -> u64 {
         self.served.load(Ordering::Relaxed)
     }
@@ -594,6 +672,8 @@ where
             );
         }
         self.lock().sentinel = Some((at, present));
+        self.observer
+            .on_sentinel(End::Opening, Sentinel::of(present));
         present
     }
 
@@ -602,12 +682,12 @@ where
     /// lock.
     fn land_flight(
         &self,
-        flight: (&str, &Wrapped, Generation),
+        flight: (&str, &Wrapped, Generation, Instant),
         outcome: Outcome<Key>,
         landed: Landed,
         error: Option<&KmsError>,
     ) {
-        let (tenant, wrapped, generation) = flight;
+        let (tenant, wrapped, generation, started) = flight;
         let random = self.random();
         let at = now();
         let retired = {
@@ -669,6 +749,11 @@ where
         };
         self.tick.notify_one();
         drop(retired);
+        self.observer.on_unwrap(&Unwrapped {
+            outcome: UnwrapOutcome::of(landed),
+            failure: error.map(KmsError::fault),
+            elapsed: at.saturating_duration_since(started),
+        });
         if landed != Landed::Drawn {
             log::debug!("a tenant's data key not unwrapped: {landed:?}");
         }
@@ -749,7 +834,7 @@ fn rejected(cause: Option<Cause>) -> BoxError {
 trait Landing: Send + Sync {
     fn land(
         &self,
-        flight: (&str, &Wrapped, Generation),
+        flight: (&str, &Wrapped, Generation, Instant),
         outcome: Outcome<Key>,
         landed: Landed,
         error: Option<&KmsError>,
@@ -764,7 +849,7 @@ where
 {
     fn land(
         &self,
-        flight: (&str, &Wrapped, Generation),
+        flight: (&str, &Wrapped, Generation, Instant),
         outcome: Outcome<Key>,
         landed: Landed,
         error: Option<&KmsError>,
@@ -788,7 +873,7 @@ impl Guard {
         self.landed = true;
         if let Some(opens) = self.opens.upgrade() {
             opens.land(
-                (&self.tenant, &self.wrapped, self.generation),
+                (&self.tenant, &self.wrapped, self.generation, self.started),
                 outcome,
                 landed,
                 error,

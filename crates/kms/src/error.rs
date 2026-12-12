@@ -146,6 +146,24 @@ pub enum Error {
     },
 }
 
+/// An error with no tenant in it ([`Error::fault`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Fault {
+    /// The KMS answered with this status.
+    Status(u16),
+    /// The KMS's policy refused the context.
+    Forbidden,
+    /// The KMS could not be reached.
+    Transport,
+    /// No session within the bound.
+    Session,
+    /// No token: the credential's login failed or is in flight.
+    Unauthenticated,
+    /// Anything else.
+    Other,
+}
+
 /// Why a credential holds no token (seedwork ADR-0048). Read by its status
 /// and its kind, never by the KMS's words, which a login's answer may echo
 /// a proof into.
@@ -376,6 +394,24 @@ impl Error {
             | Error::Unsupported(_)
             | Error::Entropy(_)
             | Error::Session(_) => false,
+        }
+    }
+
+    /// The error with no tenant in it (ADR-0051 decision 4): what a host
+    /// tells causes apart by - this error's own `Debug` carries the tenant's
+    /// id.
+    #[must_use]
+    pub fn fault(&self) -> Fault {
+        match self {
+            #[cfg(feature = "vault")]
+            Self::Vault { status, .. } => Fault::Status(*status),
+            Self::Forbidden { .. } => Fault::Forbidden,
+            #[cfg(feature = "vault")]
+            Self::Transport(_) => Fault::Transport,
+            Self::Session(_) => Fault::Session,
+            #[cfg(feature = "vault")]
+            Self::Unauthenticated { .. } => Fault::Unauthenticated,
+            _ => Fault::Other,
         }
     }
 

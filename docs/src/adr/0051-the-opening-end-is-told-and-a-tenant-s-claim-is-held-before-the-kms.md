@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-12). Slices 1 (the KMS adapter's route rule), 2 (the stage's tenant grammar and the wrapped key's
-width, with `SealingOptions`) and 3 (the sealing end's sentinel) built on the branch `opening-observer`; slice 4 (the
-observer) owed, under the library's gate. Decided by the host's round (the host's task
+Proposed (2026-12-12), built on the branch `opening-observer` in four slices: 1, the KMS adapter's route rule; 2, the
+stage's tenant grammar and the wrapped key's width, with `SealingOptions`; 3, the sealing end's sentinel; 4, the
+observer. Awaiting the owner's review before `main`. Decided by the host's round (the host's task
 `t-kms-dek-debts-close`, step 13 round B): a blind solver, the host's main position, a discriminator, and the roles
 Security, Evolution with Software Design, Verifiability and Operability. It closes ADR-0039 § Owed item 5's first
 two rows ("the opening's observer, its metrics and alerts in the host"; "a tenant id validated at the header") and
@@ -78,7 +78,7 @@ revises ADR-0039's sealing end, whose gone key was for good whatever the sentine
 | 1 | `vault/mod.rs` unit: `""`, `.`, `..`, `a/b`, `/`, `x/../y` refused, `...`, `.hidden`, `a..b`, `é` admitted; `vault_requests::a_name_that_leaves_its_route_asks_nothing` - nine operations, no request, no marker in the refusal; `reqwest::a_dot_segment_leaves_its_route_in_the_url` pins the premise | `..` dropped (killed 2026-12-12); `/` dropped (killed) |
 | 2 | `opens::a_tenant_outside_the_grammar_asks_the_kms_nothing_at_either_end` - three builder orders; a message sealed under an admitted tenant then re-stamped: refused at `inbound`, at `outbound` and as the check's head, 0 unwraps, 0 draws, 0 sentinel reads, `dek.malformed`; the unchanged message opens; `a_wrapped_key_past_its_width_asks_the_kms_nothing`; `the_library_s_grammar_admits_any_tenant_s_text`; `a_sentinel_outside_the_grammar_is_refused_up_front` | grammar off (killed 2026-12-12); the opener built with the library's grammar instead of the stage's (killed); the width check off (killed); the sentinel unchecked (killed) |
 | 3 | `draws::a_key_gone_at_the_sealing_end_is_for_good_only_while_the_sentinel_is_there` - a key per message and a reused key, the sentinel there (`Permanent kms.gone`), gone and unreadable (`Unavailable`, its last cause `kms.gone`), read once; the reads told with slice 4 | the sealing end judged without the sentinel (killed 2026-12-12); a per-message gone always for good (killed); an unreadable sentinel read as there (killed) |
-| 4 | every builder order × sentinel present/absent: opens and unwraps told, the grammar refuses, the capacity given; told-outside-the-lock on a spawned thread with its own paused runtime; N opens of one key → N `Served`, 1 `Opened`; another tenant's Gone within the memo → 2 unwraps, 1 sentinel read; a check whose asks both fail → 2 told, whose first opens → 1; a hung head → 1 `Abandoned`; `waited` and `elapsed` equal the scripted latency; `Debug` of a `KekNotFound` unwrap lacks the tenant | the observer not carried by a builder; told inside the lock; told on memo hits; `elapsed` zero; `Landed` exposed |
+| 4 | `opens::the_observer_is_told_whatever_the_builders_order` (three orders × sentinel or not: one open, one unwrap, a refused claim told at both ends); `n_opens_of_one_key_are_n_served_and_one_unwrap` (`waited` and `elapsed` the scripted latency); `the_sentinel_s_reads_are_told_once_per_read_never_from_memory` (another tenant's gone within the memory: two unwraps, one read; unreadable: `Held`, `Unread`); `a_check_s_ask_is_told`; `every_telling_is_made_outside_the_stage_s_locks` (an observer reading the stage inside each telling, on a thread of its own with `recv_timeout`); `the_opening_s_state_reads_its_capacity_and_evictions`; `told::a_failure_told_names_no_tenant` | the opener built without the observer (killed 2026-12-12); the sentinel told under the lock (killed); the sentinel told from memory (killed); `elapsed` zero (killed); a check's asks untold (killed); an unread sentinel told absent (killed) |
 
 ## For the consumer
 
@@ -106,6 +106,15 @@ opening's dependency), ADR-0046 (no tenant in an error's words), ADR-0050 (`main
   private `reopened` through which every builder makes the opening end, `SealingOptions` replacing `over_paced`'s
   tuple, ceiling and sentinel; four mutations killed. A first width check on the header's text before decoding was
   an equivalent mutant of the check on the decoded bytes and was dropped. The tenant's refusal is told with slice 4.
+- 2026-12-12 — Slice 4 (decision 4) built: `StageObserver` (`OpeningObserver`, `SentinelObserver`, `SealingObserver`)
+  stored at both ends and carried by `reopened`; `on_open` once per open, `on_unwrap` at each flight's landing and each
+  check's ask that reached the KMS (an ask a check's early answer drops is not told, written so), `on_sentinel` per
+  actual read at either end; `OpeningState`, read in constant time, through `Sealing::opening_state`; `OpeningHeld`
+  `#[non_exhaustive]`. Two refinements of the decision: a seal refused for its claim is told by
+  `SealingObserver::on_malformed()`, with no tenant, rather than as a `Reason` - the shared `Reason` names refusals
+  of the moment, and a variant that never reaches an `Unavailable` would admit states that cannot happen; the
+  tenant-free failure is the KMS crate's own `Error::fault()` (`Fault`), since only that crate knows its variants
+  under its features. Six mutations killed.
 - 2026-12-12 — Slice 3 (decision 3) built: `Draws::judged` reads the sentinel, at most once per the pacing's `gone`,
   before a draw's `KekNotFound` lands as gone - at a reused key's flight and at a per-message draw; absent or unread,
   the seal is `Unavailable` over the stage under `kms.gone`. Three mutations killed.

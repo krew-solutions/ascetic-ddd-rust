@@ -897,6 +897,10 @@ impl ascetic_ddd_dek::SealingObserver for Recorded {
     }
 }
 
+impl ascetic_ddd_dek::OpeningObserver for Recorded {}
+
+impl ascetic_ddd_dek::SentinelObserver for Recorded {}
+
 #[tokio::test(start_paused = true)]
 async fn an_observer_is_told_every_flight_seal_and_retired_key() {
     use ascetic_ddd_dek::Landed;
@@ -911,7 +915,7 @@ async fn an_observer_is_told_every_flight_seal_and_retired_key() {
             .paced(reuse, Pacing::fitted(reuse))
             .unwrap()
             .seeded(7)
-            .observed_by(Arc::clone(&recorded) as Arc<dyn ascetic_ddd_dek::SealingObserver>),
+            .observed_by(Arc::clone(&recorded) as Arc<dyn ascetic_ddd_dek::StageObserver>),
     );
     for n in 0..200 {
         if recorded.served.load(Ordering::SeqCst) >= 6 {
@@ -1117,7 +1121,7 @@ async fn a_sealing_tells_each_channel_s_observer_of_its_own_stage() {
                 .lock()
                 .unwrap()
                 .push((channel.to_owned(), Arc::clone(&recorded)));
-            recorded as Arc<dyn ascetic_ddd_dek::SealingObserver>
+            recorded as Arc<dyn ascetic_ddd_dek::StageObserver>
         },
         |_| Kms(Arc::clone(&kms)),
     )

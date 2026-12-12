@@ -28,6 +28,7 @@ use ascetic_ddd_session::SessionPool;
 use tokio::sync::{Notify, watch};
 
 use crate::supply::{Answer, Core, Generation, Kind, Outcome, Reason, Scope, Start, Supply};
+use crate::told::{End, Sentinel, StageObserver};
 
 /// A data key in service: the key, and the key wrapped by the tenant's KEK.
 #[derive(Clone)]
@@ -240,6 +241,10 @@ pub trait SealingObserver: Send + Sync {
     /// Keys went out of service, wiped: at their end, their uses spent,
     /// replaced by a successor, or their tenant's gone.
     fn on_retired(&self, _count: usize) {}
+    /// A seal was refused for good before any draw: its message names no
+    /// tenant the stage admits (ADR-0051 decision 2). No tenant is told: the
+    /// claim was refused.
+    fn on_malformed(&self) {}
 }
 
 /// What a stage holds now.
@@ -319,7 +324,7 @@ pub(crate) struct Draws<P, K> {
     state: Mutex<State>,
     seed: Seed,
     counter: AtomicU64,
-    observer: Arc<dyn SealingObserver>,
+    observer: Arc<dyn StageObserver>,
     tick: Arc<Notify>,
     ticking: Arc<AtomicBool>,
     /// The tenant drawn for evidence, carried to draws made anew.
@@ -481,9 +486,14 @@ where
         self
     }
 
-    pub(crate) fn with_observer(mut self, observer: Arc<dyn SealingObserver>) -> Self {
+    pub(crate) fn with_observer(mut self, observer: Arc<dyn StageObserver>) -> Self {
         self.observer = observer;
         self
+    }
+
+    /// A seal refused for good before any draw, told.
+    pub(crate) fn malformed(&self) {
+        self.observer.on_malformed();
     }
 
     /// The next random word.
@@ -744,6 +754,8 @@ where
             );
         }
         self.lock().sentinel = Some((at, present));
+        self.observer
+            .on_sentinel(End::Sealing, Sentinel::of(present));
         present
     }
 

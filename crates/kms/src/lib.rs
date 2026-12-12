@@ -18,7 +18,7 @@ pub use crate::domain::{
 };
 #[cfg(feature = "vault")]
 pub use crate::error::LoginFailure;
-pub use crate::error::{BoxError, Class, Error};
+pub use crate::error::{BoxError, Class, Error, Fault};
 #[cfg(feature = "pg")]
 pub use crate::pg::PgKeyManagementService;
 pub use crate::port::{
