@@ -159,6 +159,12 @@ impl Supply {
         self.draw
     }
 
+    /// How long a key found gone is remembered so.
+    #[must_use]
+    pub const fn gone(&self) -> Duration {
+        self.gone
+    }
+
     /// How long a key serves, at most.
     #[must_use]
     pub const fn lifetime(&self) -> Duration {

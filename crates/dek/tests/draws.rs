@@ -13,7 +13,7 @@
 )]
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -48,6 +48,10 @@ struct Gated {
     gated: Mutex<bool>,
     draws: AtomicU32,
     dropped: Arc<AtomicU32>,
+    /// The sentinel's key (`s`) there, its read failing, its reads counted.
+    sentinel_there: AtomicBool,
+    sentinel_unreadable: AtomicBool,
+    sentinel_reads: AtomicU32,
 }
 
 impl Gated {
@@ -59,6 +63,9 @@ impl Gated {
             gated: Mutex::new(false),
             draws: AtomicU32::new(0),
             dropped: Arc::new(AtomicU32::new(0)),
+            sentinel_there: AtomicBool::new(true),
+            sentinel_unreadable: AtomicBool::new(false),
+            sentinel_reads: AtomicU32::new(0),
         })
     }
 
@@ -111,7 +118,16 @@ impl KeyManagementService<MemorySession> for Kms {
         Ok(dek.as_bytes().to_vec())
     }
 
-    async fn key_exists(&self, _: &MemorySession, _: &str) -> Result<bool, Error> {
+    async fn key_exists(&self, _: &MemorySession, tenant_id: &str) -> Result<bool, Error> {
+        if tenant_id == "s" {
+            self.sentinel_reads.fetch_add(1, Ordering::SeqCst);
+            if self.sentinel_unreadable.load(Ordering::SeqCst) {
+                return Err(Error::Session(ascetic_ddd_session::SessionError::Acquire(
+                    "down".into(),
+                )));
+            }
+            return Ok(self.sentinel_there.load(Ordering::SeqCst));
+        }
         Ok(true)
     }
 
@@ -1173,4 +1189,59 @@ async fn the_jitter_spreads_the_ends_of_keys_drawn_together() {
         (span + 30..=span + 62).contains(&spread),
         "the ends spread over {spread} tenths of a second, the sealing over {span}: {ends:?}"
     );
+}
+
+/// At the sealing end a key gone is the tenant's for good only while the
+/// sentinel's key is there (ADR-0051 decision 3): with it gone, or not to be
+/// read, the KMS lost its keys and the seal is unavailable, never for good -
+/// a key per message and a reused key alike; the sentinel read once per its
+/// memory.
+#[tokio::test(start_paused = true)]
+async fn a_key_gone_at_the_sealing_end_is_for_good_only_while_the_sentinel_is_there() {
+    for reusing in [false, true] {
+        for (there, unreadable) in [(true, false), (false, false), (true, true)] {
+            let kms = Gated::new([Answer::Gone, Answer::Gone]);
+            kms.sentinel_there.store(there, Ordering::SeqCst);
+            kms.sentinel_unreadable.store(unreadable, Ordering::SeqCst);
+            let built = EnvelopeStage::new(MemorySessionPool::new(), Kms(Arc::clone(&kms)));
+            let built = if reusing {
+                built.reusing(Reuse {
+                    messages: 10,
+                    lifetime: Duration::from_secs(60),
+                })
+            } else {
+                built
+            };
+            let stage: Tested = Arc::new(built.with_sentinel("s"));
+            let sealed = stage
+                .outbound(
+                    Message::new(b"payload".to_vec())
+                        .with_header(TENANT_ID, "a")
+                        .with_header(MESSAGE_ID, "m-1"),
+                )
+                .await;
+            let error = sealed.expect_err("a key gone is never served");
+            let for_good = error
+                .downcast_ref::<Permanent>()
+                .map(|permanent| permanent.cause().as_str());
+            let case = format!("reusing {reusing}, there {there}, unreadable {unreadable}");
+            if there && !unreadable {
+                assert_eq!(for_good, Some("kms.gone"), "{case}");
+            } else {
+                assert_eq!(
+                    for_good, None,
+                    "{case}: told for good with the sentinel not there"
+                );
+                let unavailable = error
+                    .downcast_ref::<ascetic_ddd_dek::Unavailable>()
+                    .unwrap_or_else(|| panic!("{case}: {error:?}"));
+                assert_eq!(
+                    unavailable.last.as_ref().map(|last| last.cause.as_str()),
+                    Some("kms.gone"),
+                    "{case}"
+                );
+            }
+            assert_eq!(kms.sentinel_reads.load(Ordering::SeqCst), 1, "{case}");
+        }
+    }
 }

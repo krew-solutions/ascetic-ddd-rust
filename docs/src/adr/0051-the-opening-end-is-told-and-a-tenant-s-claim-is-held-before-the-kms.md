@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-12). Slices 1 (the KMS adapter's route rule) and 2 (the stage's tenant grammar and the wrapped
-key's width, with `SealingOptions`) built on the branch `opening-observer`; slices 3 (the sealing end's sentinel) and
-4 (the observer) owed, in this order, each under the library's gate. Decided by the host's round (the host's task
+Proposed (2026-12-12). Slices 1 (the KMS adapter's route rule), 2 (the stage's tenant grammar and the wrapped key's
+width, with `SealingOptions`) and 3 (the sealing end's sentinel) built on the branch `opening-observer`; slice 4 (the
+observer) owed, under the library's gate. Decided by the host's round (the host's task
 `t-kms-dek-debts-close`, step 13 round B): a blind solver, the host's main position, a discriminator, and the roles
 Security, Evolution with Software Design, Verifiability and Operability. It closes ADR-0039 § Owed item 5's first
 two rows ("the opening's observer, its metrics and alerts in the host"; "a tenant id validated at the header") and
@@ -77,7 +77,7 @@ revises ADR-0039's sealing end, whose gone key was for good whatever the sentine
 |---|---|---|
 | 1 | `vault/mod.rs` unit: `""`, `.`, `..`, `a/b`, `/`, `x/../y` refused, `...`, `.hidden`, `a..b`, `é` admitted; `vault_requests::a_name_that_leaves_its_route_asks_nothing` - nine operations, no request, no marker in the refusal; `reqwest::a_dot_segment_leaves_its_route_in_the_url` pins the premise | `..` dropped (killed 2026-12-12); `/` dropped (killed) |
 | 2 | `opens::a_tenant_outside_the_grammar_asks_the_kms_nothing_at_either_end` - three builder orders; a message sealed under an admitted tenant then re-stamped: refused at `inbound`, at `outbound` and as the check's head, 0 unwraps, 0 draws, 0 sentinel reads, `dek.malformed`; the unchanged message opens; `a_wrapped_key_past_its_width_asks_the_kms_nothing`; `the_library_s_grammar_admits_any_tenant_s_text`; `a_sentinel_outside_the_grammar_is_refused_up_front` | grammar off (killed 2026-12-12); the opener built with the library's grammar instead of the stage's (killed); the width check off (killed); the sentinel unchecked (killed) |
-| 3 | draws answering `KekNotFound`: sentinel absent → `Unavailable`, told `Absent`; unreadable → `Unread`; present → `Permanent kms.gone` | the sealing end skipping the sentinel; `Unread` merged into `Absent` |
+| 3 | `draws::a_key_gone_at_the_sealing_end_is_for_good_only_while_the_sentinel_is_there` - a key per message and a reused key, the sentinel there (`Permanent kms.gone`), gone and unreadable (`Unavailable`, its last cause `kms.gone`), read once; the reads told with slice 4 | the sealing end judged without the sentinel (killed 2026-12-12); a per-message gone always for good (killed); an unreadable sentinel read as there (killed) |
 | 4 | every builder order × sentinel present/absent: opens and unwraps told, the grammar refuses, the capacity given; told-outside-the-lock on a spawned thread with its own paused runtime; N opens of one key → N `Served`, 1 `Opened`; another tenant's Gone within the memo → 2 unwraps, 1 sentinel read; a check whose asks both fail → 2 told, whose first opens → 1; a hung head → 1 `Abandoned`; `waited` and `elapsed` equal the scripted latency; `Debug` of a `KekNotFound` unwrap lacks the tenant | the observer not carried by a builder; told inside the lock; told on memo hits; `elapsed` zero; `Landed` exposed |
 
 ## For the consumer
@@ -106,3 +106,6 @@ opening's dependency), ADR-0046 (no tenant in an error's words), ADR-0050 (`main
   private `reopened` through which every builder makes the opening end, `SealingOptions` replacing `over_paced`'s
   tuple, ceiling and sentinel; four mutations killed. A first width check on the header's text before decoding was
   an equivalent mutant of the check on the decoded bytes and was dropped. The tenant's refusal is told with slice 4.
+- 2026-12-12 — Slice 3 (decision 3) built: `Draws::judged` reads the sentinel, at most once per the pacing's `gone`,
+  before a draw's `KekNotFound` lands as gone - at a reused key's flight and at a per-message draw; absent or unread,
+  the seal is `Unavailable` over the stage under `kms.gone`. Three mutations killed.
