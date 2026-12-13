@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-12), built on the branch `kms-past-one-node` (on `opening-observer`). Awaiting the owner's
-review before `main`. Decided by the host's round (the host's task `t-kms-dek-debts-close`, step 15): a blind
-solver, the host's main position, a discriminator, the roles Distributed Systems, Operability and Verifiability,
+Proposed and built (2026-12-12), in `crates/kms`, its tests and the library's ADRs; merged to `main` after ADR-0051
+on the owner's word (2026-12-13). Decided by the host's round (the host's task `t-kms-dek-debts-close`, step 15): a
+blind solver, the host's main position, a discriminator, the roles Distributed Systems, Operability and Verifiability,
 and a measurement on OpenBao 2.7.2. It restates ADR-0039 decision 8's premise and revises ADR-0048 § Owed.
 
 ## Context
