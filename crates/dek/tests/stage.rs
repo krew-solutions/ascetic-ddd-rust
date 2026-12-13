@@ -17,8 +17,8 @@ use std::time::Duration;
 use ascetic_ddd_bus::{Bridge, Bus, Message, Permanent, Stage, Target};
 use ascetic_ddd_dek::stage::{DEK, DEK_ALGORITHM, DEK_BOUND_TO, MESSAGE_ID, TENANT_ID};
 use ascetic_ddd_dek::{
-    ByDestination, EnvelopeStage, Opening, Pacing, Reuse, Sealing, SealingParameters, Unroutable,
-    UnsealedChannel,
+    ByDestination, EnvelopeStage, Opening, Pacing, Reuse, Sealing, SealingOptions,
+    SealingParameters, Unroutable, UnsealedChannel,
 };
 use ascetic_ddd_inbox::{INBOX_SCHEME, Loops as InboxLoops, PgInbox};
 use ascetic_ddd_kms::{Algorithm, KeyCustody, PgKeyManagementService};
@@ -577,13 +577,9 @@ fn sealing_of(table: &str, master: &ascetic_ddd_kms::Key, channels: &[&str]) -> 
     Sealing::over_paced(
         Arc::new(PgSessionPool::new(pool())),
         channels.iter().copied(),
-        (
-            parameters,
-            patient(parameters.reuse),
-            Opening::fitted(parameters.cache, KEYS),
-        ),
-        None,
-        None,
+        SealingOptions::fitted(parameters)
+            .paced(patient(parameters.reuse))
+            .opened(Opening::fitted(parameters.cache, KEYS)),
         |_| Arc::new(()),
         move |channel| {
             PgKeyManagementService::new(master.clone())

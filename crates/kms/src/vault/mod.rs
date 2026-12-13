@@ -109,6 +109,9 @@ const KEY_NAME: &AsciiSet = &NON_ALPHANUMERIC
 macro_rules! under_one_token {
     ($service:expr, $session:expr, $tenant:expr, $operation:literal, |$token:ident| $run:expr) => {{
         let service = $service;
+        // A name that would leave its route is refused before any token is
+        // fetched, a login among them (ADR-0051 decision 1).
+        VaultTransitService::routable($tenant)?;
         let first = service.credential.source().token().await?;
         let outcome = {
             let $token = &first;
@@ -304,6 +307,27 @@ impl VaultTransitService {
     /// The Transit key of a tenant.
     fn key_name(tenant_id: &str) -> String {
         utf8_percent_encode(tenant_id, KEY_NAME).to_string()
+    }
+
+    /// Whether a tenant's id names a key at all on Vault's routes (ADR-0051
+    /// decision 1): the percent-encoding keeps `.` as it is and the URL's
+    /// parsing pops a final `..` segment (`url`), so `..` would decrypt at
+    /// the mount's root and `.` under an empty name; a `/` is refused too,
+    /// whatever the server decodes `%2F` to. The refusal names no tenant
+    /// (ADR-0046).
+    ///
+    /// # Errors
+    /// [`Error::Malformed`] for an empty id, `.`, `..`, or one holding `/`.
+    fn routable(tenant_id: &str) -> Result<(), Error> {
+        if tenant_id.is_empty() || tenant_id == "." || tenant_id == ".." || tenant_id.contains('/')
+        {
+            Err(Error::Malformed(
+                "a tenant id names no key on the KMS's routes: empty, a dot segment, or holding `/`"
+                    .into(),
+            ))
+        } else {
+            Ok(())
+        }
     }
 
     /// The tenant's id as the first part of a dotted key name.
@@ -1989,6 +2013,18 @@ mod tests {
         assert_eq!(VaultTransitService::key_name("tenant-1"), "tenant-1");
         assert_eq!(VaultTransitService::key_name("a/b c"), "a%2Fb%20c");
         assert_eq!(VaultTransitService::key_name("x.y_z~"), "x.y_z~");
+        for leaving in ["", ".", "..", "a/b", "/", "x/../y"] {
+            assert!(
+                matches!(
+                    VaultTransitService::routable(leaving),
+                    Err(Error::Malformed(_))
+                ),
+                "{leaving:?}"
+            );
+        }
+        for routed in ["tenant-1", "x.y_z~", "...", ".hidden", "a..b", "é"] {
+            assert!(VaultTransitService::routable(routed).is_ok(), "{routed:?}");
+        }
     }
 
     #[test]

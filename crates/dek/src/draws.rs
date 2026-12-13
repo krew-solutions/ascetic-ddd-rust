@@ -28,6 +28,7 @@ use ascetic_ddd_session::SessionPool;
 use tokio::sync::{Notify, watch};
 
 use crate::supply::{Answer, Core, Generation, Kind, Outcome, Reason, Scope, Start, Supply};
+use crate::told::{End, Sentinel, StageObserver};
 
 /// A data key in service: the key, and the key wrapped by the tenant's KEK.
 #[derive(Clone)]
@@ -240,6 +241,10 @@ pub trait SealingObserver: Send + Sync {
     /// Keys went out of service, wiped: at their end, their uses spent,
     /// replaced by a successor, or their tenant's gone.
     fn on_retired(&self, _count: usize) {}
+    /// A seal was refused for good before any draw: its message names no
+    /// tenant the stage admits (ADR-0051 decision 2). No tenant is told: the
+    /// claim was refused.
+    fn on_malformed(&self) {}
 }
 
 /// What a stage holds now.
@@ -300,6 +305,8 @@ struct State {
     /// Every landing, told to the seals waiting for a place.
     places: watch::Sender<()>,
     told: Told,
+    /// The sentinel's key, as last read: when, and whether it was there.
+    sentinel: Option<(Instant, Option<bool>)>,
 }
 
 /// Where a stage's keys come from: the sessions and the KMS, shared by
@@ -317,7 +324,7 @@ pub(crate) struct Draws<P, K> {
     state: Mutex<State>,
     seed: Seed,
     counter: AtomicU64,
-    observer: Arc<dyn SealingObserver>,
+    observer: Arc<dyn StageObserver>,
     tick: Arc<Notify>,
     ticking: Arc<AtomicBool>,
     /// The tenant drawn for evidence, carried to draws made anew.
@@ -433,6 +440,7 @@ where
                 flights: HashMap::new(),
                 places: watch::channel(()).0,
                 told: Told::default(),
+                sentinel: None,
             }),
             seed: Seed::Process(RandomState::new()),
             counter: AtomicU64::new(0),
@@ -478,9 +486,14 @@ where
         self
     }
 
-    pub(crate) fn with_observer(mut self, observer: Arc<dyn SealingObserver>) -> Self {
+    pub(crate) fn with_observer(mut self, observer: Arc<dyn StageObserver>) -> Self {
         self.observer = observer;
         self
+    }
+
+    /// A seal refused for good before any draw, told.
+    pub(crate) fn malformed(&self) {
+        self.observer.on_malformed();
     }
 
     /// The next random word.
@@ -660,13 +673,24 @@ where
                 })
             }
             Ok(Err(error)) => {
-                let (_, landed) = outcome_of(&error);
+                let (_, landed) = self.judged(&error).await;
                 tell(landed, Some(&error));
-                // At the sealing end only a key gone is for good.
-                Err(if landed == Landed::Gone {
-                    Permanent::because(causes::GONE, error).into()
-                } else {
-                    error.into()
+                // At the sealing end only a key gone is for good, and only
+                // while the sentinel's key is there; with it gone too, or
+                // not to be read, the KMS lost its keys and the seal waits.
+                Err(match landed {
+                    Landed::Gone => Permanent::because(causes::GONE, error).into(),
+                    Landed::Unavailable if error.class() == Class::Gone => Box::new(Unavailable {
+                        reason: Reason::BackingOff,
+                        retry_after: None,
+                        scope: Scope::Stage,
+                        last: Some(Last {
+                            landed,
+                            cause: causes::of(&error),
+                            text: error.to_string(),
+                        }),
+                    }),
+                    _ => error.into(),
                 })
             }
             Err(_) => {
@@ -674,6 +698,65 @@ where
                 Err(self.unavailable(tenant, Reason::Waited, None, None))
             }
         }
+    }
+
+    /// What a draw's failure lands as (ADR-0051 decision 3): a key gone is
+    /// the tenant's only while the sentinel's key is there - with it gone
+    /// too, or not to be read, the KMS lost its keys, and the draw lands
+    /// unavailable, never for good.
+    async fn judged(&self, error: &KmsError) -> (Outcome<Served>, Landed)
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
+        match outcome_of(error) {
+            (Outcome::Gone, Landed::Gone) if self.sentinel_present().await != Some(true) => {
+                (Outcome::Unavailable, Landed::Unavailable)
+            }
+            judged => judged,
+        }
+    }
+
+    /// Whether the sentinel's key is there, read at most once per `gone`,
+    /// bounded by `draw`: `None` when it cannot be read. A stage with no
+    /// sentinel answers that it is, as before there was one.
+    async fn sentinel_present(&self) -> Option<bool>
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
+        let Some(sentinel) = &self.sentinel else {
+            return Some(true);
+        };
+        let at = now();
+        if let Some((read, present)) = self.lock().sentinel
+            && at < read + self.supply.gone()
+        {
+            return present;
+        }
+        let read = tokio::time::timeout(
+            self.supply.draw(),
+            self.parts
+                .sessions
+                .session(async |session| self.parts.kms.key_exists(&session, sentinel).await),
+        )
+        .await;
+        let present = match read {
+            Ok(Ok(present)) => Some(present),
+            Ok(Err(_)) | Err(_) => None,
+        };
+        if present == Some(false) {
+            log::error!(
+                "the sealing's sentinel key is not there: a key gone is read as the KMS's outage, \
+                 not a tenant's shredding"
+            );
+        }
+        self.lock().sentinel = Some((at, present));
+        self.observer
+            .on_sentinel(End::Sealing, Sentinel::of(present));
+        present
     }
 
     /// Keys gone out of service, wiped as they drop here, outside the lock;
@@ -766,7 +849,7 @@ where
                     None,
                 ),
                 Ok(Err(error)) => {
-                    let (outcome, landed) = outcome_of(&error);
+                    let (outcome, landed) = draws.judged(&error).await;
                     guard.land(outcome, landed, Some(&error));
                 }
                 Err(_) => guard.land(Outcome::Abandoned, Landed::Abandoned, None),

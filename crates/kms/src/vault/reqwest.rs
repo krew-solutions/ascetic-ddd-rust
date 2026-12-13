@@ -75,4 +75,24 @@ mod tests {
         assert!(request.headers()["x-vault-token"].is_sensitive());
         assert!(!format!("{request:?}").contains("s.the-token"));
     }
+
+    /// The premise of the adapter's route rule (ADR-0051 decision 1): a key
+    /// named `..` pops the operation off the path, `.` leaves it with no
+    /// name, and an encoded `/` stays encoded on the client's side.
+    #[test]
+    fn a_dot_segment_leaves_its_route_in_the_url() {
+        let path = |url: &str| reqwest::Url::parse(url).unwrap().path().to_owned();
+        assert_eq!(
+            path("http://v/v1/transit-bus/decrypt/.."),
+            "/v1/transit-bus/"
+        );
+        assert_eq!(
+            path("http://v/v1/transit-bus/decrypt/."),
+            "/v1/transit-bus/decrypt/"
+        );
+        assert_eq!(
+            path("http://v/v1/transit-bus/decrypt/a%2Fb"),
+            "/v1/transit-bus/decrypt/a%2Fb"
+        );
+    }
 }

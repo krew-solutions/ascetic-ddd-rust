@@ -931,3 +931,424 @@ fn an_envelope_stage_states_no_dependency_of_its_own() {
     // `<ByDestination as Declaring<_>>::told()` does not compile
     let _ = Dependencies::none();
 }
+
+/// A grammar of the tenants these tests admit: `ok-…`, and the sentinel.
+fn admitted(tenant: &str) -> bool {
+    tenant.starts_with("ok-") || tenant == SENTINEL
+}
+
+/// `message` with its `tenant_id` re-stamped `tenant`.
+fn restamped(message: &Message, tenant: &str) -> Message {
+    message
+        .clone()
+        .without_header(TENANT_ID)
+        .with_header(TENANT_ID, tenant)
+}
+
+/// A tenant the stage's grammar refuses asks the KMS nothing at either end
+/// or for the check's head (ADR-0051 decision 2), whatever the builders'
+/// order: a seal is not drawn for, a message sealed under an admitted tenant
+/// and re-stamped is not unwrapped, a head re-stamped is not asked; each
+/// refused for good under `dek.malformed`. The unchanged message opens.
+#[tokio::test(start_paused = true)]
+async fn a_tenant_outside_the_grammar_asks_the_kms_nothing_at_either_end() {
+    let kms = Scripted::new([Unwrap::Key, Unwrap::Key, Unwrap::Key]);
+    let opening = || Opening::fitted(Duration::from_secs(60), 64).with_wait(Duration::from_secs(2));
+    let built = |order: usize| -> Tested {
+        let stage = EnvelopeStage::new(MemorySessionPool::new(), Kms(Arc::clone(&kms)));
+        Arc::new(match order {
+            0 => stage
+                .with_tenants(admitted)
+                .with_sentinel(SENTINEL)
+                .opened(opening())
+                .unwrap(),
+            1 => stage
+                .with_sentinel(SENTINEL)
+                .opened(opening())
+                .unwrap()
+                .with_tenants(admitted),
+            _ => stage
+                .opened(opening())
+                .unwrap()
+                .with_tenants(admitted)
+                .with_sentinel(SENTINEL),
+        })
+    };
+    for order in 0..3 {
+        let stage = built(order);
+        let message = sealed(&stage, "ok-1", u32::try_from(order).unwrap()).await;
+
+        // A head re-stamped, on a stage with no key opened yet: nothing asked.
+        let (unwraps, reads) = (kms.unwraps(), kms.sentinel_reads.load(Ordering::SeqCst));
+        check(&stage, Some(&restamped(&message, "bad"))).await;
+        assert_eq!(kms.unwraps(), unwraps, "order {order}: the head was asked");
+        assert_eq!(
+            kms.sentinel_reads.load(Ordering::SeqCst),
+            reads,
+            "order {order}"
+        );
+
+        // The message re-stamped: refused for good, never unwrapped.
+        let refused = stage.inbound(restamped(&message, "bad")).await;
+        assert_eq!(
+            cause_of_permanent(&refused),
+            Some(causes::MALFORMED.as_str()),
+            "order {order}"
+        );
+        assert_eq!(kms.unwraps(), unwraps, "order {order}: unwrapped");
+
+        // A seal for a tenant refused: never drawn for.
+        let drawn = kms.drawn.load(Ordering::SeqCst);
+        let seal = stage
+            .outbound(
+                Message::new(b"payload".to_vec())
+                    .with_header(TENANT_ID, "bad")
+                    .with_header(MESSAGE_ID, "m-bad"),
+            )
+            .await;
+        assert_eq!(
+            cause_of_permanent(&seal),
+            Some(causes::MALFORMED.as_str()),
+            "order {order}"
+        );
+        assert_eq!(
+            kms.drawn.load(Ordering::SeqCst),
+            drawn,
+            "order {order}: drawn for"
+        );
+
+        // The unchanged message opens.
+        assert!(stage.inbound(message).await.is_ok(), "order {order}");
+    }
+}
+
+/// A `dek` header longer than any wrapped key is refused for good before the
+/// KMS and before the opening's memory, and a head carrying one is asked
+/// nothing (ADR-0051 decision 2).
+#[tokio::test(start_paused = true)]
+async fn a_wrapped_key_past_its_width_asks_the_kms_nothing() {
+    use base64::Engine as _;
+    let kms = Scripted::new([Unwrap::Key]);
+    let stage = stage(&kms, Duration::from_secs(2));
+    let message = sealed(&stage, "ok-1", 1).await;
+    let wide = message
+        .clone()
+        .without_header(ascetic_ddd_dek::stage::DEK)
+        .with_header(
+            ascetic_ddd_dek::stage::DEK,
+            base64::engine::general_purpose::STANDARD
+                .encode(vec![7u8; 2 * ascetic_ddd_dek::WRAPPED_KEY_WIDTH]),
+        );
+    check(&stage, Some(&wide)).await;
+    let refused = stage.inbound(wide).await;
+    assert_eq!(
+        cause_of_permanent(&refused),
+        Some(causes::MALFORMED.as_str())
+    );
+    assert_eq!(kms.unwraps(), 0);
+    assert_eq!(stage.opening_held().entries, 0);
+    assert!(stage.inbound(message).await.is_ok());
+}
+
+/// The library's grammar admits any text a tenant's id may be - the KMS's
+/// adapter refuses one off its routes - and refuses the empty one and one
+/// past the bus's width.
+#[test]
+fn the_library_s_grammar_admits_any_tenant_s_text() {
+    let grammar = ascetic_ddd_dek::any_tenant();
+    for admitted in ["t", "é", "x.y_z~", "00000000-0000-4000-8000-000000000001"] {
+        assert!(grammar(admitted), "{admitted:?}");
+    }
+    assert!(!grammar(""));
+    assert!(!grammar(&"a".repeat(129)));
+    assert!(grammar(&"a".repeat(128)));
+}
+
+/// A sealing whose sentinel its own grammar refuses is refused up front.
+#[test]
+fn a_sentinel_outside_the_grammar_is_refused_up_front() {
+    let kms = Scripted::new([]);
+    let built = Sealing::over_paced(
+        Arc::new(MemorySessionPool::new()),
+        ["c"],
+        ascetic_ddd_dek::SealingOptions::fitted(SealingParameters::default())
+            .sentinel("not-admitted")
+            .tenants(admitted),
+        |_| Arc::new(()),
+        |_| Kms(Arc::clone(&kms)),
+    );
+    assert!(built.is_err());
+}
+
+/// What a stage told, recorded; it reads the stage's state from inside each
+/// telling when it knows the stage, so that a telling under a lock
+/// deadlocks.
+#[derive(Default)]
+struct Told {
+    opens: Mutex<Vec<ascetic_ddd_dek::OpenOutcome>>,
+    waited: Mutex<Vec<Duration>>,
+    unwraps: Mutex<
+        Vec<(
+            ascetic_ddd_dek::UnwrapOutcome,
+            Option<ascetic_ddd_kms::Fault>,
+            Duration,
+        )>,
+    >,
+    sentinels: Mutex<Vec<(ascetic_ddd_dek::End, ascetic_ddd_dek::Sentinel)>>,
+    malformed_seals: AtomicU32,
+    stage: std::sync::OnceLock<std::sync::Weak<EnvelopeStage<MemorySessionPool, Kms>>>,
+}
+
+impl Told {
+    fn read_the_stage(&self) {
+        if let Some(stage) = self.stage.get().and_then(std::sync::Weak::upgrade) {
+            let _ = stage.opening_state();
+            let _ = stage.opening_held();
+        }
+    }
+
+    fn opens(&self) -> Vec<ascetic_ddd_dek::OpenOutcome> {
+        self.opens.lock().unwrap().clone()
+    }
+
+    fn unwraps(&self) -> Vec<ascetic_ddd_dek::UnwrapOutcome> {
+        self.unwraps
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(outcome, ..)| *outcome)
+            .collect()
+    }
+}
+
+impl ascetic_ddd_dek::SealingObserver for Told {
+    fn on_malformed(&self) {
+        self.malformed_seals.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl ascetic_ddd_dek::OpeningObserver for Told {
+    fn on_open(&self, open: &ascetic_ddd_dek::OpenTold) {
+        self.read_the_stage();
+        self.opens.lock().unwrap().push(open.outcome);
+        self.waited.lock().unwrap().push(open.waited);
+    }
+
+    fn on_unwrap(&self, unwrap: &ascetic_ddd_dek::Unwrapped) {
+        self.read_the_stage();
+        self.unwraps
+            .lock()
+            .unwrap()
+            .push((unwrap.outcome, unwrap.failure, unwrap.elapsed));
+    }
+}
+
+impl ascetic_ddd_dek::SentinelObserver for Told {
+    fn on_sentinel(&self, end: ascetic_ddd_dek::End, read: ascetic_ddd_dek::Sentinel) {
+        self.read_the_stage();
+        self.sentinels.lock().unwrap().push((end, read));
+    }
+}
+
+/// A stage told to `told`, built in `order`, with the sentinel or not.
+fn told_stage(kms: &Arc<Scripted>, told: &Arc<Told>, order: usize, sentinel: bool) -> Tested {
+    let opening = Opening::fitted(Duration::from_secs(60), 64).with_wait(Duration::from_secs(2));
+    let observer = Arc::clone(told) as Arc<dyn ascetic_ddd_dek::StageObserver>;
+    let stage = EnvelopeStage::new(MemorySessionPool::new(), Kms(Arc::clone(kms)));
+    let with = |stage: EnvelopeStage<MemorySessionPool, Kms>| {
+        if sentinel {
+            stage.with_sentinel(SENTINEL)
+        } else {
+            stage
+        }
+    };
+    Arc::new(match order {
+        0 => with(stage.observed_by(observer)).opened(opening).unwrap(),
+        1 => with(stage.opened(opening).unwrap()).observed_by(observer),
+        _ => with(
+            stage
+                .opened(opening)
+                .unwrap()
+                .observed_by(observer)
+                .with_tenants(admitted),
+        ),
+    })
+}
+
+/// The observer reaches both ends whatever the builders' order, with the
+/// sentinel or not (ADR-0051 decision 4): an open is told once, its unwrap
+/// once, a refused claim at either end.
+#[tokio::test(start_paused = true)]
+async fn the_observer_is_told_whatever_the_builders_order() {
+    for sentinel in [false, true] {
+        for order in 0..3 {
+            let kms = Scripted::new([Unwrap::Key]);
+            let told = Arc::new(Told::default());
+            let stage = told_stage(&kms, &told, order, sentinel);
+            let message = sealed(&stage, "ok-1", 1).await;
+            stage.inbound(message.clone()).await.unwrap();
+            let case = format!("order {order}, sentinel {sentinel}");
+            assert_eq!(
+                told.opens(),
+                [ascetic_ddd_dek::OpenOutcome::Served],
+                "{case}"
+            );
+            assert_eq!(
+                told.unwraps(),
+                [ascetic_ddd_dek::UnwrapOutcome::Opened],
+                "{case}"
+            );
+            let _ = stage.inbound(restamped(&message, "")).await;
+            assert_eq!(
+                told.opens().last(),
+                Some(&ascetic_ddd_dek::OpenOutcome::Malformed),
+                "{case}"
+            );
+            let _ = stage
+                .outbound(
+                    Message::new(b"p".to_vec())
+                        .with_header(TENANT_ID, "")
+                        .with_header(MESSAGE_ID, "m"),
+                )
+                .await;
+            assert_eq!(told.malformed_seals.load(Ordering::SeqCst), 1, "{case}");
+        }
+    }
+}
+
+/// N opens of one key: N served, one unwrap, its time the KMS's latency.
+#[tokio::test(start_paused = true)]
+async fn n_opens_of_one_key_are_n_served_and_one_unwrap() {
+    let kms = Scripted::new([Unwrap::Key]);
+    let told = Arc::new(Told::default());
+    let stage = told_stage(&kms, &told, 0, true);
+    let message = sealed(&stage, "ok-1", 1).await;
+    let opens: Vec<_> = (0..5).map(|_| stage.inbound(message.clone())).collect();
+    for opened in futures::future::join_all(opens).await {
+        opened.unwrap();
+    }
+    assert_eq!(told.opens(), [ascetic_ddd_dek::OpenOutcome::Served; 5]);
+    let unwraps = told.unwraps.lock().unwrap().clone();
+    assert_eq!(unwraps.len(), 1);
+    assert_eq!(
+        unwraps[0].2,
+        Duration::from_millis(10),
+        "elapsed from the ask"
+    );
+    assert!(
+        told.waited
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|waited| *waited == Duration::from_millis(10))
+    );
+}
+
+/// A second tenant's key gone within the sentinel's memory: two unwraps told,
+/// one sentinel read; with the sentinel not to be read, the unwrap is held
+/// and the read told unread.
+#[tokio::test(start_paused = true)]
+async fn the_sentinel_s_reads_are_told_once_per_read_never_from_memory() {
+    let kms = Scripted::new([Unwrap::Gone, Unwrap::Gone]);
+    let told = Arc::new(Told::default());
+    let stage = told_stage(&kms, &told, 0, true);
+    let a = sealed(&stage, "ok-a", 1).await;
+    let b = sealed(&stage, "ok-b", 2).await;
+    let _ = stage.inbound(a).await;
+    let _ = stage.inbound(b).await;
+    assert_eq!(
+        told.unwraps(),
+        [
+            ascetic_ddd_dek::UnwrapOutcome::Gone,
+            ascetic_ddd_dek::UnwrapOutcome::Gone
+        ]
+    );
+    assert_eq!(
+        *told.sentinels.lock().unwrap(),
+        [(
+            ascetic_ddd_dek::End::Opening,
+            ascetic_ddd_dek::Sentinel::Present
+        )]
+    );
+
+    let kms = Scripted::new([Unwrap::Gone]);
+    kms.sentinel_unreadable.store(true, Ordering::SeqCst);
+    let told = Arc::new(Told::default());
+    let stage = told_stage(&kms, &told, 0, true);
+    let message = sealed(&stage, "ok-c", 3).await;
+    let _ = stage.inbound(message).await;
+    assert_eq!(told.unwraps(), [ascetic_ddd_dek::UnwrapOutcome::Held]);
+    assert_eq!(
+        *told.sentinels.lock().unwrap(),
+        [(
+            ascetic_ddd_dek::End::Opening,
+            ascetic_ddd_dek::Sentinel::Unread
+        )]
+    );
+}
+
+/// A check's ask that reached the KMS is told; its time the KMS's latency.
+#[tokio::test(start_paused = true)]
+async fn a_check_s_ask_is_told() {
+    let kms = Scripted::new([Unwrap::Key]);
+    let told = Arc::new(Told::default());
+    let stage = told_stage(&kms, &told, 0, true);
+    let message = sealed(&stage, "ok-1", 1).await;
+    check(&stage, Some(&message)).await;
+    let unwraps = told.unwraps.lock().unwrap().clone();
+    assert_eq!(unwraps.len(), 1, "{unwraps:?}");
+    assert_eq!(unwraps[0].0, ascetic_ddd_dek::UnwrapOutcome::Opened);
+    assert_eq!(unwraps[0].2, Duration::from_millis(10));
+}
+
+/// Every telling is made outside the opener's lock: an observer that reads
+/// the stage's state from inside each telling completes (a telling under
+/// the lock would deadlock the thread, so the test waits for it apart).
+#[test]
+fn every_telling_is_made_outside_the_stage_s_locks() {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let kms = Scripted::new([Unwrap::Key, Unwrap::Gone]);
+            let told = Arc::new(Told::default());
+            let stage = told_stage(&kms, &told, 0, true);
+            told.stage.set(Arc::downgrade(&stage)).ok();
+            let message = sealed(&stage, "ok-1", 1).await;
+            stage.inbound(message).await.unwrap();
+            let gone = sealed(&stage, "ok-2", 2).await;
+            let _ = stage.inbound(gone).await;
+            assert!(!told.sentinels.lock().unwrap().is_empty());
+        });
+        let _ = done.send(());
+    });
+    assert!(
+        finished.recv_timeout(Duration::from_secs(30)).is_ok(),
+        "a telling made under a lock: the thread never finished"
+    );
+}
+
+/// The constant-time state: its capacity the opening's, its evictions
+/// counted past it.
+#[tokio::test(start_paused = true)]
+async fn the_opening_s_state_reads_its_capacity_and_evictions() {
+    let kms = Scripted::new([Unwrap::Key, Unwrap::Key, Unwrap::Key]);
+    let opening = Opening::fitted(Duration::from_secs(60), 2).with_wait(Duration::from_secs(2));
+    let stage: Tested = Arc::new(
+        EnvelopeStage::new(MemorySessionPool::new(), Kms(Arc::clone(&kms)))
+            .opened(opening)
+            .unwrap(),
+    );
+    for n in 1..=3 {
+        let message = sealed(&stage, "ok-1", n).await;
+        stage.inbound(message).await.unwrap();
+    }
+    let state = stage.opening_state();
+    assert_eq!(state.capacity, 2);
+    assert!(state.evicted >= 1, "{state:?}");
+    assert!(state.entries <= 2, "{state:?}");
+}

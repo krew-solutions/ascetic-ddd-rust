@@ -37,8 +37,10 @@ use ascetic_ddd_kms::KeyManagementService;
 use ascetic_ddd_session::SessionPool;
 use futures::future::BoxFuture;
 
-use crate::draws::{Held, SealingObserver, causes};
-use crate::stage::{EnvelopeStage, Pacing, Reuse};
+use crate::draws::{Held, causes};
+use crate::opens::OpeningState;
+use crate::stage::{EnvelopeStage, Pacing, Reuse, TenantGrammar, any_tenant};
+use crate::told::StageObserver;
 use crate::unwraps::Opening;
 
 /// The entries an opening end holds by default.
@@ -85,6 +87,7 @@ pub struct Sealing {
 /// A stage seen for what it holds.
 trait Holding: Send + Sync {
     fn held(&self) -> Held;
+    fn opening_state(&self) -> OpeningState;
 }
 
 impl<P, K> Holding for EnvelopeStage<P, K>
@@ -96,6 +99,10 @@ where
     fn held(&self) -> Held {
         EnvelopeStage::held(self)
     }
+
+    fn opening_state(&self) -> OpeningState {
+        EnvelopeStage::opening_state(self)
+    }
 }
 
 impl std::fmt::Debug for Sealing {
@@ -103,6 +110,98 @@ impl std::fmt::Debug for Sealing {
         f.debug_struct("Sealing")
             .field("channels", &self.stages.keys().collect::<Vec<_>>())
             .finish()
+    }
+}
+
+/// How each stage of a [`Sealing`] is set (ADR-0051): built from
+/// [`SealingOptions::fitted`] and changed by its builders.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct SealingOptions {
+    /// The keys' algorithm, reuse and cache.
+    pub parameters: SealingParameters,
+    /// How data keys are drawn (ADR-0039).
+    pub pacing: Pacing,
+    /// How wrapped keys are opened (ADR-0039 slice 4).
+    pub opening: Opening,
+    /// The window after an off-boarding in which a key already drawn or
+    /// unwrapped still serves - the reuse's lifetime, the opening's keep and
+    /// a draw's - held under it (ADR-0039 decision 12).
+    pub ceiling: Option<Duration>,
+    /// The host's own account, drawn for when a seal is refused on no
+    /// evidence of whether the KMS serves, and read to tell a tenant's key
+    /// gone from the KMS's loss ([`EnvelopeStage::with_sentinel`]); a tenant
+    /// the grammar admits.
+    pub sentinel: Option<String>,
+    /// The tenant's claim held to it ([`EnvelopeStage::with_tenants`]).
+    pub tenants: TenantGrammar,
+}
+
+impl SealingOptions {
+    /// `parameters`, drawn as [`Pacing::fitted`] fits their reuse and opened
+    /// as [`Opening::fitted`] fits their cache; no ceiling, no sentinel, the
+    /// library's grammar ([`any_tenant`]).
+    #[must_use]
+    pub fn fitted(parameters: SealingParameters) -> Self {
+        SealingOptions {
+            parameters,
+            pacing: Pacing::fitted(parameters.reuse),
+            opening: Opening::fitted(parameters.cache, KEYS),
+            ceiling: None,
+            sentinel: None,
+            tenants: any_tenant(),
+        }
+    }
+
+    /// The same, drawn as `pacing` says.
+    #[must_use]
+    pub fn paced(self, pacing: Pacing) -> Self {
+        SealingOptions { pacing, ..self }
+    }
+
+    /// The same, opened as `opening` says.
+    #[must_use]
+    pub fn opened(self, opening: Opening) -> Self {
+        SealingOptions { opening, ..self }
+    }
+
+    /// The same, the keys' window held under `ceiling`.
+    #[must_use]
+    pub fn ceiling(self, ceiling: Duration) -> Self {
+        SealingOptions {
+            ceiling: Some(ceiling),
+            ..self
+        }
+    }
+
+    /// The same, with `sentinel`.
+    #[must_use]
+    pub fn sentinel(self, sentinel: impl Into<String>) -> Self {
+        SealingOptions {
+            sentinel: Some(sentinel.into()),
+            ..self
+        }
+    }
+
+    /// The same, the tenant's claim held to `grammar`.
+    #[must_use]
+    pub fn tenants(self, grammar: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        SealingOptions {
+            tenants: Arc::new(grammar),
+            ..self
+        }
+    }
+}
+
+impl fmt::Debug for SealingOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SealingOptions")
+            .field("parameters", &self.parameters)
+            .field("pacing", &self.pacing)
+            .field("opening", &self.opening)
+            .field("ceiling", &self.ceiling)
+            .field("sentinel", &self.sentinel.is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -129,29 +228,18 @@ impl Sealing {
         Self::over_paced(
             sessions,
             channels,
-            (
-                parameters,
-                Pacing::fitted(parameters.reuse),
-                Opening::fitted(parameters.cache, KEYS),
-            ),
-            None,
-            None,
+            SealingOptions::fitted(parameters),
             |_| Arc::new(()),
             kms,
         )
         .expect("a fitted pacing fits its reuse")
     }
 
-    /// As [`Sealing::over`], each stage's data keys drawn as `pacing` says,
-    /// and opened as `opening` says (ADR-0039 slice 4),
-    /// what becomes of them told to the observer `observer` makes for its
-    /// channel. With a `ceiling`, the
-    /// window after an off-boarding in which a key already drawn or
-    /// unwrapped still serves — the reuse's lifetime, the opening's keep, and
-    /// a draw's — is held under it (ADR-0039 decision 12; the consumer's
-    /// ADR-0071 decision 11 names the ceiling). With a `sentinel`, each
-    /// stage draws for the host's own account when it refuses on no
-    /// evidence of whether its KMS serves ([`EnvelopeStage::with_sentinel`]).
+    /// As [`Sealing::over`], each stage set as `options` says - its keys
+    /// drawn and opened as their pacing and opening say, the window a key
+    /// outlives its tenant's erasure held under a ceiling, a sentinel, the
+    /// tenant's claim held to a grammar ([`SealingOptions`]) - what becomes of
+    /// its keys told to the observer `observer` makes for its channel.
     ///
     /// # Errors
     /// [`InvalidParameters`] naming the rule broken: a composition root
@@ -159,10 +247,8 @@ impl Sealing {
     pub fn over_paced<P, K>(
         sessions: P,
         channels: impl IntoIterator<Item = impl Into<String>>,
-        (parameters, pacing, opening): (SealingParameters, Pacing, Opening),
-        ceiling: Option<Duration>,
-        sentinel: Option<&str>,
-        observer: impl Fn(&str) -> Arc<dyn SealingObserver>,
+        options: SealingOptions,
+        observer: impl Fn(&str) -> Arc<dyn StageObserver>,
         kms: impl Fn(&str) -> K,
     ) -> Result<Self, InvalidParameters>
     where
@@ -170,6 +256,21 @@ impl Sealing {
         P::Session: Sync,
         K: KeyManagementService<P::Session> + 'static,
     {
+        let SealingOptions {
+            parameters,
+            pacing,
+            opening,
+            ceiling,
+            sentinel,
+            tenants,
+        } = options;
+        if let Some(sentinel) = &sentinel
+            && !tenants(sentinel)
+        {
+            return Err(InvalidParameters(
+                "the sentinel is a tenant its grammar admits",
+            ));
+        }
         pacing.supply(parameters.reuse)?;
         let opening = opening.validated()?;
         // What an unwrapped key serves for is the opening's `keep`: the
@@ -193,12 +294,14 @@ impl Sealing {
             if stages.contains_key(&channel) {
                 continue;
             }
+            let grammar = Arc::clone(&tenants);
             let stage = EnvelopeStage::new(sessions.clone(), kms(&channel))
                 .paced(parameters.reuse, pacing)?
                 .opened(opening)?
-                .observed_by(observer(&channel));
-            let stage = Arc::new(match sentinel {
-                Some(sentinel) => stage.with_sentinel(sentinel),
+                .observed_by(observer(&channel))
+                .with_tenants(move |tenant| grammar(tenant));
+            let stage = Arc::new(match &sentinel {
+                Some(sentinel) => stage.with_sentinel(sentinel.clone()),
                 None => stage,
             });
             holding.insert(channel.clone(), Arc::clone(&stage) as Arc<dyn Holding>);
@@ -229,6 +332,14 @@ impl Sealing {
         self.holding
             .iter()
             .map(|(channel, stage)| (channel.as_str(), stage.held()))
+    }
+
+    /// What each channel's opening end holds now, read in constant time
+    /// (ADR-0051 decision 4).
+    pub fn opening_state(&self) -> impl Iterator<Item = (&str, OpeningState)> {
+        self.holding
+            .iter()
+            .map(|(channel, stage)| (channel.as_str(), stage.opening_state()))
     }
 
     /// The stage of an inbox that receives several channels: for each

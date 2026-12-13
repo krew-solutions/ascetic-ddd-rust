@@ -60,9 +60,10 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use crate::domain::canonical;
-use crate::draws::{Draws, Held, SealingObserver, causes};
-use crate::opens::{Opener, OpeningHeld};
+use crate::draws::{Draws, Held, causes};
+use crate::opens::{Opener, OpeningHeld, OpeningState};
 use crate::supply::{InvalidParameters, LONGEST, Supply, SupplyParameters};
+use crate::told::StageObserver;
 use crate::unwraps::Opening;
 
 /// The header naming the tenant, and the associated data of the payload.
@@ -77,6 +78,26 @@ pub const DEK_ALGORITHM: &str = "dek_algorithm";
 
 /// The header naming the headers the payload is bound to, comma-separated.
 pub const DEK_BOUND_TO: &str = "dek_bound_to";
+
+/// What a stage holds the `tenant_id` header to before it asks the KMS
+/// anything or keeps anything for the tenant (ADR-0051 decision 2): the
+/// header is the producer's claim, and it names the tenant's KEK.
+pub type TenantGrammar = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// The library's grammar: any text but the empty one, up to the bus's
+/// width of a tenant's id. A host holds its own (`with_tenants`); the KMS's
+/// adapter refuses a name off its routes whatever the grammar admits.
+#[must_use]
+pub fn any_tenant() -> TenantGrammar {
+    Arc::new(|tenant: &str| {
+        !tenant.is_empty() && tenant.chars().count() <= bus::identity::TENANT_ID_WIDTH
+    })
+}
+
+/// The most bytes a wrapped key takes (ADR-0051 decision 2): a KMS's wrap
+/// of a 32-byte key is about a hundred; a longer one is no wrap a stage
+/// made, and is refused before the KMS and before the opening's memory.
+pub const WRAPPED_KEY_WIDTH: usize = 1024;
 
 /// The header carrying the message's identity across the bus.
 pub const MESSAGE_ID: &str = "message_id";
@@ -244,6 +265,10 @@ pub struct EnvelopeStage<P, K> {
     /// (seedwork ADR-0044).
     dependency: Arc<dyn bus::Dependency>,
     sentinel: Option<String>,
+    /// The tenant's claim held to it, at both ends and for the check's head.
+    tenants: TenantGrammar,
+    /// What the stage tells its host, both ends (ADR-0051 decision 4).
+    observer: Arc<dyn StageObserver>,
     algorithm: Algorithm,
     bound_to: Vec<String>,
     reuse: Reuse,
@@ -273,16 +298,22 @@ impl<P, K> EnvelopeStage<P, K> {
             .supply(PER_MESSAGE)
             .expect("a fitted pacing fits its reuse");
         let draws = Arc::new(Draws::new(sessions, kms, supply));
+        let tenants = any_tenant();
+        let observer: Arc<dyn StageObserver> = Arc::new(());
         let opener = Arc::new(Opener::over(
             Arc::clone(&draws.parts),
             Opening::fitted(PER_MESSAGE.lifetime, KEYS),
             None,
+            Arc::clone(&tenants),
+            Arc::clone(&observer),
         ));
         EnvelopeStage {
             draws,
             dependency: Arc::new(OpeningDependency(Arc::clone(&opener))),
             opener,
             sentinel: None,
+            tenants,
+            observer,
             algorithm: Algorithm::Aes256Gcm,
             bound_to: vec![TENANT_ID.to_owned(), MESSAGE_ID.to_owned()],
             reuse: PER_MESSAGE,
@@ -345,15 +376,19 @@ impl<P, K> EnvelopeStage<P, K> {
         self.redrawn(supply, |draws| draws.with_seed(seed))
     }
 
-    /// The same stage telling `observer` what becomes of its draws.
-    pub fn observed_by(self, observer: Arc<dyn SealingObserver>) -> Self
+    /// The same stage telling `observer` what becomes of its draws, its
+    /// opens, its unwraps and its sentinel's reads (ADR-0051 decision 4).
+    pub fn observed_by(self, observer: Arc<dyn StageObserver>) -> Self
     where
         P: SessionPool + Send + Sync + 'static,
         P::Session: Sync,
         K: KeyManagementService<P::Session> + 'static,
     {
         let supply = self.draws.supply();
-        self.redrawn(supply, |draws| draws.with_observer(observer))
+        let opening = *self.opener.opening();
+        let told = Arc::clone(&observer);
+        let stage = self.redrawn(supply, |draws| draws.with_observer(told));
+        EnvelopeStage { observer, ..stage }.reopened(opening)
     }
 
     /// The same stage drawing for `sentinel` — the host's own account,
@@ -370,16 +405,60 @@ impl<P, K> EnvelopeStage<P, K> {
         let sentinel = sentinel.into();
         let opening = *self.opener.opening();
         let stage = self.redrawn(supply, |draws| draws.with_sentinel(sentinel.clone()));
+        EnvelopeStage {
+            sentinel: Some(sentinel),
+            ..stage
+        }
+        .reopened(opening)
+    }
+
+    /// The same stage holding the `tenant_id` header to `grammar` at both
+    /// ends and for the check's head, before any KMS call, memory entry or
+    /// flight (ADR-0051 decision 2): a message it refuses is refused for
+    /// good, under `dek.malformed`.
+    pub fn with_tenants(self, grammar: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
+        let opening = *self.opener.opening();
+        EnvelopeStage {
+            tenants: Arc::new(grammar),
+            ..self
+        }
+        .reopened(opening)
+    }
+
+    /// Whether the stage's grammar admits `tenant`: a host checks its
+    /// sentinel with it once both are set.
+    #[must_use]
+    pub fn admits_tenant(&self, tenant: &str) -> bool {
+        (self.tenants)(tenant)
+    }
+
+    /// The same stage with its opening end made anew from the stage's own
+    /// settings - `opening`, its sentinel, its grammar - and its dependency
+    /// with it: the one place an opener is built, so that no builder's order
+    /// loses a setting (ADR-0051 decision 4). A builder is construction's
+    /// alone: a dependency taken before it names the old opener.
+    fn reopened(self, opening: Opening) -> Self
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
         let opener = Arc::new(Opener::over(
-            Arc::clone(&stage.draws.parts),
+            Arc::clone(&self.draws.parts),
             opening,
-            Some(sentinel.clone()),
+            self.sentinel.clone(),
+            Arc::clone(&self.tenants),
+            Arc::clone(&self.observer),
         ));
         EnvelopeStage {
             dependency: Arc::new(OpeningDependency(Arc::clone(&opener))),
             opener,
-            sentinel: Some(sentinel),
-            ..stage
+            ..self
         }
     }
 
@@ -396,16 +475,7 @@ impl<P, K> EnvelopeStage<P, K> {
         K: KeyManagementService<P::Session> + 'static,
     {
         let opening = opening.validated()?;
-        let opener = Arc::new(Opener::over(
-            Arc::clone(&self.draws.parts),
-            opening,
-            self.sentinel.clone(),
-        ));
-        Ok(EnvelopeStage {
-            dependency: Arc::new(OpeningDependency(Arc::clone(&opener))),
-            opener,
-            ..self
-        })
+        Ok(self.reopened(opening))
     }
 
     /// What the opening end depends on, the KMS, as an inbox's breaker asks it
@@ -419,6 +489,18 @@ impl<P, K> EnvelopeStage<P, K> {
     #[must_use]
     pub fn dependency(&self) -> Arc<dyn bus::Dependency> {
         Arc::clone(&self.dependency)
+    }
+
+    /// What the opening end holds now, read in constant time: its entries,
+    /// its capacity, its evictions, its unwraps in flight - what a host
+    /// renders at every scrape.
+    pub fn opening_state(&self) -> OpeningState
+    where
+        P: SessionPool + Send + Sync + 'static,
+        P::Session: Sync,
+        K: KeyManagementService<P::Session> + 'static,
+    {
+        self.opener.state()
     }
 
     /// What the opening end holds now: its keys, its entries, its unwraps.
@@ -468,7 +550,8 @@ where
 {
     fn outbound(&self, message: Message) -> BoxFuture<'_, Result<Message, BoxError>> {
         Box::pin(async move {
-            let tenant_id = tenant_of(&message)?;
+            let tenant_id =
+                tenant_of(&message, &self.tenants).inspect_err(|_| self.draws.malformed())?;
             let aad = associated_data(&message, &self.bound_to)?;
             let served = self.draws.key(&tenant_id).await?;
             let (dek, wrapped) = (served.dek, served.wrapped);
@@ -484,10 +567,14 @@ where
 
     fn inbound(&self, message: Message) -> BoxFuture<'_, Result<Message, BoxError>> {
         Box::pin(async move {
-            let tenant_id = tenant_of(&message)?;
-            let wrapped = BASE64
-                .decode(header(&message, DEK)?)
-                .map_err(|error| refused(format!("the `{DEK}` header is not base64: {error}")))?;
+            let (tenant_id, wrapped) =
+                match (tenant_of(&message, &self.tenants), wrapped_of(&message)) {
+                    (Ok(tenant_id), Ok(wrapped)) => (tenant_id, wrapped),
+                    (Err(refused), _) | (_, Err(refused)) => {
+                        self.opener.malformed();
+                        return Err(refused);
+                    }
+                };
             let algorithm: Algorithm = header(&message, DEK_ALGORITHM)?.parse().map_err(verdict)?;
             let bound_to: Vec<String> = header(&message, DEK_BOUND_TO)?
                 .split(',')
@@ -540,21 +627,47 @@ where
     }
 
     fn check<'a>(&'a self, head: Option<&'a Message>) -> BoxFuture<'a, bus::Check> {
-        Box::pin(async move { self.0.check(head.and_then(sealed_key)).await })
+        Box::pin(async move {
+            let head = head.and_then(|head| sealed_key(head, self.0.tenants()));
+            self.0.check(head).await
+        })
     }
 }
 
-/// The Tenant and the wrapped key a sealed message names, when it names
-/// them readably: a head that does not is asked nothing.
-fn sealed_key(message: &Message) -> Option<(String, Arc<[u8]>)> {
-    let tenant = tenant_of(message).ok()?;
-    let wrapped = BASE64.decode(header(message, DEK).ok()?).ok()?;
+/// The tenant and the wrapped key a sealed message names, when it names
+/// them readably and within the stage's grammar and bound: a head that
+/// does not is asked nothing.
+fn sealed_key(message: &Message, tenants: &TenantGrammar) -> Option<(String, Arc<[u8]>)> {
+    let tenant = tenant_of(message, tenants).ok()?;
+    let wrapped = wrapped_of(message).ok()?;
     Some((tenant, Arc::from(wrapped)))
 }
 
-/// The tenant the message names.
-fn tenant_of(message: &Message) -> Result<String, BoxError> {
-    Ok(header(message, TENANT_ID)?.to_owned())
+/// The tenant the message names, held to `tenants`: refused for good, its
+/// text never quoted (ADR-0046).
+fn tenant_of(message: &Message, tenants: &TenantGrammar) -> Result<String, BoxError> {
+    let tenant = header(message, TENANT_ID)?;
+    if tenants(tenant) {
+        Ok(tenant.to_owned())
+    } else {
+        Err(refused(format!(
+            "the `{TENANT_ID}` header names no tenant's key the stage admits"
+        )))
+    }
+}
+
+/// The wrapped key the message carries, at most [`WRAPPED_KEY_WIDTH`]
+/// bytes.
+fn wrapped_of(message: &Message) -> Result<Vec<u8>, BoxError> {
+    let wrapped = BASE64
+        .decode(header(message, DEK)?)
+        .map_err(|error| refused(format!("the `{DEK}` header is not base64: {error}")))?;
+    if wrapped.len() > WRAPPED_KEY_WIDTH {
+        return Err(refused(format!(
+            "the `{DEK}` header is longer than any wrapped key ({WRAPPED_KEY_WIDTH} bytes)"
+        )));
+    }
+    Ok(wrapped)
 }
 
 /// What the payload is bound to: the canonical text of the named headers
