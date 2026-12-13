@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-12), built on the branch `opening-observer` in four slices: 1, the KMS adapter's route rule; 2, the
-stage's tenant grammar and the wrapped key's width, with `SealingOptions`; 3, the sealing end's sentinel; 4, the
-observer. Awaiting the owner's review before `main`. Decided by the host's round (the host's task
+Proposed and built (2026-12-12), in `crates/kms` and `crates/dek`, in four slices: 1, the KMS adapter's route rule;
+2, the stage's tenant grammar and the wrapped key's width, with `SealingOptions`; 3, the sealing end's sentinel; 4,
+the observer. Merged to `main` on the owner's word (2026-12-13). Decided by the host's round (the host's task
 `t-kms-dek-debts-close`, step 13 round B): a blind solver, the host's main position, a discriminator, and the roles
 Security, Evolution with Software Design, Verifiability and Operability. It closes ADR-0039 § Owed item 5's first
 two rows ("the opening's observer, its metrics and alerts in the host"; "a tenant id validated at the header") and
