@@ -3,8 +3,10 @@
 ## Status
 
 Proposed (2026-11-15). Slices S1a (the `kms` crate), S1b (`dek`'s pure
-core) and S1c (`dek`'s shell) are built; S1d, the consumer's adoption, and
-the later slices are owed, each with its executor (§ Owed).
+core), S1c (`dek`'s shell) and the opening side (slice 4) are built; the
+opening's observer and its tenant's claim are ADR-0051's, built. What stays
+owed is § Owed's: the consumer's adoption (S1d), the decrypt-versus-DELETE
+race measured on a stand, and the measurements owed to staging.
 
 Decided under the library's gate:
 - a blind solver and a discriminator;
@@ -101,8 +103,9 @@ what a stage does is counted and told.**
    remembers of a tenant (why its last draw failed) is a note in its slot
    and goes with it; a flight's landing signal lives with the flight. The
    tick ends with its stage, or its runtime, and the next draw starts
-   another. `Cached` drops an expired entry as it finds it and on
-   `purge(now)`; the caller of `purge` is the opening side's (§ Owed 5).
+   another. (`Cached`, which dropped an expired entry as it found it and on
+   `purge(now)`, was deleted with S4f: the opening shell's tick wipes each
+   key at its end.)
    The transport's text of an answer is wiped; the JSON read from it is
    out of this library's reach until the caller drops it.
 3. **A slot per (channel, Tenant)** holds the key in service, at most one
@@ -152,7 +155,7 @@ what a stage does is counted and told.**
      message's), `Decrypt`, `WrongKeyVersion`, `NoKeyOfVersion`,
      `InvalidSignature`, `UnsupportedAlgorithm`, `Malformed`, `Conflict`,
      `Forbidden`, `Unsupported`;
-   - **Unavailable**: transport, Vault 412, 429 and 5xx, a transient
+   - **Unavailable**: transport, Vault 307 (ADR-0052), 412, 429 and 5xx, a transient
      session or database error;
    - **Moment**: any other Vault status, a non-transient session or
      database error, a migration's, the operating system's randomness.
@@ -167,14 +170,24 @@ what a stage does is counted and told.**
    mended by a deploy, not by parking every Tenant's messages. A slot's
    memory of Gone tells every seal within it Permanent, none of them
    drawing.
-   - **The premise.** On Vault Community a standby node forwards to the
-     leader and never answers a key it holds as missing. Measured
-     2026-11-16 on a three-node Raft cluster: 200 uses of a key made a
-     moment before, through a standby; and about 20 000 requests through
-     a standby while the leader was killed. The latter met elections
-     (`500`) and redirects (`307`), and no false `404`.
-   - Enterprise's performance standbys answer from their own state and
-     reopen this: a false Gone would park a Tenant's messages.
+   - **The precondition** (ADR-0052, which restated this premise): every
+     node that answers the library has seen the active node's writes -
+     modulo Raft's leader lease, a paused leader's requests in flight. It
+     underwrites every absence the library concludes: `Gone` at both ends,
+     `NoKeyOfVersion`, `delete_named`'s "absent, so done", `create_named`'s
+     "vanished", and ADR-0048 decision 5's `Forbidden`. It holds on:
+     - Vault Community, whose standbys forward (measured 2026-11-16, 1.21,
+       three Raft nodes: 200 uses of a key made a moment before, through a
+       standby; about 20 000 requests through a standby while the leader
+       was killed, meeting `500` and `307`, no false `404`);
+     - OpenBao with `disable_standby_reads = true` (measured 2026-12-12,
+       2.7.2: with standby reads on - its default since 2.5 - a fresh key
+       was read through a standby as missing 5 times in 200, and a deletion
+       through a standby was answered "not found" by the standby itself
+       200 times in 200 while the key lived; with the setting, none);
+     - Vault Enterprise without performance standbys the services can
+       reach.
+     The host holds it where the KMS is configured.
    - The interim rule, Gone told to one seal and the rest refused as
      Unavailable, is withdrawn.
    - A Vault answer that cannot be read (a `200` without the field asked
@@ -238,8 +251,8 @@ what a stage does is counted and told.**
   root refuses to start on an invalid configuration. `Sealing::over`
   keeps its signature: a consumer that names no pacing gets the fitted
   one.
-- A stall longer than the inbox's attempts still parks inbound messages:
-  the inbox's own change (§ Owed).
+- A stall longer than the inbox's attempts no longer parks inbound
+  messages: ADR-0040's hold spends no attempt (built).
 
 ## Rule of Three
 
@@ -251,8 +264,8 @@ what a stage does is counted and told.**
    transaction). Without `burst`, a slow Vault refuses it at every key it
    crosses, forever; decisions 12 and 13 bound it.
 3. **A false Gone** from a lagging standby node: measured absent on
-   Vault Community (decision 8), whose premise an Enterprise deployment
-   reopens.
+   Vault Community and on OpenBao with its standby reads off, present on
+   OpenBao's default (decision 8's precondition, ADR-0052).
 4. **A dead flight wedging a slot**: the guard lands `Canceled` on a
    panic or a shutdown; no runtime is refused at once.
 5. **Keys lingering in memory**: decision 2's tick and eviction rule.
@@ -284,7 +297,8 @@ S1a (built):
   read answers 404 is the 403, class Moment; a missing managed key is
   Gone.
 - `transport::tests`: `Debug` names neither the token nor a body.
-- `cache::tests`: an expired key goes, wiped, when found or purged.
+- (`cache::tests` went with `Cached`, deleted in S4f; the opening's
+  `a_key_leaves_memory_at_its_end_on_a_quiet_stage` holds the wipe.)
 - Live (`make test-vault`): a missing key is Gone, a missing mount a
   route of the moment.
 - Mutations, each killed: a route's 404 read as a key not there; a 403
@@ -388,75 +402,25 @@ flight never lands; no bound on a draw; no tick; no century's clamp.
 
 ## Owed
 
-1. **S1b, `dek`'s pure core** — built 2026-11-15 (§ Executors).
-2. **S1c, `dek`'s shell** — built 2026-11-15 (§ Executors). What its list
-   still owed was closed on 2026-12-12 with ADR-0050: the jitter's spread by
-   `the_jitter_spreads_the_ends_of_keys_drawn_together` (an unseeded stage,
-   the process's seed); a landing reaching only its own slot across two
-   stages by the tests that already held it, measured against mutants on
-   2026-12-12: one stage built for every channel of a `Sealing` is killed by
-   `a_sealing_tells_each_channel_s_observer_of_its_own_stage`
-   (`tests/draws.rs`) and by the stage tests on PostgreSQL
-   (`tests/stage.rs`); a stage configured again (`anew`) given the old
-   stage's flights is an equivalent mutant — a flight lands in the state of
-   the draws that launched it, which it holds, and `held()` reads the core —
-   so the property holds by construction: each draws owns its state, and
-   only the parts (sessions, KMS) are shared. Its original list: N misses cost one draw; a
-   landed key serves its waiters no more than its uses; a waiter refuses
-   at its bound and the draw lands for the next; a dropped caller does not
-   cancel the draw; a late draw refuses at once; the first draw after a
-   backoff waits when the stage has landed since; a failing KMS is called
-   once per backoff step (jitter pinned); the jitter spreads; one Tenant's
-   failures do not stop another's draws; a full stage refuses without a
-   call; a sealing-side refusal backs off; a shredded Tenant's key retires
-   at once; a key's age counts from its draw; a key leaves memory on an
-   idle stage; a landing reaches only its own slot; a flight that dies
-   frees its slot; a flight past `draw` is abandoned; no runtime neither
-   deadlocks nor wedges; no seal waits while its successor is drawn;
-   invalid parameters are refused; `burst` seals back to back under a slow
-   KMS are never refused after warm-up.
-3. **S1d, the consumer** (architecture-docs ADR-0091 § Owed S4).
-4. **The inbox's `Unavailable` marker**: a retry that spends no attempt,
-   for stalls longer than the inbox's attempts; its own ADR, revising
-   ADR-0005 and ADR-0010: ADR-0040 (Proposed 2026-11-16), whose S2 gives
-   the stage's verdict its scope.
-5. **The opening side**: built in slice 4 (S4b–S4d, S4f; § Change Log).
-   - S4b moved the shared pacing into `pace`, with the sealing core's
-     fingerprint unchanged.
-   - S4c is the opening core `unwraps`:
-     - one unwrap per (tenant, wrapped key);
-     - a memory of Gone per tenant, told before any key held and wiping
-       what lands after or began before;
-     - a refused wrapped key remembered for `gone`;
-     - a key's age from its unwrap's start;
-     - its entries capped, the idle entry ending first evicted.
-   - S4d is the shell `opens` and the stage:
-     - the opening's own wait, 2 s;
-     - an unwrap bounded by `draw`;
-     - a runtime sentinel on Gone: a sentinel gone too is the KMS's
-       outage, not a tenant's shredding.
-   - S4f deleted `Cached`, and the ceiling reads `Opening::keep`.
-   - ADR-0017 decision 2 is revised.
-   - Owed:
-     - the opening's observer, its metrics and alerts in the host - decided by
-       ADR-0051 (decision 4), owed there as its slice 4;
-     - a tenant id validated at the header - decided by ADR-0051 (decisions 1
-       and 2; the adapter's route rule built);
-     - the decrypt-versus-DELETE race and the residual window, measured
-       on the stand.
-6. **Measurements**:
-   - Measured 2026-11-16 and closed:
-     - a datakey racing a key's deletion: every `200` draw began before the
-       deletion's answer, so decision 1's S holds;
-     - a standby node's answers: decision 8's interim rule is dropped.
-   - Owed to staging:
-     - Vault's datakey latency under load, to set `wait` and `draw`;
-     - a cold start of 500 and 2 000 tenants on one channel, counting the
-       seals refused `FlightsFull` after their wait for a place, to set
-       `flights`.
-7. **`Cached::purge`'s caller**: closed with `Cached` deleted (S4f). The
-   opening shell's tick wipes each key at its end, woken by its unwraps
-   (`a_key_leaves_memory_at_its_end_on_a_quiet_stage`).
+1. **S1d, the consumer** (architecture-docs ADR-0091 § Owed S4): the host's
+   adoption of this stage, and of ADR-0050 and ADR-0051 with its pin.
+2. **The decrypt-versus-DELETE race and the residual window**, measured on
+   the stand (the opening side's).
+3. **A cluster's measurements**, with the host's HA chart (its ADR-0114
+   § Owed). Measured 2026-12-13 on the host's load server, one OpenBao
+   node on the same host (the host's `make drill-kms-sealing`, its ADR-0071
+   decision 11): a draw's median 0.3 ms alone and 0.5-0.9 ms at 8 to 128 at
+   once, p99 at most 1.9 ms, 15 000-22 500 draws a second; a cold start of
+   500 and of 2 000 tenants on one channel every seal served, none refused
+   `FlightsFull` under 16 flights. A ratio and a shape: a deployment sets
+   `flights` to at least N tenants times its own draw latency over the
+   seal's `wait`, and `wait` and `draw` from its own latency.
+
+The items built and closed - S1b, S1c and its list, the inbox's
+`Unavailable` marker (ADR-0040), the opening side (S4b-S4d, S4f), its
+observer and tenant's claim (ADR-0051), the race of a datakey with its
+key's deletion and a standby's answers (measured 2026-11-16),
+`Cached::purge`'s caller (S4f) - left this list on 2026-12-12 (§ Change Log).
 
 ## References
 
@@ -538,3 +502,16 @@ ADR-0017 (amended: decision 8 above replaces its point 5's reading of a
     on a paused clock. That a draw making a KEK can outlast the fitted
     250 ms is a deployment's to weigh when it sets the wait
     (`Sealing::over_paced`).
+- 2026-12-12 — Decision 8's premise restated as the library's precondition on
+  its KMS, by ADR-0052: OpenBao's standbys serve reads by default since 2.5,
+  measured to answer a fresh key as missing and a deletion as "not found";
+  `disable_standby_reads = true` measured to cure both. A `307` of an
+  operation is `Unavailable`.
+- 2026-12-12 — § Owed holds only what is owed (the host's audit of every KMS
+  and DEK § Owed against the code, its task's step 19): the built items left
+  it, named in its closing paragraph; § Status, decision 2's `purge`, the
+  executors' `cache::tests` and the consequence of a long stall brought up
+  to the code (`Cached` deleted in S4f, ADR-0040's hold built).
+- 2026-12-13 — § Owed 3: the data key's latency and a cold start of 500 and
+  2 000 tenants measured on the host's load server, one node; a cluster's
+  figures stay owed with the host's HA chart.
