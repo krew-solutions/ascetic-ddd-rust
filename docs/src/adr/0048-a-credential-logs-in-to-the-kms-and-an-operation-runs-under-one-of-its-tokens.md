@@ -348,7 +348,6 @@ What the host does with this, in its own records:
 
 | What | Trigger | Executor when built |
 |---|---|---|
-| A handler's use of the KMS as a bus `Dependency`, so that `Unauthenticated` holds rows instead of spending attempts | the host's M10 drill | the drill's leg: 0 rows parked in an hour's identity outage |
 | A KMS whose answering nodes do not all forward (ADR-0052): a read that confirms an absence by the writer's index (`X-Vault-Index`), the headers a `VaultResponse` needs for it, and the landing lookup retried on a `412` (server-side consistent tokens) rather than its token revoked | a customer's KMS that cannot meet ADR-0039 decision 8's precondition | a scripted stale `404` then an index-carrying read, never `Gone`; a transport test of the headers; a scripted `412` then `200` at the landing lookup, landing |
 
 ## References
@@ -358,6 +357,14 @@ What the host does with this, in its own records:
 - Vault API: `auth/token/lookup-self`, `auth/token/revoke-self`, `auth/approle`, `auth/jwt`.
 
 ## Change Log
+
+- **2026-12-15:** § Owed's first row, a handler's use of the KMS as a bus `Dependency`, closed by the host with no
+  change here: a handler's `Unavailable` at the stage's scope is already held without an attempt spent, in the
+  process that met it (ADR-0042 decision 1, ADR-0040 decision 3), so the host's verdict tells the identity's loss
+  and the KMS's outage so - the process's alone, a `429` or a `500` one key's path can answer and the host's
+  key maker's refusals spent (the host's ADR-0091 S4d item 1c, built on the platform's master). A credential as a
+  second `Dependency` of a destination would be refused by ADR-0044's rule of one a destination, and is not needed.
+  Drilled by the host: an hour's identity lost, no attempt spent, nothing parked.
 
 - **2026-12-12:** § Owed revised by ADR-0052. The `412` row and the headers folded into one row, "a KMS whose
   answering nodes do not all forward", with an executor per part. The client certificate and the namespace rows
