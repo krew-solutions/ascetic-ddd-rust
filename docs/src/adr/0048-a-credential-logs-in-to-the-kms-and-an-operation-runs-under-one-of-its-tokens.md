@@ -314,7 +314,7 @@ The sealing end is unchanged.
 | `credential` tests | the token in `Debug`; a trailing `/` kept |
 | `clippy.toml` | std's clock |
 
-**Live, `make test-vault`**, which a CI job runs on OpenBao 2.7.2 and Vault 1.21.4:
+**Live, `make test-vault`**, which a CI job runs on OpenBao 2.7.3 and Vault 1.21.4:
 - `vault_login_live::an_approle_credential_logs_in_again_when_its_tokens_are_revoked` (the operator's
   `revoke-prefix`);
 - `a_superseded_token_is_revoked_by_its_own_revoke_self`;

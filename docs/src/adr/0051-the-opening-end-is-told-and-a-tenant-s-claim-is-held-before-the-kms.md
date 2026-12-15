@@ -91,8 +91,6 @@ renders the opening's families by channel, and pages on a sentinel read `Absent`
 | Row | Trigger | Owner |
 |---|---|---|
 | The inbox intake's tenant predicate: the tenant inside the host's admission (`admitting`'s closure taking it, so that every inbox must pass it), set aside as `Malformed`, never a new `Reason` | the first producer admitted to a host's channel outside its one sealing constructor | library, with the host |
-| The host's adoption of slices 2-4: the kernel's sealing through `SealingOptions` with its tenant grammar, a `StageObserver` with the opening's families and their alerts | the host's pin past this branch's merge | host |
-| A consumer's memory after 1,024 parked messages with 256 KiB `dek` headers, before and after decision 2's bound; Vault's statuses for collapsed paths and for `%2F` | the host's adoption of slice 2 | host |
 
 ## References
 
@@ -121,3 +119,4 @@ opening's dependency), ADR-0046 (no tenant in an error's words), ADR-0050 (`main
 - 2026-12-12 — Slice 3 (decision 3) built: `Draws::judged` reads the sentinel, at most once per the pacing's `gone`,
   before a draw's `KekNotFound` lands as gone - at a reused key's flight and at a per-message draw; absent or unread,
   the seal is `Unavailable` over the stage under `kms.gone`. Three mutations killed.
+- 2026-12-15 — § Owed: the host's adoption of slices 2-4 closed - built at its pin of `9f56da0` (its commit `8b909770`: the kernel's sealing through `SealingOptions` with its tenant grammar, the `StageObserver` and its families and alerts; its ADR-0091 S4b); the consumer's memory and Vault's statuses for collapsed paths and `%2F` closed - measured by the host (its ADR-0091 S4b) (the host's KMS debts' closing check).

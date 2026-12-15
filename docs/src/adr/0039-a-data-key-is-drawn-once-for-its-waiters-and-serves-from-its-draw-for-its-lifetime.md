@@ -403,9 +403,11 @@ flight never lands; no bound on a draw; no tick; no century's clamp.
 ## Owed
 
 1. **S1d, the consumer** (architecture-docs ADR-0091 § Owed S4): the host's
-   adoption of this stage, and of ADR-0050 and ADR-0051 with its pin.
+   adoption of this stage, and of ADR-0050 and ADR-0051 with its pin - done
+   at the host's pin of `9f56da0` (its commit `8b909770`).
 2. **The decrypt-versus-DELETE race and the residual window**, measured on
-   the stand (the opening side's).
+   the stand (the opening side's). Trigger: the host's one-shot shredder
+   (its ADR-0120 § Owed, slice 4), whose deletion this race is.
 3. **A cluster's measurements**, with the host's HA chart (its ADR-0114
    § Owed). Measured 2026-12-13 on the host's load server, one OpenBao
    node on the same host (the host's `make drill-kms-sealing`, its ADR-0071
@@ -515,3 +517,4 @@ ADR-0017 (amended: decision 8 above replaces its point 5's reading of a
 - 2026-12-13 — § Owed 3: the data key's latency and a cold start of 500 and
   2 000 tenants measured on the host's load server, one node; a cluster's
   figures stay owed with the host's HA chart.
+- 2026-12-15 — § Owed 1 closed (the host adopted the stage, ADR-0050 and ADR-0051 at `9f56da0`); § Owed 2 given its trigger, the host's one-shot shredder (the host's KMS debts' closing check).
