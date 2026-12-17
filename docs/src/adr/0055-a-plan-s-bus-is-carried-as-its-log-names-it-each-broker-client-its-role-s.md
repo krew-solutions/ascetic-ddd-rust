@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed (2026-12-18); decided the same day under the library's gate and built in one slice, L1 (§ Executors).
+Accepted (2026-12-18): decided the same day under the library's gate, built in one slice, L1 (§ Executors), and
+merged to main on the owner's word ("fix it now": the host's debts of ADR-0054 decision 25 closed by this change).
 
 Amends ADR-0053 (the command log: FORMAT 5, `RULES_REVISION` 18) and ADR-0054 decision 25 (the bus, its broker and
 its carrier). `MACHINE_REVISION` stays 7 and `JOURNAL_VERSION` 13: the goldens the format moves are re-pinned in
