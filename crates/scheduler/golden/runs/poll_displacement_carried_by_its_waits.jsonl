@@ -1,0 +1,14 @@
+{"header":{"journal":13,"machine":7,"source":"verdict","log":"bb862e68453c21658724034ab40caaa1a6b136e18ed37baa11d6e6c1cf1b3b2c","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
+{"read":{"at":"0","line":"2","key":{"kind":"device","scope":"Bw==","label":"watched","n":0},"action":"poll","safety":"never","cause":"2","after":[],"planned":"0","refusal":false}}
+{"released":{"at":"0","line":"2","intended":"0","released":"0","deadline":"2600"}}
+{"dispatch":{"at":"0","line":"2","attempt":1,"deadline":"2600","due":"0"}}
+{"sent":{"at":"0","line":"2","attempt":1,"decorated":"0","handed":"0","connected":"0","lag":"0"}}
+{"answer":{"at":"10","arrived":"10","line":"2","attempt":1,"judged":"unexpected","captured":[],"ignored":null,"status":null,"code":null,"after":"1100","censored":false,"found":null,"unsent":null}}
+{"dispatch":{"at":"1230","line":"2","attempt":2,"deadline":"2600","due":"1110"}}
+{"sent":{"at":"1230","line":"2","attempt":2,"decorated":"1230","handed":"1230","connected":"1230","lag":"0"}}
+{"answer":{"at":"1240","arrived":"1240","line":"2","attempt":2,"judged":"unexpected","captured":[],"ignored":null,"status":null,"code":null,"after":"1100","censored":false,"found":null,"unsent":null}}
+{"dispatch":{"at":"2460","line":"2","attempt":3,"deadline":"2600","due":"2340"}}
+{"sent":{"at":"2460","line":"2","attempt":3,"decorated":"2460","handed":"2460","connected":"2460","lag":"0"}}
+{"answer":{"at":"2470","arrived":"2470","line":"2","attempt":3,"judged":"unexpected","captured":[],"ignored":null,"status":null,"code":null,"after":null,"censored":false,"found":null,"unsent":null}}
+{"end":{"at":"2600","line":"2","end":"unknown","read":"0","ready":"0","intended":"0","released":"0","dispatched":"0","sent":"0","ended":"2600","attempts":3,"critical":null,"bound":[],"fault":false,"wake":"2600"}}
+{"trailer":{"events":"12","steps":"1","sha256":"7fa84d048095fd0f0093ec4676d9e946cc08d43e066aef497d6f154ea2ce41a9"}}

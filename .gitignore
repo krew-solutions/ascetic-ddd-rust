@@ -24,3 +24,6 @@ target
 
 CLAUDE.md
 
+
+# Python bytecode the vectors leave
+__pycache__/

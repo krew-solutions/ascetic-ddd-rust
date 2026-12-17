@@ -1,0 +1,8 @@
+{"header":{"journal":13,"machine":7,"source":"verdict","log":"1db73c136b8e0cc88f572a4b65ecf285e699429b7ddf09339aba70ffe75fa810","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
+{"read":{"at":"1201","line":"2","key":{"kind":"device","scope":"Bw==","label":"watched","n":0},"action":"poll","safety":"never","cause":"2","after":[],"planned":"1000","refusal":false}}
+{"released":{"at":"1201","line":"2","intended":"1000","released":"1201","deadline":"2000"}}
+{"dispatch":{"at":"1201","line":"2","attempt":1,"deadline":"2000","due":"1201"}}
+{"sent":{"at":"1201","line":"2","attempt":1,"decorated":"1201","handed":"1201","connected":"1201","lag":"0"}}
+{"answer":{"at":"1951","arrived":"1951","line":"2","attempt":1,"judged":"unexpected","captured":[],"ignored":null,"status":null,"code":null,"after":null,"censored":false,"found":null,"unsent":null}}
+{"end":{"at":"2000","line":"2","end":"unknown","read":"1201","ready":"0","intended":"1000","released":"1201","dispatched":"1201","sent":"1201","ended":"2000","attempts":1,"critical":null,"bound":[],"fault":false,"wake":"2000"}}
+{"trailer":{"events":"6","steps":"1","sha256":"4a0551086126f691c8d46111b84b27531f4c9fd7ea4e4ae4c2ac1fdc651dae6a"}}
