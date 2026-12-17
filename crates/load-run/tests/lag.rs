@@ -452,7 +452,7 @@ fn connection_lag(early: bool) -> Option<u64> {
     let s = sent(&journal, 2)?;
     let hog = dispatched(&journal, 3)?;
     // Early, the `Sent` the frontier made at the answer's arrival, its own
-    // input there (ADR-0047 decision 23's amendment 3), the judgement after.
+    // input there (ADR-0054 decision 23's amendment 3), the judgement after.
     if early {
         let answered = journal.iter().find_map(|l| match l {
             Line::Answer(a) if a.line == 2 && a.ignored.is_none() => Some((a.arrived, a.at)),

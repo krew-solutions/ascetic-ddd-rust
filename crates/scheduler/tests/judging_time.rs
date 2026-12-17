@@ -1,4 +1,4 @@
-//! M-a of ADR-0047 decision 23 (K2b-7e-4b-3): what judging an answer costs —
+//! M-a of ADR-0054 decision 23 (K2b-7e-4b-3): what judging an answer costs —
 //! its read, its judgement and their drop, timed together — by shape, size
 //! and reader, against the grammar alone (`json::check`) and the tree
 //! (`json::parse`). Its predictions and their refutations were written into

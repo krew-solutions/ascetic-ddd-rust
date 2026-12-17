@@ -1,4 +1,4 @@
-//! An attempt judged (ADR-0047 decision 15, K2a-3): the judgements of
+//! An attempt judged (ADR-0054 decision 15, K2a-3): the judgements of
 //! `golden/answers.jsonl` against `golden/judgements.txt`, which
 //! `vectors/judge.py` writes outside the crates — the decision's rules in
 //! Python, over the command log's JSON by definition (`vectors/json.py`).

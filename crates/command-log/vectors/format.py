@@ -1,4 +1,4 @@
-"""The command log's byte form, checked outside its implementation (ADR-0046, F2).
+"""The command log's byte form, checked outside its implementation (ADR-0053, F2).
 
 Reads a log, and for every line:
 - validates it against the normative schema (schema/line.schema.json), by a

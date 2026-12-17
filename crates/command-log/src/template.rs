@@ -1,4 +1,4 @@
-//! Templates: a payload's bytes with the spans its holes fill (ADR-0046
+//! Templates: a payload's bytes with the spans its holes fill (ADR-0053
 //! decision 3).
 //!
 //! A host never writes a span. It asks the template for a sentinel per hole,

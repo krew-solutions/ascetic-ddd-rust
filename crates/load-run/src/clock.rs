@@ -1,4 +1,4 @@
-//! The shell's one clock (ADR-0047 decision 16).
+//! The shell's one clock (ADR-0054 decision 16).
 //!
 //! Every instant the shell stamps is a read of its [`Clock`], in microseconds
 //! since T0; only this module reads the system's or tokio's clock (the crate's
@@ -14,7 +14,7 @@
 #![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
-    reason = "the one module that reads the system's and tokio's clocks (ADR-0047 decision 16)"
+    reason = "the one module that reads the system's and tokio's clocks (ADR-0054 decision 16)"
 )]
 
 use std::collections::BTreeMap;
@@ -35,7 +35,7 @@ pub trait Clock: Send + Sync + 'static {
     fn wall(&self) -> i64;
 
     /// When the calling thread last ended a park that blocked — its runtime
-    /// idle, nothing ready (ADR-0047 decision 18): a wake ready before it was
+    /// idle, nothing ready (ADR-0054 decision 18): a wake ready before it was
     /// runnable at it. The virtual clock's now: its time passes only while
     /// every task is idle. A thread whose parks no hook saw: T0, so its lag is
     /// over-counted, never under.
@@ -216,7 +216,7 @@ impl RealClock {
 
 impl RealClock {
     /// What `rx` gives until the clock reads `at`: a second waiter on the
-    /// same clock, the journal's writer's (ADR-0047 decision 22,
+    /// same clock, the journal's writer's (ADR-0054 decision 22,
     /// K2b-7e-2b-3e) — the only timed wait outside this module's timer,
     /// which the lint holds here.
     ///
@@ -232,14 +232,14 @@ impl RealClock {
         let wait = at.saturating_sub(self.timer.now());
         #[expect(
             clippy::disallowed_methods,
-            reason = "the clock's own timed wait: a waiter on its one clock (ADR-0047 decision 16)"
+            reason = "the clock's own timed wait: a waiter on its one clock (ADR-0054 decision 16)"
         )]
         rx.recv_timeout(Duration::from_micros(wait))
     }
 }
 
 /// A deadline an adapter's own thread keeps before T0 — a broker's gate
-/// (ADR-0047 decision 25, K3h): on the system's monotonic clock, never the
+/// (ADR-0054 decision 25, K3h): on the system's monotonic clock, never the
 /// run's. It hands out what is left and waits between an adapter's tries, so
 /// the adapter reads no clock and makes no timed wait of its own; a wait ends
 /// early, false, once its gate is gone.
@@ -311,7 +311,7 @@ fn serve(timer: &Timer) {
         match next {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the timer's own wait: its one clock's sleepers (ADR-0047 decision 16)"
+                reason = "the timer's own wait: its one clock's sleepers (ADR-0054 decision 16)"
             )]
             Some(wait) => std::thread::park_timeout(Duration::from_micros(wait)),
             None => std::thread::park(),

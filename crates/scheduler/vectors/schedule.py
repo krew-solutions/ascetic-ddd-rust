@@ -1,4 +1,4 @@
-"""The scheduler by definition (ADR-0047, K1b), to check the machine against.
+"""The scheduler by definition (ADR-0054, K1b), to check the machine against.
 
 Reads JSON lines on stdin, each {name, log, read_ahead, reads, script,
 judging, journal}: the command log's text; how far ahead the machine read; when
@@ -10,13 +10,13 @@ from the definitions, in log order — a line's dependencies are earlier lines,
 decided before it — with no window, cells or prefixes, and compares. Exits
 non-zero on the first difference.
 
-The definitions (ADR-0047 decision 23: an answer is two facts, the system's
+The definitions (ADR-0054 decision 23: an answer is two facts, the system's
 arrival A and the harness's judgement T = A + its judging):
 - ended and decided: an end is dated at the instant of what decided it — an
   answer's arrival A, a censor's deadline, a wake's due, a failed cause's end
   no earlier than the read; an Unknown no answer decided (never sent, a poll's)
   at its deadline, no earlier than its release — never when the machine took
-  it (ADR-0047 decision 23's amendment 10). `decided` is when the machine took
+  it (ADR-0054 decision 23's amendment 10). `decided` is when the machine took
   it: an answer's judgement T, a censor's deadline, a skip's own instant or its
   cause's, whichever is later. What follows from an end is done no earlier
   than its `decided`.
@@ -53,7 +53,7 @@ arrival A and the harness's judgement T = A + its judging):
   resent, an unknown only if it is idempotent — due at the answer plus the
   longer of its Retry-After and the profile's resend floor, if that is before
   the deadline by more than J, else it ends there, unexpected or unknown
-  (ADR-0047 decision 15); any other ends it. A due is dispatched at the later
+  (ADR-0054 decision 15); any other ends it. A due is dispatched at the later
   of it and the answer's judgement, where it is checked again — a poll before
   the deadline, a resend before it by more than J —, else the step ends: a
   poll unknown at the deadline, a resend as it would have, at its due.
@@ -226,7 +226,7 @@ def schedule(text, read_ahead, reads, script, seen, judging=None):
         dispatch = max([released] + decideds)
         if dispatch > released:
             seen["dispatched_at_judgement"] += 1
-        # What the corpus reaches, counted (ADR-0047 K1-6).
+        # What the corpus reaches, counted (ADR-0054 K1-6).
         if int(r["think"]) > 0:
             seen["think"] += 1
         if read > intended:
@@ -254,7 +254,7 @@ def schedule(text, read_ahead, reads, script, seen, judging=None):
         if "rest" in a:
             deadline, safety = released + int(ops[a["rest"]["op"]]["timeout"]), ops[a["rest"]["op"]]["safety"]
         elif "bus" in a:
-            # One attempt, never resent (ADR-0047 decision 25).
+            # One attempt, never resent (ADR-0054 decision 25).
             deadline, safety = released + int(channels[a["bus"]["channel"]]["timeout"]), "never"
         elif "host" in a:
             deadline, safety = released + int(calls[a["host"]["op"]]["timeout"]), calls[a["host"]["op"]]["safety"]

@@ -1,4 +1,4 @@
-"""A REST step's frame by definition (ADR-0047 decision 15), outside the crate.
+"""A REST step's frame by definition (ADR-0054 decision 15), outside the crate.
 
 Reads golden/frames.jsonl — one case a line, as crates/command-log/tests/request.rs
 writes them: an operation, a step's call, the fills (the namespace, the run's

@@ -1,4 +1,4 @@
-//! H1 of ADR-0046: a template's spans, and the splice that fills them, give the
+//! H1 of ADR-0053: a template's spans, and the splice that fills them, give the
 //! bytes the typed message serialises to with its real values — through a host's
 //! decorator too.
 

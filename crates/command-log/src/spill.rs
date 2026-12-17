@@ -1,4 +1,4 @@
-//! A pass's spill directory, and the reading of a run's records (ADR-0046
+//! A pass's spill directory, and the reading of a run's records (ADR-0053
 //! decision 15).
 //!
 //! Each pass — the engine's, the validator's — spills into a directory of its

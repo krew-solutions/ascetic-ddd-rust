@@ -130,7 +130,7 @@ pub fn step(id: StepId, at: u64) -> Record {
 
 /// What a step of `action` expects, the plainest answer of its kind: a 200,
 /// a delivery, its effect observed; a host call nothing, its port judging it
-/// (ADR-0047 decision 15).
+/// (ADR-0054 decision 15).
 pub fn expected(action: &Action) -> Vec<Outcome> {
     match action {
         Action::Rest(_) => vec![Outcome::Response {
@@ -154,7 +154,7 @@ pub fn acting(r: Record, action: Action) -> Record {
 }
 
 /// `r` awaiting `step`; awaiting it only sent, a call or a message expects
-/// nothing (ADR-0047 decision 6), an observation still its effect.
+/// nothing (ADR-0054 decision 6), an observation still its effect.
 pub fn after(mut r: Record, step: &StepId, on: On) -> Record {
     r.after.push(Dep::Step {
         step: step.clone(),
@@ -271,7 +271,7 @@ fn cause_of(r: &Record) -> StepId {
 }
 
 /// An observation of the bus: the fact keyed by its cause's correlation
-/// (ADR-0047 decision 25).
+/// (ADR-0054 decision 25).
 pub fn observe(r: Record, every: u64, timeout: u64) -> Record {
     let cause = cause_of(&r);
     Record {
@@ -316,7 +316,7 @@ pub fn bytes(header: Header, records: &[Record]) -> Vec<u8> {
     w.finish().unwrap().0
 }
 
-/// What the plan's bound counts at each read (ADR-0047 K1e-2): the line, its
+/// What the plan's bound counts at each read (ADR-0054 K1e-2): the line, its
 /// worst intended start and end, the steps held and those not ended; and each
 /// line's shape (decision 22): its line, the source whose socket it takes or
 /// -1, its counts in their declared order.

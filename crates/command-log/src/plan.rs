@@ -1,5 +1,5 @@
 //! The plan's rules the validator checks a log by and the scheduler runs it by
-//! (ADR-0047 K1e-2), in one copy: a step's barrier key, its intended start,
+//! (ADR-0054 K1e-2), in one copy: a step's barrier key, its intended start,
 //! the timeout and safety of its action, the steps it pins until its release
 //! is decided. The bound the validator commits and the machine that runs the
 //! plan agree on them by construction, as they do on the binding rule through
@@ -73,7 +73,7 @@ pub fn safety(header: &Header, action: &Action) -> Safety {
             .find(|c| c.name == call.op)
             .map_or(Safety::Never, |c| c.safety),
         // One attempt: the producer retries inside the channel's timeout, the
-        // harness never (ADR-0047 decision 25).
+        // harness never (ADR-0054 decision 25).
         Action::Bus(_) => Safety::Never,
         Action::Observe(_) => Safety::Never,
     }
@@ -96,7 +96,7 @@ pub fn captured(r: &Record) -> Vec<(&Subject, &Name, &StepId)> {
 
 /// The source whose socket `r` takes: a call's, an observation's probe's —
 /// none for a bus step or a host call, which take none of a source's sockets
-/// (ADR-0047 decision 22).
+/// (ADR-0054 decision 22).
 pub fn socket(r: &Record) -> Option<u32> {
     match &r.action {
         Action::Rest(rest) => Some(rest.source),

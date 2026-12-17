@@ -1,4 +1,4 @@
-//! A deterministic stand (ADR-0047 § Executors): the machine driven in
+//! A deterministic stand (ADR-0054 § Executors): the machine driven in
 //! virtual time by a script that says, for each attempt, when its bytes leave,
 //! when its answer comes and how it is judged. A handler that does not answer
 //! by the deadline reports unknown at it, as the shell's will; an answer past
@@ -26,17 +26,17 @@ pub struct Attempt {
     pub answer_after: Option<u64>,
     /// How its answer is judged.
     pub judgement: Judgement,
-    /// Microseconds its answer's `Retry-After` asks for (ADR-0047 decision
+    /// Microseconds its answer's `Retry-After` asks for (ADR-0054 decision
     /// 15).
     pub after: Option<u64>,
     /// Its answer's problem code, as the journal may carry it: the most an
-    /// answer's facts hold beside its judgement (ADR-0047 K2b-7e-6b-2c-4).
+    /// answer's facts hold beside its judgement (ADR-0054 K2b-7e-6b-2c-4).
     pub code: Option<Code>,
-    /// What its carrier does past its deadline (ADR-0047 K2b-7e-6b-2d).
+    /// What its carrier does past its deadline (ADR-0054 K2b-7e-6b-2d).
     pub conduct: Conduct,
 }
 
-/// What a carrier does past its attempt's deadline (ADR-0047 K2b-7e-6b-2d):
+/// What a carrier does past its attempt's deadline (ADR-0054 K2b-7e-6b-2d):
 /// its looks — each due at an instant, each finding the answer or not. An
 /// answer past the deadline is taken up to the closing look, and its bracket
 /// (decision 17) runs from the last instant it was known absent: the later of
@@ -101,7 +101,7 @@ pub struct Run {
     pub barriers: usize,
     /// What the machine held, and its steps read and not ended, as it took
     /// each line, by line: the counts the plan's bound makes at that line's
-    /// read (ADR-0047 K1e-2) to be checked one read at a time — a run's
+    /// read (ADR-0054 K1e-2) to be checked one read at a time — a run's
     /// counts rise only at its reads (decision 23's amendment 11). Only with
     /// the run's inputs kept: a streaming run holds what its rate holds.
     pub reads: Vec<(Line, usize, usize)>,
@@ -175,7 +175,7 @@ pub fn run_reading(
 }
 
 /// [`run_reading`] with the machine's wakes taken late: a wake for `w` is
-/// taken at `w + wake_lag(w)`, as a real timer's slack takes it (ADR-0047
+/// taken at `w + wake_lag(w)`, as a real timer's slack takes it (ADR-0054
 /// decision 7's A3 broken on purpose, decision 16).
 pub fn run_waking_late(
     header: Header,
@@ -202,7 +202,7 @@ pub fn run_waking_late(
 }
 
 /// [`run_reading`] with each answer judged `judging(line, attempt)` µs after
-/// it arrives (ADR-0047 decision 23): its arrival taken at A, its judgement at
+/// it arrives (ADR-0054 decision 23): its arrival taken at A, its judgement at
 /// T, nothing held between them — what the answer says of the system read at
 /// A, what follows from it done at T. At no judging, [`run_reading`] exactly.
 pub fn run_judging(
@@ -227,7 +227,7 @@ pub fn run_judging(
 /// dispatched, `script(dispatched, line, attempt, record)`: a stand whose
 /// answers depend on when it is asked — an observation not yet satisfied
 /// until an instant, which a poll dispatched late by a judgement reaches in
-/// fewer polls (ADR-0047 decision 23's amendment 8, the pair's grid).
+/// fewer polls (ADR-0054 decision 23's amendment 8, the pair's grid).
 pub fn run_judging_by(
     header: Header,
     records: &[Record],
@@ -307,7 +307,7 @@ enum Event {
         absent: u64,
         decorated: bool,
     },
-    /// A never-sent attempt's closing report (ADR-0047 decision 19).
+    /// A never-sent attempt's closing report (ADR-0054 decision 19).
     Left {
         line: Line,
         attempt: u32,
@@ -326,7 +326,7 @@ const _: () = assert!(size_of::<Event>() <= 104);
 /// The closing report `sim` draws for a never-sent attempt dispatched at
 /// `dispatched` — and the shell's scripted carrier, so that both write the
 /// same bytes: every side of the fold's rule over the lines, by their numbers
-/// (ADR-0047 decision 19). No lag: `sim`'s time is virtual.
+/// (ADR-0054 decision 19). No lag: `sim`'s time is virtual.
 pub fn drawn_unsent(line: Line, attempt: u32, dispatched: u64) -> Unsent {
     let a = u64::from(attempt);
     let refused = u32::try_from(line.wrapping_add(a.wrapping_mul(2)) % 3).unwrap_or(0);
@@ -361,7 +361,7 @@ fn left(timeline: &mut Timeline, line: Line, attempt: u32, dispatched: u64, dead
 }
 
 /// The handlers' events to come, given to the frontier as their instants come
-/// (ADR-0047 decision 16): what the shell's tasks stamp as they see them.
+/// (ADR-0054 decision 16): what the shell's tasks stamp as they see them.
 #[derive(Debug, Default)]
 pub(crate) struct Timeline {
     events: BTreeMap<(u64, u64), Event>,
@@ -770,7 +770,7 @@ fn drive(
     Ok(run)
 }
 
-/// A model stand from the host's contracts (ADR-0047 Rule of Three, 3): a
+/// A model stand from the host's contracts (ADR-0054 Rule of Three, 3): a
 /// resource's ETag a version that each write of it raises, a request whose
 /// `If-Match` names another version refused; a barrier's holder answered as
 /// expected only if every member read before it was processed first;
@@ -786,7 +786,7 @@ pub fn run_stand(
     run_stand_failing(header, records, read_ahead, delays, None)
 }
 
-/// A failure the stand injects at a step's first attempt (ADR-0047 K1e-3d):
+/// A failure the stand injects at a step's first attempt (ADR-0054 K1e-3d):
 /// what a network or a server does, not what the decision says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -1018,7 +1018,7 @@ impl Handler for Stand<'_> {
             };
             // The stand takes nothing past the deadline: its hand-off is
             // read here, at the request's arrival — a bracket's start only
-            // the day the stand takes an answer past it (ADR-0047 § Owed).
+            // the day the stand takes an answer past it (ADR-0054 § Owed).
             let handed = timeline.now;
             answer(
                 timeline,

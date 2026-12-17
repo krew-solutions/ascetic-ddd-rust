@@ -1,4 +1,4 @@
-//! The stages before T0 (ADR-0047 decision 18): the judging time measured by
+//! The stages before T0 (ADR-0054 decision 18): the judging time measured by
 //! a stopwatch, the stand's gates in turn, a gate's refusal journaled.
 
 #[path = "../../command-log/tests/fixture/mod.rs"]

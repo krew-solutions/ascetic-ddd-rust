@@ -1,4 +1,4 @@
-//! The REST carrier (ADR-0047 decision 16): an attempt over hyper's own
+//! The REST carrier (ADR-0054 decision 16): an attempt over hyper's own
 //! HTTP/1.1 connection, no client or pool of anyone else's.
 //!
 //! An attempt: its frame (a function of its fills, the first dispatch's
@@ -9,7 +9,7 @@
 //! Its last byte leaving is `Sent` (`io`); its answer arrives at its last body
 //! frame — or once the cap is passed, its body unread and its connection
 //! closed — and is judged after it, its arrival and its judgement two inputs
-//! (ADR-0047 decision 23). An error once a byte left is the system's Unknown,
+//! (ADR-0054 decision 23). An error once a byte left is the system's Unknown,
 //! `Broken`, at the error.
 
 use std::collections::BTreeMap;
@@ -58,7 +58,7 @@ impl Looks {
     }
 
     /// A look found nothing: whether it was the closing one — the last, or
-    /// any begun past the deadline, whatever was due (ADR-0047
+    /// any begun past the deadline, whatever was due (ADR-0054
     /// K2b-7e-6b-2d-3).
     fn done(&mut self, past: bool) -> bool {
         self.pre.take().is_none() || past
@@ -261,7 +261,7 @@ impl<S: Stand, E: Egress, D: Decorator> RestCarrier<S, E, D> {
 
 impl<C: Clock, S: Stand, E: Egress, D: Decorator> Carrier<C> for RestCarrier<S, E, D> {
     /// Its sources' sockets open now, summed: its own count of what its
-    /// caps hold (ADR-0047 decision 22, K2b-7e-2b-3e).
+    /// caps hold (ADR-0054 decision 22, K2b-7e-2b-3e).
     fn sockets(&self) -> Option<u64> {
         Some(
             self.inner
@@ -599,7 +599,7 @@ fn build(
     })
 }
 
-/// The most a connection's read buffer holds (ADR-0047 decision 22): hyper's
+/// The most a connection's read buffer holds (ADR-0054 decision 22): hyper's
 /// reads exact, its buffer never grown to a body's or a head's size — a head
 /// past it a fault.
 pub const READ: usize = 16 * 1024;
@@ -1212,7 +1212,7 @@ impl<S: Stand, E: Egress, D: Decorator> Inner<S, E, D> {
         }
     }
 
-    /// The answered tail (ADR-0047 decision 22, K2b-7e-2b-2c-3): arrived,
+    /// The answered tail (ADR-0054 decision 22, K2b-7e-2b-2c-3): arrived,
     /// read, judged — a plain function, so nothing it holds waits on
     /// anything, and a source's thread holds one tail at a time. The body's
     /// tree is let go before the attempt ends, its head and body when it

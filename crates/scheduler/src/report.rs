@@ -1,4 +1,4 @@
-//! A run's report (ADR-0047 decision 24): what a load engine gives — each
+//! A run's report (ADR-0054 decision 24): what a load engine gives — each
 //! operation's counts, outcomes and latencies by percentile — folded from the
 //! run's journal in one pass, with the run's validity: the harness's own lag
 //! within J. It judges no step.

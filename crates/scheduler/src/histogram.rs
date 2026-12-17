@@ -1,4 +1,4 @@
-//! A histogram of microseconds (ADR-0047 decision 24): log-linear, 128
+//! A histogram of microseconds (ADR-0054 decision 24): log-linear, 128
 //! buckets an octave, integers only. A quantile is the top of the bucket its
 //! rank falls in, capped at the largest value recorded: never below the true
 //! order statistic and less than 1/128 above it; values under 256 and the

@@ -1,4 +1,4 @@
-//! The request a REST step sends (ADR-0047 decision 15): its frame, and the
+//! The request a REST step sends (ADR-0054 decision 15): its frame, and the
 //! static half of it the validator checks.
 //!
 //! - The path: the operation's template, its literals verbatim — held to RFC
@@ -341,7 +341,7 @@ pub fn frame(
 ) -> Result<Frame, RequestError> {
     check(op, rest, correlation)?;
     let hole = |field: String| move |error| RequestError::Hole { field, error };
-    // The target sized at once (ADR-0047 decision 22, K2b-7e-2b-3a): its
+    // The target sized at once (ADR-0054 decision 22, K2b-7e-2b-3a): its
     // values filled first, its length counted, then written — never grown by
     // doubling, so a carrier prices it by its encoded bytes.
     let pieces = template(&op.path)?;

@@ -1,4 +1,4 @@
-//! R1 of ADR-0046: the offered-load rules (decision 14), each by a minimal log
+//! R1 of ADR-0053: the offered-load rules (decision 14), each by a minimal log
 //! beside its twin, through the validator. The curve's own boundaries are the
 //! unit tests of `src/rate.rs`.
 
@@ -137,7 +137,7 @@ fn a_source_is_a_value_and_must_be_one_the_profile_has() {
         ),
         vec![]
     );
-    // A source the profile lacks breaks `operation` too (ADR-0047 decision
+    // A source the profile lacks breaks `operation` too (ADR-0054 decision
     // 18), whatever limits key the call.
     assert_eq!(
         check(per_source(), &[call("read", 1, 0, 0, 2)]),
@@ -295,7 +295,7 @@ fn a_deliberate_refusal_is_used_only_if_certain() {
 #[test]
 fn a_line_out_of_order_arrives_when_the_cursor_is() {
     // Line 4 is planned before line 3, which breaks the order and no
-    // deviation excuses (ADR-0047 decision 13); still, it arrives at 2 s,
+    // deviation excuses (ADR-0054 decision 13); still, it arrives at 2 s,
     // where the bucket has a token, not at 1 s, where it would not.
     let records = [
         call("read", 1, 0, 0, 0),

@@ -1,4 +1,4 @@
-//! ADR-0047 decision 24: a run's report from its journal — each operation's
+//! ADR-0054 decision 24: a run's report from its journal — each operation's
 //! counts and latencies by percentile, the harness's lag, the run's validity —
 //! against runs of `sim` whose every time the script states.
 

@@ -1,4 +1,4 @@
-//! What carries an attempt (ADR-0047 decision 16): the REST carrier over
+//! What carries an attempt (ADR-0054 decision 16): the REST carrier over
 //! hyper's own connection (K2b-2), or a test's script.
 
 use std::future::Future;
@@ -11,7 +11,7 @@ use crate::clock::Clock;
 use crate::stamps::Attempt;
 use crate::stand::{Opening, Refused};
 
-/// What a carrier needs of a source under the plan's bound (ADR-0047
+/// What a carrier needs of a source under the plan's bound (ADR-0054
 /// decision 20): its own to tell — it alone maps attempts to sockets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Needs {
@@ -29,7 +29,7 @@ pub enum Needs {
     },
 }
 
-/// The bytes a carrier's parts hold at most (ADR-0047 decision 22), beside
+/// The bytes a carrier's parts hold at most (ADR-0054 decision 22), beside
 /// the machine's cells and the shell's own share an attempt
 /// ([`ATTEMPT`](crate::run::ATTEMPT)): each an upper bound over the part's
 /// life, transients included, that its executor holds two-sided
@@ -49,7 +49,7 @@ pub struct Costs {
 }
 
 /// What a carrier holds an attempt beside its connection and the shell's
-/// share (ADR-0047 decision 22, K2b-7e-2b-3a-2), process-wide: a part each,
+/// share (ADR-0054 decision 22, K2b-7e-2b-3a-2), process-wide: a part each,
 /// and its request by the record's request bytes by class — coefficients the
 /// shell multiplies by a shape's counts ([`price`](AttemptCosts::price)), so
 /// the plan's own shapes price every attempt it holds.
@@ -101,7 +101,7 @@ impl AttemptCosts {
     };
 
     /// The carrier's own of the attempts of records summed into `s`, by
-    /// their count (ADR-0047 decision 22, K2b-7e-2b-3d-3a): each one's part,
+    /// their count (ADR-0054 decision 22, K2b-7e-2b-3d-3a): each one's part,
     /// and every class's bytes and holes at their coefficients beside — its
     /// decorations apart, the decorator's.
     #[must_use]
@@ -150,7 +150,7 @@ impl AttemptCosts {
     }
 }
 
-/// A part whose bytes its owner does not state: which (ADR-0047 decision 22,
+/// A part whose bytes its owner does not state: which (ADR-0054 decision 22,
 /// K2b-7e-2b-3) — admission refuses it, never charges it nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unstated {
@@ -158,7 +158,7 @@ pub struct Unstated {
     pub part: &'static str,
 }
 
-/// Who states a carrier's costs (ADR-0047 decision 22): the library, for its
+/// Who states a carrier's costs (ADR-0054 decision 22): the library, for its
 /// own carrier, its executors holding them; or a host, by its word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatedBy {
@@ -177,7 +177,7 @@ impl From<StatedBy> for ascetic_ddd_scheduler::journal::StatedBy {
     }
 }
 
-/// What a carrier holds a source beside its sockets (ADR-0047 decision 22,
+/// What a carrier holds a source beside its sockets (ADR-0054 decision 22,
 /// K2b-7e-2b-2c-4): on the source's thread, whatever its sockets do, each an
 /// upper bound over the part's life — charged summed, not their largest, since
 /// a host's carrier may hold them at once.
@@ -248,14 +248,14 @@ pub trait Carrier<C: Clock>: Send + Sync + 'static {
     /// carrier with no stand, none.
     fn gate_bytes(&self) -> crate::stand::GateBytes;
 
-    /// The sockets it holds open now, by its own word (ADR-0047 decision 22,
+    /// The sockets it holds open now, by its own word (ADR-0054 decision 22,
     /// K2b-7e-2b-3e): the run's samples journal it beside the kernel's socket
     /// memory; none only where it says it holds none it counts. Required, so
     /// that a carrier states it or says why not.
     fn sockets(&self) -> Option<u64>;
 
     /// Its egress's total of ports, the knob a memory refusal's remedy names
-    /// (ADR-0047 decision 22, K2b-7e-2b-3d-2); none for a carrier with no
+    /// (ADR-0054 decision 22, K2b-7e-2b-3d-2); none for a carrier with no
     /// such knob.
     fn ports(&self) -> Option<usize> {
         None
@@ -280,14 +280,14 @@ pub trait Carrier<C: Clock>: Send + Sync + 'static {
         bound: u64,
     ) -> impl Future<Output = Vec<Unprobed>> + Send + 'static;
 
-    /// T0 (ADR-0047 decision 25): the run's clock, and where the carrier
+    /// T0 (ADR-0054 decision 25): the run's clock, and where the carrier
     /// raises a fault of its own — once, before the first dispatch. A carrier
     /// with nothing of its own between attempts ignores it.
     fn started(&self, run: crate::stamps::Started<C>) {
         let _ = run;
     }
 
-    /// The task that carries one attempt (ADR-0047 decisions 17 and 19,
+    /// The task that carries one attempt (ADR-0054 decisions 17 and 19,
     /// K2b-7e-6b-2d-3). A sent attempt ends by its answer or at its closing
     /// look: the first look begun after the deadline that finds the answer
     /// incomplete, due at `deadline + 1`. It takes an answer only up to that

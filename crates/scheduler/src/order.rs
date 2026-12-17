@@ -1,4 +1,4 @@
-//! Inputs in the order the machine takes them (ADR-0047 decision 4): by the
+//! Inputs in the order the machine takes them (ADR-0054 decision 4): by the
 //! instant their source saw them, then line, then kind — whatever order they
 //! arrived in — released up to a watermark, the least instant any source may
 //! still report.
@@ -10,7 +10,7 @@ use crate::machine::{Input, Line};
 /// An input's place: its stamp, its line, its kind, the order it came in.
 type Key = (u64, Line, u8, u64);
 
-// What an input in flight weighs in a buffer's slot (ADR-0047 K2b-7e-6b-2b):
+// What an input in flight weighs in a buffer's slot (ADR-0054 K2b-7e-6b-2b):
 // an attempt holds up to three at once, each a slot.
 const _: () = assert!(size_of::<(Key, Input)>() <= 144);
 
@@ -29,7 +29,7 @@ pub struct Ordered {
 
 /// The inputs a release moved out of a buffer, in their order: the few it
 /// popped, then the rest of its prefix moved out whole, never copied
-/// (ADR-0047 K2b-7e-6b-2b).
+/// (ADR-0054 K2b-7e-6b-2b).
 #[derive(Debug, Default)]
 #[must_use = "a release's inputs are out of their buffer: dropped, they are lost"]
 pub struct Released {

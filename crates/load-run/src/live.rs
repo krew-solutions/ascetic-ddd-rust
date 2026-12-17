@@ -1,4 +1,4 @@
-//! The live composition (ADR-0047 decisions 16, 17): a `current_thread`
+//! The live composition (ADR-0054 decisions 16, 17): a `current_thread`
 //! runtime per source, each on a thread of its own, its driver taking at
 //! least as many events a turn as the source holds descriptors — an
 //! attempt's look verifies one turn, which must see every socket ready.
@@ -11,7 +11,7 @@ use tokio::sync::oneshot;
 
 use crate::run::{DRIVER_EVENTS, Runtimes};
 
-/// The process's descriptors (ADR-0047 decision 20): its soft and hard
+/// The process's descriptors (ADR-0054 decision 20): its soft and hard
 /// limits and those open — read by `Live` once its runtimes exist, so their
 /// own are counted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,7 +109,7 @@ impl Descriptors {
     }
 }
 
-/// The memory the process's cgroup tree allows (ADR-0047 decision 22,
+/// The memory the process's cgroup tree allows (ADR-0054 decision 22,
 /// K2b-7e-2b-3d-2): the least `memory.max` and the least `memory.high` over
 /// the process's own cgroup and its ancestors up to the root, each with its
 /// depth — 0 the process's own —; none where every one is `max`. A process
@@ -228,7 +228,7 @@ impl Limit {
 
 /// The events each source's driver takes a turn for `caps` by source: its
 /// cap and its driver's own (decision 20) — computed before anything is
-/// built, so a host can price them first (ADR-0047 decision 22,
+/// built, so a host can price them first (ADR-0054 decision 22,
 /// K2b-7e-2b-2c-1); a cap past what a driver sizes refused.
 pub fn events_for(caps: &[usize]) -> io::Result<Vec<usize>> {
     caps.iter()

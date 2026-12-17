@@ -1,7 +1,7 @@
-//! H2 of ADR-0046: rendered values and times against `golden/render.txt`,
+//! H2 of ADR-0053: rendered values and times against `golden/render.txt`,
 //! which `vectors/render.py` writes outside the crate with faker's independent
 //! SipHash, Python's `hmac` and its `datetime`; key material from the run's
-//! secret, not the namespace, and correlation ids (ADR-0047 decision 15).
+//! secret, not the namespace, and correlation ids (ADR-0054 decision 15).
 
 use ascetic_ddd_command_log::record::{Of, Rendering, StepId, Subject, TimeRendering};
 use ascetic_ddd_command_log::render::{

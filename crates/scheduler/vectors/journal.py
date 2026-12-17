@@ -1,5 +1,5 @@
 """The scheduler's journal's byte form, checked outside its implementation
-(ADR-0047 decision 14, K1e-3c).
+(ADR-0054 decision 14, K1e-3c).
 
 Reads a journal, and for every line:
 - validates it against the normative schema (schema/journal.schema.json), by
@@ -9,7 +9,7 @@ Reads a journal, and for every line:
   order;
 - encodes the parsed line again, compactly, and requires the same bytes;
 then requires the header first and only there, a bus step's safety `never`
-(ADR-0047 decision 25: no harness resend), and recomputes the trailer's counts
+(ADR-0054 decision 25: no harness resend), and recomputes the trailer's counts
 and SHA-256. Exits non-zero on the first difference.
 
 Run: python3 -I crates/scheduler/vectors/journal.py crates/scheduler/golden/journal.jsonl

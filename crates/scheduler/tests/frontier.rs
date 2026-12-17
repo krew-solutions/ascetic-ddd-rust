@@ -1,4 +1,4 @@
-//! The frontier (ADR-0047 decision 16, K2b-0a): its properties under drawn
+//! The frontier (ADR-0054 decision 16, K2b-0a): its properties under drawn
 //! interleavings of dispatches, sends, answers, judgements and drains on a
 //! clock that never goes back, ties included; and a twin for each edge. An
 //! answer is two inputs, its arrival at A and its judgement at T carrying A,

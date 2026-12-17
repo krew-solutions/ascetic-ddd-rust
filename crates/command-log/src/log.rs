@@ -1,5 +1,5 @@
 //! Writing and reading a log: canonical lines, a streaming SHA-256, a trailer
-//! (ADR-0046 decision 6).
+//! (ADR-0053 decision 6).
 //!
 //! A line is its record serialised by serde_json — fields in their declared
 //! order, no whitespace — and `\n`. A reader re-encodes every line it reads and
@@ -22,7 +22,7 @@ pub const FORMAT_VERSION: u32 = 4;
 /// The byte form's identity: the SHA-256 of the golden log
 /// (`golden/c1.jsonl`), which holds every record and hole variant. A change to
 /// how any line is written changes the golden log, and so this, in the same
-/// edit (ADR-0046 decision 6, F2).
+/// edit (ADR-0053 decision 6, F2).
 pub const FORMAT: &str = "f4611ec575e2c880b5c6ba8bfa33c6d1a4d124e6c0234619defce732188c0fa0";
 
 /// The canonical bytes of a line, `\n` included.
@@ -209,7 +209,7 @@ impl<W: Write> Writer<W> {
     }
 }
 
-/// How a log is written to a file (ADR-0046 decision 15). Neither changes a
+/// How a log is written to a file (ADR-0053 decision 15). Neither changes a
 /// byte of its lines, its trailer or its digest: only the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compression {
@@ -232,7 +232,7 @@ impl Default for Compression {
 /// zstd's frame magic, little-endian: a compressed log's first four bytes.
 pub const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
-/// A compressed log's window, log₂ of its bytes (ADR-0047 decision 22): the
+/// A compressed log's window, log₂ of its bytes (ADR-0054 decision 22): the
 /// writer's at every level, the most a reader decodes — a frame asking more
 /// is refused, never allocated. Level 3's own, four times level 1's.
 pub const WINDOW_LOG: u32 = 21;
@@ -353,7 +353,7 @@ pub fn open<R: BufRead + Send + 'static>(
 }
 
 /// A buffered reader's bytes: a log's file read through one, a compressed
-/// log's decoded output through another (ADR-0047 decision 22).
+/// log's decoded output through another (ADR-0054 decision 22).
 pub const BUFFER: usize = 8 << 10;
 
 /// A log's lines from its input, plain or compressed, before any is read.

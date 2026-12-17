@@ -1,5 +1,5 @@
 //! A log that holds every record and hole variant and the byte form's hard
-//! cases: the golden log of F2 (ADR-0046), and the round trip of F1.
+//! cases: the golden log of F2 (ADR-0053), and the round trip of F1.
 
 use crate::log::FORMAT_VERSION;
 use crate::record::*;
@@ -199,7 +199,7 @@ pub fn records() -> Vec<Record> {
                 path: vec![],
                 query: vec![field("dry", Value::Literal("false".to_owned()))],
                 // The correlation id is the shell's, one an attempt, under the
-                // profile's header (ADR-0047 decision 15): never planned.
+                // profile's header (ADR-0054 decision 15): never planned.
                 headers: vec![field(
                     "X-Trace",
                     Value::Hole(Hole::Rendered {

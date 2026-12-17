@@ -1,5 +1,5 @@
 //! A journal's memory evidence read back after its run — whole, cut short by
-//! a kill, or of a later version (ADR-0047 decision 22, K2b-7e-2b-3e): each
+//! a kill, or of a later version (ADR-0054 decision 22, K2b-7e-2b-3e): each
 //! line's kind peeked, a sample's fields decoded alone, none of the strict
 //! reader's checks — a killed run's journal has no trailer to check, and a
 //! later version's lines have no schema here. Evidence, not a verdict: no

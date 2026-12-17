@@ -1,10 +1,10 @@
-//! The verdict (ADR-0047 decision 14, K1e-3c-2): golden runs, each with its
+//! The verdict (ADR-0054 decision 14, K1e-3c-2): golden runs, each with its
 //! classes and verdict written by hand; the fold against the verdict by
 //! definition (`vectors/verdict.py`) on every golden and every twin; twins of
 //! broken evidence, each journal resealed so that only the fold can refuse it.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -333,7 +333,7 @@ fn goldens() -> Vec<Golden> {
         "pass",
     );
     // A poll whose last poll never left: the harness ate the deadline, as for
-    // a call (ADR-0047 K2a-5b; fold revision 1 counted it a root).
+    // a call (ADR-0054 K2a-5b; fold revision 1 counted it a root).
     add(
         "last_poll_never_sent",
         header_j(),
@@ -673,7 +673,7 @@ fn goldens() -> Vec<Golden> {
             verdict,
         });
     }
-    // Fold 11 (ADR-0047 decision 17's amendment): a poll's last probe
+    // Fold 11 (ADR-0054 decision 17's amendment): a poll's last probe
     // displaced past J — its answer past the grid's last point before the
     // deadline (every 1,000, deadline 2,500) — ended by its wake there,
     // undecided; at J, a root. Its due at 2,000.
@@ -915,7 +915,7 @@ const GOLDEN_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden/runs");
 #[test]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the golden runs are files (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the golden runs are files (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn every_golden_run_folds_as_the_hand_wrote() {
     let mut cases = Vec::new();
@@ -1581,7 +1581,7 @@ fn broken_evidence_is_void() {
 #[ignore = "regenerates golden/runs"]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the golden runs are files (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the golden runs are files (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn regenerate() {
     std::fs::create_dir_all(GOLDEN_DIR).unwrap();
@@ -2388,7 +2388,7 @@ fn never_sent() -> (journal::Header, Vec<Line>, Log) {
     (journal_header(&h, &log), ran.journal, log)
 }
 
-/// Fold 11 (ADR-0047 decision 17's amendment): a poll's displacement is its
+/// Fold 11 (ADR-0054 decision 17's amendment): a poll's displacement is its
 /// last attempt's, with that attempt's hand-off and its thread's lag — a
 /// probe punctual on the grid after one displaced past J, never sent and
 /// closed by a ready, refused, on-time report, is a root, its report handed
@@ -2808,7 +2808,7 @@ fn admissions() -> Vec<Admitted> {
     out
 }
 
-/// K2b-7e-2b-3d-3b-3b of ADR-0047 (decision 22): admission's evidence by
+/// K2b-7e-2b-3d-3b-3b of ADR-0054 (decision 22): admission's evidence by
 /// both folds — consistent, read on; each tamper of the census void by its
 /// rule's code, the definition naming the same, every code reached by the
 /// definition too.
@@ -2839,7 +2839,7 @@ fn admission_s_evidence_folds_as_the_definition_does() {
 
 /// The journal version from which a pin carries its input's class: a
 /// writer's header by its shape, every line by its value less its machine
-/// (ADR-0047 K2b-7e-6b-2c-2).
+/// (ADR-0054 K2b-7e-6b-2c-2).
 const SHAPED: u64 = 12;
 
 /// The SHA-256 of `bytes`, in hex.
@@ -2869,7 +2869,7 @@ fn written(header: &journal::Header) -> String {
     sha(first_line(&write(header, &[])))
 }
 
-/// A writer's header less its prices (ADR-0047 K2b-7e-6b-2c-2): every model
+/// A writer's header less its prices (ADR-0054 K2b-7e-6b-2c-2): every model
 /// field 0 — `event`'s none and some alike —, each term's cost, rest and
 /// bytes, the fit's budget, pool, need and slack. Destructured whole: a field
 /// added to any of them is classified before it compiles. What stays is what
@@ -3137,7 +3137,7 @@ fn pinned(file: &str, lines: &[String]) -> Result<(), String> {
 #[test]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the pins are a file (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the pins are a file (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn admissions_are_pinned_one_line_a_key() {
     let lines: Vec<String> = admissions().iter().map(pin).collect();
@@ -3531,7 +3531,7 @@ fn a_resend_is_licensed_from_its_answer_s_arrival() {
 }
 
 /// The identity a fixture-made admission's header carries from journal 12,
-/// fixed as load-run's pinned headers' is (ADR-0047 K2b-7e-6b-3, Evolution
+/// fixed as load-run's pinned headers' is (ADR-0054 K2b-7e-6b-3, Evolution
 /// E6): the command log's own header no longer moves every fixture's pin.
 fn fixed_log() -> Log {
     Log {
@@ -3644,7 +3644,7 @@ fn the_shape_masks_exactly_what_the_draws_move() {
 #[ignore = "appends to golden/admissions.jsonl"]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the pins are a file (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the pins are a file (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn regenerate_admissions() {
     let mut file = std::fs::read_to_string(ADMISSIONS).unwrap_or_default();
@@ -3700,7 +3700,7 @@ fn sample_at(at: u64) -> Line {
     }))
 }
 
-/// K2b-7e-2b-3e-1 of ADR-0047 (decision 22): a sample changes no fold — one
+/// K2b-7e-2b-3e-1 of ADR-0054 (decision 22): a sample changes no fold — one
 /// inserted before, between and after every line of every golden run, of a
 /// run stopped mid-run and once every step ended, of a backstop's, of a
 /// gate's refusal, at instant 0, one past the line before it and at u64's

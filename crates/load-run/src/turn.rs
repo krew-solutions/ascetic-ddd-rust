@@ -1,4 +1,4 @@
-//! One turn of the source runtime's I/O driver, verified (ADR-0047 decision
+//! One turn of the source runtime's I/O driver, verified (ADR-0054 decision
 //! 17).
 //!
 //! On a `current_thread` runtime a task woken from outside — by the clock's

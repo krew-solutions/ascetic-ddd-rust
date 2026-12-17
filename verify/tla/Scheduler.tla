@@ -1,6 +1,6 @@
 ------------------------------ MODULE Scheduler ------------------------------
 (***************************************************************************)
-(* The dependency machine of `crates/scheduler` (ADR-0047 decisions 2-8),  *)
+(* The dependency machine of `crates/scheduler` (ADR-0054 decisions 2-8),  *)
 (* as a protocol.                                                          *)
 (*                                                                         *)
 (* A command log is lines 1..N in the order of their planned instants.  A  *)
@@ -29,7 +29,7 @@
 (* release; a not-taken answer is resent unless the step is never resent, *)
 (* an unknown one only if it is idempotent.                                *)
 (*                                                                         *)
-(* An answer is two facts known at two instants (ADR-0047 decision 23):    *)
+(* An answer is two facts known at two instants (ADR-0054 decision 23):    *)
 (* the bytes arrived by the deadline, an input at its instant A that ends  *)
 (* its handler's deadline, and the judgement, an input at its instant T,   *)
 (* at most Judging later.  What the answer says of the system is at A: the *)
@@ -50,12 +50,12 @@
 (* a dependent folds a met instant in when it is told, a barrier holder   *)
 (* reads its key's prefix and latest instant, and the prefix of members   *)
 (* expected is not swept again once a member failed it.  The machine      *)
-(* follows this rule since ADR-0047 K1e; before it, it kept every cell,    *)
+(* follows this rule since ADR-0054 K1e; before it, it kept every cell,    *)
 (* swept to the failed member again and walked a holder's members, which   *)
 (* ResweepFailed and WalkMembers keep as mutants.                          *)
 (*                                                                         *)
 (*                                                                         *)
-(* Mutant names a refuted design (ADR-0047 § Alternatives Considered):    *)
+(* Mutant names a refuted design (ADR-0054 § Alternatives Considered):    *)
 (*   BindAtRelease       dependencies bound when the step is released     *)
 (*   EvictByClock        the window evicted by the machine's clock        *)
 (*   FreeOnEvict         a cell freed as the window lets it go            *)
@@ -154,7 +154,7 @@ ASSUME Floor > 0 /\ Jitter >= 0 /\ \A w \in Waits : w >= 0 /\ Judging >= 0
 ASSUME 0 <= LRun /\ LRun <= L
 
 VARIABLES
-  rs,       \* rs[l]: when its resend falls due, or None (ADR-0047 decision 15)
+  rs,       \* rs[l]: when its resend falls due, or None (ADR-0054 decision 15)
   now,      \* the machine's instant: the stamp of the inputs it takes
   next,     \* the line the reader gives next
   kept,     \* the window: the lines a dependency read now may bind
@@ -286,7 +286,7 @@ FinishAt(l, e, why, t, u) ==
 Finish(l, e, why, u) == FinishAt(l, e, why, now, u)
 
 \* A skip's instant: the later of its cause's end and its own read
-\* (ADR-0047 K2b-7e-6b-1b), the cause a step that ended.
+\* (ADR-0054 K2b-7e-6b-1b), the cause a step that ended.
 SkipAt(l, why) == Max({ended[why[2]], read[l]})
 
 (* ------------------------------------------------------------------------ *)
@@ -388,7 +388,7 @@ CanDispatch(l) == ~err /\ ph[l] = "due" /\ rel[l] <= now
 \* The value its captured hole takes was taken when its release was decided;
 \* missing, it is skipped at its release.  Its deadline runs from its
 \* release: dispatched at or past it, it ends unknown at the deadline, never
-\* sent (ADR-0047 decision 23's amendment 10).
+\* sent (ADR-0054 decision 23's amendment 10).
 Dispatch(l) ==
   /\ CanDispatch(l)
   /\ LET d == rel[l] + Timeout[l]
@@ -454,7 +454,7 @@ Sent(l) ==
   /\ UNCHANGED <<arr, rs, now, next, kept, read, bnd, ph, int, rel, dl, att, disp, out, cap, freed, err, heard>>
 
 \* Its answer arrived by the deadline: the handler's deadline no longer
-\* ends the attempt, its judgement to come (ADR-0047 decision 23).
+\* ends the attempt, its judgement to come (ADR-0054 decision 23).
 Arrive(l) ==
   /\ ~err
   /\ out[l] # 0
@@ -490,7 +490,7 @@ Answer(l, j, w) ==
      ELSE IF /\ (j = "not_taken" /\ Safety[l] # "never") \/ (j = "unknown" /\ Safety[l] = "idempotent")
              /\ Mutant = "ResendPastDeadline" \/ a + Max({w, Floor}) + Jitter < dl[l]
      THEN \* Due at the later of its Retry-After and the floor after the
-          \* arrival, licensed before its deadline by more than J (ADR-0047
+          \* arrival, licensed before its deadline by more than J (ADR-0054
           \* decision 15): none out until then.
           /\ rs' = [rs EXCEPT ![l] = a + Max({w, Floor})]
           /\ out' = [out EXCEPT ![l] = 0]
@@ -517,7 +517,7 @@ GiveUp(l) ==
 \* A resend falls due, or was due before the judgement that asked for it:
 \* taken now, the next attempt goes out under the same deadline if now is
 \* before it by more than J; else the step ends as the resend would have, at
-\* its due (ADR-0047 decisions 15, 23 and its amendment 10).
+\* its due (ADR-0054 decisions 15, 23 and its amendment 10).
 CanResend(l) == ~err /\ rs[l] # None /\ rs[l] <= now
 Resend(l) ==
   /\ CanResend(l)
@@ -652,7 +652,7 @@ BarrierSafe ==
 
 NoUseAfterFree == ~uaf
 
-\* A resend leaves more than J before its deadline (ADR-0047 decision 15).
+\* A resend leaves more than J before its deadline (ADR-0054 decision 15).
 ResendInTime == \A l \in Lines : rs[l] # None => rs[l] + Jitter < dl[l]
 
 \* Every dependency bound, to the step the validator bound it to.
@@ -698,7 +698,7 @@ ProvenanceExact == Folded = {l \in Lines : read[l] # None /\ Conditional(l)}
 ConditionalExact == Over => ProvenanceExact
 
 (* ------------------------------------------------------------------------ *)
-(* The plan's own bound (ADR-0047 decision 7, K1e-2), from the constants    *)
+(* The plan's own bound (ADR-0054 decision 7, K1e-2), from the constants    *)
 (* alone, as the validator computes it: every action ending at its          *)
 (* deadline, every line read at its instant less L at the earliest.  The    *)
 (* refuted PendingByRate ends a step its timeout after its plan, whatever   *)

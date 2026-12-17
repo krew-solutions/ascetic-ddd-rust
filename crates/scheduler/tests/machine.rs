@@ -1,9 +1,9 @@
-//! K1a of ADR-0047: the machine in virtual time — the release rule, binding at
+//! K1a of ADR-0054: the machine in virtual time — the release rule, binding at
 //! read, the strengths, barriers by prefix, captures in their producers' cells,
 //! retries by safety, the backstop.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -78,7 +78,7 @@ fn entry(entries: &[Entry], line: u64) -> &Entry {
 }
 
 /// Under zero latencies a clean log releases every step at its plan: `feasible`
-/// leaves the release rule nothing to add (ADR-0047 decision 3). A reader of a
+/// leaves the release rule nothing to add (ADR-0054 decision 3). A reader of a
 /// writer that captured nothing is skipped for it, as decision 5 says.
 #[test]
 fn a_clean_log_at_zero_latency_runs_on_its_plan() {
@@ -350,7 +350,7 @@ fn an_attempt_is_resent_by_its_safety() {
 
 /// A bus step has one attempt: an unknown outcome reported before its deadline
 /// is its end, never resent — the producer retries inside the channel's
-/// timeout, the harness never (ADR-0047 decision 25).
+/// timeout, the harness never (ADR-0054 decision 25).
 #[test]
 fn a_bus_step_is_never_resent() {
     let records = [message(step(id("device", 1, "fact", 0), 0), "lifecycle", 1)];

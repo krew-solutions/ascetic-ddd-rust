@@ -1,4 +1,4 @@
-//! The watermark, constructed (ADR-0047 decision 16, amending decision 4).
+//! The watermark, constructed (ADR-0054 decision 16, amending decision 4).
 //!
 //! The machine takes inputs in the order of the instants their sources saw
 //! them, up to the least instant any source may still report (`order`). A
@@ -8,7 +8,7 @@
 //!
 //! - An attempt is opened at its dispatch with its deadline. Its bytes leaving
 //!   are pushed as `Sent` only before the deadline.
-//! - An answer is two facts known at two instants (ADR-0047 decision 23): the
+//! - An answer is two facts known at two instants (ADR-0054 decision 23): the
 //!   bytes were here at its arrival A, the judgement is X at T. Arriving by its
 //!   deadline it is pushed as `Arrived` at A — with `Sent` before it if none
 //!   was (a gateway's reply before the request's last byte left) —, its
@@ -113,7 +113,7 @@ struct Open {
     arrived: bool,
     /// When it was ready to pass the hand-off (decorated, if its carrier
     /// decorates), when it was handed off, and when its request was handed
-    /// to a ready connection: carried by whichever `Sent` is pushed (ADR-0047
+    /// to a ready connection: carried by whichever `Sent` is pushed (ADR-0054
     /// decisions 17, 21).
     decorated: u64,
     handed: u64,
@@ -225,7 +225,7 @@ impl Frontier {
     }
 
     /// Ready to pass the hand-off and handed off at `now` — no gate yet
-    /// stands between them (ADR-0047 decision 21's K2b-9c builds it):
+    /// stands between them (ADR-0054 decision 21's K2b-9c builds it):
     /// connected then too, until reported.
     pub fn handed(&mut self, now: u64, line: Line, attempt: u32) {
         if let Some(o) = self.open.get_mut(&(line, attempt)) {
@@ -300,7 +300,7 @@ impl Frontier {
                     self.push(now, sent)?;
                 }
                 // In time: its arrival the machine's to know, at its instant
-                // (ADR-0047 decision 23, K2b-7e-6b-2).
+                // (ADR-0054 decision 23, K2b-7e-6b-2).
                 self.push(now, Input::Arrived { line, attempt })?;
                 self.judging.insert((now, line, attempt));
                 false
@@ -354,7 +354,7 @@ impl Frontier {
         )
     }
 
-    /// A never-sent attempt's closing report at `now` (ADR-0047 decision 19):
+    /// A never-sent attempt's closing report at `now` (ADR-0054 decision 19):
     /// after its censor — censored first if the drain has not reached its
     /// deadline — never at or before the deadline, where it would be taken
     /// for the attempt's answer.
@@ -413,7 +413,7 @@ impl Frontier {
             // Within what is about to be released: never below it.
             self.pushed.push(deadline, unknown(line, attempt, deadline));
         }
-        // Moved out, not copied (ADR-0047 K2b-7e-6b-2b): a burst's inputs
+        // Moved out, not copied (ADR-0054 K2b-7e-6b-2b): a burst's inputs
         // are held once, and the lock its callers hold it under is not held
         // for a copy.
         let out = self.pushed.release(through);

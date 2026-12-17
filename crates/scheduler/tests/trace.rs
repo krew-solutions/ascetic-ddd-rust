@@ -1,4 +1,4 @@
-//! K1d of ADR-0047: runs of the machine in `sim`, written as traces that
+//! K1d of ADR-0054: runs of the machine in `sim`, written as traces that
 //! verify/tla/TraceScheduler.tla checks — the log, every input the machine
 //! took with its stamp, in its order, and its journal. From K2b-7e-6b-4 an
 //! answer is two inputs, its arrival and its judgement carrying it
@@ -10,7 +10,7 @@
 //! traces are recorded again and checked against the model.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -268,7 +268,7 @@ fn trace_text(h: &Header, records: &[Record], read_ahead: u64, ran: &Run) -> Str
         out.push('\n');
     };
     push(log_json(h, records, read_ahead));
-    // A never-sent censor's closing report (ADR-0047 decision 19) is the
+    // A never-sent censor's closing report (ADR-0054 decision 19) is the
     // shell's evidence, an input the machine ignores; the model's
     // `TraceScheduler` takes no input of a step already ended.
     for (at, input) in &ran.inputs {
@@ -291,7 +291,7 @@ fn trace_text(h: &Header, records: &[Record], read_ahead: u64, ran: &Run) -> Str
 // A test writes and reads its traces; the lint gate is the machine's.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the golden traces are files (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the golden traces are files (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn trace(
     name: &str,

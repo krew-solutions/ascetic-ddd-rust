@@ -1,4 +1,4 @@
-//! The verdict (ADR-0047 decision 14, as decided for K1e-3): a run's journal
+//! The verdict (ADR-0054 decision 14, as decided for K1e-3): a run's journal
 //! folded into a class a line and a verdict, from the journal alone.
 //!
 //! Two passes. The first takes every line in the order the journal holds them
@@ -27,7 +27,7 @@ use crate::machine::Line as Number;
 
 /// What the fold decides, as a number: raised whenever the classes or the
 /// verdict it gives a journal change, which the goldens' and the differential's
-/// classes pin beside it. Revision 9 (ADR-0047 decision 23's step 3b,
+/// classes pin beside it. Revision 9 (ADR-0054 decision 23's step 3b,
 /// K2b-7e-6b-3): an answer's arrival read — no later than its judgement, a
 /// taken one sent before it and by its deadline, a resend's licence and wake
 /// from it; a skip at the later of its cause's end and its own read.
@@ -285,7 +285,7 @@ impl First {
     }
 
     fn take(&mut self, l: &Line) -> Result<(), Void> {
-        // A sample is evidence no rule reads (version 11, ADR-0047 decision
+        // A sample is evidence no rule reads (version 11, ADR-0054 decision
         // 22, K2b-7e-2b-3e): dropped before every rule, its instant fed to
         // none of them — the writer may sample later than a fault it then
         // writes after.
@@ -393,7 +393,7 @@ impl First {
                 if d.attempt == 1 && d.due != released {
                     return Err(incoherent(d.line, "a first attempt's wake not its release"));
                 }
-                // A resend its predecessor's answer licensed (ADR-0047
+                // A resend its predecessor's answer licensed (ADR-0054
                 // decision 15): a poll's next after an answer not expected, no
                 // sooner than its wait; a call's after a refusal its safety
                 // resends, at the later of its wait and the floor, more than J
@@ -1104,7 +1104,7 @@ where
             Vec::new(),
         );
     }
-    // Admission's evidence, by its version's rules (revision 8, ADR-0047
+    // Admission's evidence, by its version's rules (revision 8, ADR-0054
     // decision 22): a header that disagrees with itself is no run's.
     if let Err(why) = crate::recheck::recheck(header) {
         return void(Void::Incoherent { line: 0, why }, Vec::new());

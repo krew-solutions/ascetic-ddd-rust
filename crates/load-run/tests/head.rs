@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2c-4 of ADR-0047 (decision 22): an answer's head copied holds
+//! K2b-7e-2b-2c-4 of ADR-0054 (decision 22): an answer's head copied holds
 //! at most `rest::HEAD_COPY` — the heads hyper parses, at most `READ` bytes
 //! in at most `FIELDS` fields, the copy's vector sized at once whether a name
 //! repeats or not. A binary of its own: its allocator counts each thread's

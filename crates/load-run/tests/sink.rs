@@ -1,4 +1,4 @@
-//! The journal's own thread (ADR-0047 decision 18): its trailer written only
+//! The journal's own thread (ADR-0054 decision 18): its trailer written only
 //! when the journal is finished, and a writer that failed heard within the
 //! lines the machine may run ahead of it.
 
@@ -102,7 +102,7 @@ fn a_failing_writer_is_heard_within_its_lag() {
     assert!(error.to_string().contains("the disk is full"), "{error}");
 }
 
-/// A test's journal is no admission's (ADR-0047 K2b-7e-2b-2b): its header's
+/// A test's journal is no admission's (ADR-0054 K2b-7e-2b-2b): its header's
 /// admission says it was assumed, whatever it said before.
 #[test]
 fn an_assumed_journal_says_so() {

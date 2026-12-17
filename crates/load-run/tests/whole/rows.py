@@ -1,4 +1,4 @@
-"""The whole-run measurement's rows (ADR-0047 decision 22, K2b-7e-2b-3d-4a).
+"""The whole-run measurement's rows (ADR-0054 decision 22, K2b-7e-2b-3d-4a).
 
 Usage: rows.py BINARY OUT.jsonl [ROW ...]
 

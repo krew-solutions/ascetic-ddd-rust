@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3c-1 of ADR-0047 (decision 22): admission against a stated
+//! K2b-7e-2b-3c-1 of ADR-0054 (decision 22): admission against a stated
 //! memory, a pure function. Against a shadow written from the decision's own
 //! sentence in u128 — the largest of the stages', the gates' and the run's
 //! phases, each with the fixed parts, the run's pool at its catch-up's rate —

@@ -1,4 +1,4 @@
-# ADR-0046: A command log is the planned steps of a load, in the order of their planned time
+# ADR-0053: A command log is the planned steps of a load, in the order of their planned time
 
 ## Status
 
@@ -150,7 +150,7 @@ stamps it at replay.
 - **Renderings by family.** A UUID is the rendering key's id under the namespace: one id as text and as bytes. Hex
   and key material are the first words of `key / hex` and `key / secret32`, so a public value rendered under a role
   never shows the bytes of a secret rendered under the same role.
-  *Amended by ADR-0047 decision 15 (K2a-2):* key material is not drawn from the namespace. faker's derivations are
+  *Amended by ADR-0054 decision 15 (K2a-2):* key material is not drawn from the namespace. faker's derivations are
   public, so every value drawn from the namespace is known to whoever knows it, and a run's journal names it: a
   `Secret32` is HMAC-SHA256 under the run's secret — 32 bytes the scheduler's shell draws from its OS and holds in
   memory only — of what it is rendered of and its role, each field after its length.
@@ -1049,32 +1049,37 @@ condition and its clocks), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007.
 - 2026-11-21: M10 measured after C9 at 10⁸ on both paths (§ Measured): decision 16 closed but for S4, on its trigger.
   The owner dropped 10⁹ for this laptop — it would measure only its throughput; 10⁸ stays its scale measurement and
   the stand's scale is measured on the stand. The § Measured owed list cleared of what C6 and M9 delivered.
-- 2026-11-21: ADR-0047 (the scheduler) proposes amendments to §§ 7, 9, 12 and 13 — one release rule with `feasible`,
+- 2026-11-21: ADR-0054 (the scheduler) proposes amendments to §§ 7, 9, 12 and 13 — one release rule with `feasible`,
   writers awaiting readers `Settled`, the scheduler's premises non-deviable, the window (not a machine) shared — to
   be made in its slice K0a with FORMAT 3.
-- 2026-11-21: FORMAT 3 (ADR-0047 K0a, first part): `think` replaces `Release` (§ 2, § 7), `Observe.cause`, an operation's
+- 2026-11-21: FORMAT 3 (ADR-0054 K0a, first part): `think` replaces `Release` (§ 2, § 7), `Observe.cause`, an operation's
   `safety`, `client`, `not_run` and `timeout` in place of `retry`, the profile's `route_timeout`, the header's channels
   and calls. The rules are unchanged until K0a's second part.
-- 2026-11-21: ADR-0047 K0a, second part: § 9 revised — writers await readers `Settled`; `order`, `duplicate`, `edge` and
+- 2026-11-21: ADR-0054 K0a, second part: § 9 revised — writers await readers `Settled`; `order`, `duplicate`, `edge` and
   `producer` join `key` and `deviation` as rules no deviation exempts; new rules `feasible`, `measure`, `cause`,
   `until`, `sent`; the header's deadlines and the channel and call tables (`RULES_REVISION` 4).
-- 2026-11-21: ADR-0047 K1c: § 9's producer rule also refuses a reader whose producer, the slot's latest writer,
+- 2026-11-21: ADR-0054 K1c: § 9's producer rule also refuses a reader whose producer, the slot's latest writer,
   captures no value of it — the plan could never pass (`RULES_REVISION` 5).
-- 2026-11-22: ADR-0047 K1e-2: the validator also holds the plan's own bound — 24 B more a window entry and 8 B a step
+- 2026-11-22: ADR-0054 K1e-2: the validator also holds the plan's own bound — 24 B more a window entry and 8 B a step
   held past the window or not ended, which grows with the plan's chains times their timeouts, not with W — two hot
   parts by name; V6's plan runs timeouts on its window's scale, its bound equal across its plans. Decision 16's refusal
   counts W × rate against the validating process: the scheduler's refusal of a plan its machine cannot hold is
-  ADR-0047's `fits`, not it. `feasible` also holds every step's think from the run's start (`RULES_REVISION` 6).
-- 2026-11-22: ADR-0047 K1e-3b: the log's framing — a value's canonical line, its decoding, the next line, the running
+  ADR-0054's `fits`, not it. `feasible` also holds every step's think from the run's start (`RULES_REVISION` 6).
+- 2026-11-22: ADR-0054 K1e-3b: the log's framing — a value's canonical line, its decoding, the next line, the running
   digest — is `frame`, public, for the scheduler's journal as well; the log's reader and writer stand on it, its bytes
   and `FORMAT` unchanged. `wire` is public, with a list of `u64`s.
-- 2026-11-22: ADR-0047 K2a-2 amends decision 3: `Secret32` from the run's secret by HMAC-SHA256, not from the
+- 2026-11-22: ADR-0054 K2a-2 amends decision 3: `Secret32` from the run's secret by HMAC-SHA256, not from the
   namespace, which a run's journal names; `render` takes the secret beside the namespace; `golden/render.txt`'s key
   material is the vectors' two secrets', and it gains correlation ids. The log's bytes and `FORMAT` are unchanged.
-- 2026-11-22: ADR-0047 K2a-4a: FORMAT 4. The profile names a problem pointer, a correlation header, a resend floor,
+- 2026-11-22: ADR-0054 K2a-4a: FORMAT 4. The profile names a problem pointer, a correlation header, a resend floor,
   an answer cap and the stand's idle, checked by the header rule (`RULES_REVISION` 7); the record's documentation
-  follows ADR-0047 decision 15. No deployed client: the golden log and the corpus are regenerated.
-- 2026-11-22: ADR-0047 K2a-4b: the validator checks what the scheduler sends and judges — rules `frame`,
+  follows ADR-0054 decision 15. No deployed client: the golden log and the corpus are regenerated.
+- 2026-11-22: ADR-0054 K2a-4b: the validator checks what the scheduler sends and judges — rules `frame`,
   `predicate`, `expect` and `secret`, not deviable; a not-taken operation names its codes, an idempotent call sends no
   value its own first attempt rewrites, one producer a slot a record, no captured value in a raw span
   (`RULES_REVISION` 8). The corpus's steps expect what their actions plainly do.
+- 2026-12-18: renumbered from ADR-0046 on the merge of the branch `faker` into `main`. While the
+  branch was open, `main` had given 0046 to another decision: "a KMS error's words name no Tenant and no address".
+  Every citation in the repository moved with it, but the two frozen copies under
+  `crates/command-log/tests/frozen/`, whose bytes `tests/readers.rs` pins: they keep the number they were
+  frozen under. A host cited it as `seedwork-faker:ADR-0046`.

@@ -1,4 +1,4 @@
-//! K2b-3b on the real clock over loopback TCP (ADR-0047 decision 17): an
+//! K2b-3b on the real clock over loopback TCP (ADR-0054 decision 17): an
 //! answer in the host before its deadline, the source's runtime busy across
 //! it, is read at the attempt's look past the deadline — a turn of the driver
 //! verified first — and journaled late with where it was not; without the

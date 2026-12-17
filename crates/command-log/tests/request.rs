@@ -1,4 +1,4 @@
-//! A REST step's frame (ADR-0047 decision 15, K2a-2): the frames of
+//! A REST step's frame (ADR-0054 decision 15, K2a-2): the frames of
 //! `golden/frames.jsonl` against `golden/frames.txt`, which
 //! `vectors/request.py` writes outside the crate — Python's `urllib.parse`,
 //! `json` and `hmac` and the decision's sentences — and twins of what the
@@ -666,7 +666,7 @@ fn no_debug_shows_a_secret_or_a_captured_value() {
     assert!(!shown.contains(&String::from_utf8_lossy(key).into_owned()));
 }
 
-/// K2b-7e-2b-3a of ADR-0047 (decision 22): every case's frame is sized at
+/// K2b-7e-2b-3a of ADR-0054 (decision 22): every case's frame is sized at
 /// once — its target and its body each allocated to their length, never grown
 /// by doubling — so a carrier prices a frame by its bytes: an encoded target,
 /// a body filled past its spans.

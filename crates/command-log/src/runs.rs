@@ -1,4 +1,4 @@
-//! The validator's cold parts (ADR-0046 decision 16): events of one type held
+//! The validator's cold parts (ADR-0053 decision 16): events of one type held
 //! in memory up to what the pass gives them, sorted runs on disk past it, and
 //! one merge at the end that hands every event back in order. Each write is
 //! preceded by a look at the disk, so that a disk running out fails the pass

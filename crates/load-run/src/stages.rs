@@ -1,4 +1,4 @@
-//! Before T0 (ADR-0047 decision 18): three stages, by one predicate — a
+//! Before T0 (ADR-0054 decision 18): three stages, by one predicate — a
 //! journal exists if and only if something outside the process was touched.
 //!
 //! 1. [`fit`](crate::run::fit), then [`admit`](crate::run::admit): pure,
@@ -158,7 +158,7 @@ impl<X> Gated<RealClock, X> {
     /// slow open is never the run's —, the run's clock started — the
     /// library's, after the third stage —, the journal's header written from
     /// the stages' evidence and T0's wall instant, its channel the admitted
-    /// journal's (ADR-0047 decision 22, K2b-7e-2b-2b); `source` the writer's
+    /// journal's (ADR-0054 decision 22, K2b-7e-2b-2b); `source` the writer's
     /// revision. An output larger inline than [`OUT`] is refused.
     pub fn start<W: std::io::Write + Send + 'static>(
         self,
@@ -195,7 +195,7 @@ impl<X> Gated<RealClock, X> {
         );
         let journal = admitted.journal().clone();
         // The run's memory sampled by its journal's writer, as admission priced
-        // it (ADR-0047 decision 22, K2b-7e-2b-3e): the loop's counts, the
+        // it (ADR-0054 decision 22, K2b-7e-2b-3e): the loop's counts, the
         // process's and its groups' files, the binding limit's depth.
         let gauges = Arc::new(crate::sample::Gauges::default());
         let sampler = journal.period().map(|period| {
@@ -229,7 +229,7 @@ pub const RUNS: usize = 5;
 pub fn document(shape: Shape, cap: usize) -> (Vec<u8>, String) {
     let array = matches!(shape, Shape::Numbers | Shape::Strings);
     let (open, close) = if array { (b'[', b']') } else { (b'{', b'}') };
-    // Sized at once, never grown (ADR-0047 decision 22, K2b-7e-2b-2c-3).
+    // Sized at once, never grown (ADR-0054 decision 22, K2b-7e-2b-2c-3).
     let mut body = Vec::with_capacity(cap.max(2));
     body.push(open);
     let mut last = String::new();
@@ -300,7 +300,7 @@ fn judged_by(pointer: &str) -> Record {
     }
 }
 
-/// The most bytes [`judging`] holds at `header`'s cap (ADR-0047 decision 22,
+/// The most bytes [`judging`] holds at `header`'s cap (ADR-0054 decision 22,
 /// K2b-7e-2b-2c-3), once in a process before T0, whatever carries the run: a
 /// document at the cap, sized at once; the step it judges by and its
 /// medians; judging it — at the longest pointer a shape takes, `/k{i}/v`.
@@ -481,7 +481,7 @@ pub const GATES: usize = 64;
 /// bound, µs of `stopwatch`, to pass: the gates passed and their times, or the
 /// first refusal — one unanswered within its bound refused as
 /// `stand.unanswered`. The bound has one source, the opening, which the
-/// carrier's own gates read too (ADR-0047 decision 25, K3h).
+/// carrier's own gates read too (ADR-0054 decision 25, K3h).
 pub async fn gates<C: Clock, X: Carrier<C>>(
     admitted: &Admitted<C, X>,
     opening: Opening<'_>,
@@ -550,7 +550,7 @@ pub fn journal_header<C, X>(
         read_ahead: admitted.read_ahead(),
         jitter: h.profile.jitter,
         resend: h.profile.resend,
-        // The κ the fit priced the pool at, by the one call (ADR-0047
+        // The κ the fit priced the pool at, by the one call (ADR-0054
         // decision 21; decision 22, K2b-7e-2b-3d-3a): admitted, so not
         // refused.
         catch_up: crate::run::kappa(&h.profile)

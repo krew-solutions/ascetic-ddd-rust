@@ -1,4 +1,4 @@
-//! K2b-1 (ADR-0047 decision 16): the shell's loop, under the virtual clock and
+//! K2b-1 (ADR-0054 decision 16): the shell's loop, under the virtual clock and
 //! a scripted carrier, journals exactly what `sim` journals — every clean
 //! corpus log, under the scheduler differential's scripts, at three
 //! read-aheads; a line read by the machine's own timer after an idle gap; an
@@ -172,7 +172,7 @@ fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> sim::Attempt + S
 }
 
 /// What a differential reached of the fold's rule over an answer found past
-/// its deadline (ADR-0047 decision 17, K2b-7e-6b-2d): by whether it was known
+/// its deadline (ADR-0054 decision 17, K2b-7e-6b-2d): by whether it was known
 /// absent before its deadline, then whether it was found within J of that
 /// instant; and how many of them were judged after they arrived.
 #[derive(Debug, Default)]
@@ -328,7 +328,7 @@ fn judging(seed: u64, log: &str) -> impl Fn(u64, u32) -> u64 + Send + Sync + use
 }
 
 /// The shell's journal and `sim`'s, line for line, each answer judged
-/// `judging` µs after it arrives, nothing held meanwhile (ADR-0047 decision
+/// `judging` µs after it arrives, nothing held meanwhile (ADR-0054 decision
 /// 23, K2b-7e-6b-4).
 fn same_judging(
     name: &str,
@@ -370,7 +370,7 @@ fn same_judging(
     ran.journal.len()
 }
 
-/// ADR-0047 decision 23: `sim`'s judging is the shell's — every corpus log
+/// ADR-0054 decision 23: `sim`'s judging is the shell's — every corpus log
 /// run with its answers judged a drawn time after they arrive, nothing held
 /// meanwhile, the two journals equal line for line; at no judging,
 /// `run_reading`'s.
@@ -831,7 +831,7 @@ fn stamps(lines: &[journal::Line]) -> Vec<u64> {
         .collect()
 }
 
-/// An answer judged for 50 µs holds nothing (ADR-0047 decision 23,
+/// An answer judged for 50 µs holds nothing (ADR-0054 decision 23,
 /// K2b-7e-6b-4): a line due meanwhile is read at its instant, before the
 /// answer is taken, and the journal's stamps never go back — under the
 /// judging floor it was read at the judgement, 30 µs late.
@@ -1025,7 +1025,7 @@ fn a_hold_past_the_route_timeout_is_a_harness_fault() {
     ));
     // An answer at its deadline, never judged: the source's saturation and
     // the stuck judgement fall due at one instant, and it is the judgement's
-    // (ADR-0047 K2b-7e-6b-4).
+    // (ADR-0054 K2b-7e-6b-4).
     let at_deadline = Judging {
         arrive: TIMEOUT,
         judging: None,
@@ -1046,7 +1046,7 @@ fn a_hold_past_the_route_timeout_is_a_harness_fault() {
     );
 }
 
-/// Journal version 13 (ADR-0047 K2b-7e-6b-5b): a judgement stuck past the
+/// Journal version 13 (ADR-0054 K2b-7e-6b-5b): a judgement stuck past the
 /// route timeout shows in the loop's counts before its fault — the machine's
 /// cells and when the oldest answer still judged arrived —, so a run the
 /// kernel kills under it is named by its last sample.

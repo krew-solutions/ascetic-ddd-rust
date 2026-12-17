@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3e-2a of ADR-0047 (decision 22): the run's memory sampled by
+//! K2b-7e-2b-3e-2a of ADR-0054 (decision 22): the run's memory sampled by
 //! its journal's writer. A sample after the header and before the trailer;
 //! one due each period on a silent channel and on a channel never empty, the
 //! due instant checked after every line; a writer held past several dues

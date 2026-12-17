@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2b-2 of ADR-0047 (decision 22): a journal's writer, its channel
+//! K2b-7e-2b-2b-2 of ADR-0054 (decision 22): a journal's writer, its channel
 //! full and its thread stalled in a write, holds what its `Journal` states —
 //! the channel's slots, `behind + 2` lines at their bound, the writer's
 //! buffer, its thread and channel's own, its output's — exactly in its slope

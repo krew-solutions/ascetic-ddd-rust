@@ -1,4 +1,4 @@
-"""An attempt judged by definition (ADR-0047 decision 15), outside the crates.
+"""An attempt judged by definition (ADR-0054 decision 15), outside the crates.
 
 Reads golden/answers.jsonl — one case a line, as crates/scheduler/tests/judge.rs
 writes them: a step's record, what came back (an answer's status, header

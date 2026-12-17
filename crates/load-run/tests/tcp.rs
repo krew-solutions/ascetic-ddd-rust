@@ -1,4 +1,4 @@
-//! The egress's connects (ADR-0047 decision 19): each failure classed as the
+//! The egress's connects (ADR-0054 decision 19): each failure classed as the
 //! stand's or the harness's, only the egress knowing which step failed; and
 //! every socket reset when dropped, at zero linger.
 
@@ -650,7 +650,7 @@ fn the_stages_are_a_chain_its_evidence_the_library_s() {
         };
         let at = wall_now();
         let ready = gated.start("twin".to_owned(), || Ok(Vec::new())).unwrap();
-        // The journal's channel is the one admission holds (ADR-0047
+        // The journal's channel is the one admission holds (ADR-0054
         // decision 22, K2b-7e-2b-2b): `chained` admits 37 lines behind.
         assert_eq!(ready.sink().behind(), 37);
         (ready, at)

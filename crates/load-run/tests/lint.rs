@@ -1,4 +1,4 @@
-//! The shell's gates that its lints cannot hold alone (ADR-0047 decision 16):
+//! The shell's gates that its lints cannot hold alone (ADR-0054 decision 16):
 //! its dependencies an allowlist; the clocks `clippy.toml` refuses allowed by
 //! the `clock` module alone; every `select!` biased, so that the order a loop
 //! takes its branches in is the order written; every task spawned at the one
@@ -52,7 +52,7 @@ fn the_shell_depends_on_its_allowlist_alone() {
             "http",
             "http-body",
             "hyper",
-            // The library's broker over Kafka, behind its feature (ADR-0047
+            // The library's broker over Kafka, behind its feature (ADR-0054
             // decision 25).
             "rdkafka",
             "tokio",
@@ -101,7 +101,7 @@ fn every_task_is_spawned_where_it_is_timed() {
             // The virtual clock's own task, its timer: no attempt's.
             "clock.rs" => assert_eq!(code.matches("tokio::spawn").count(), 1, "{name}"),
             // An observation's sweep, on its attempt's spawn — `Stamps::spawn_on`,
-            // where it is timed (ADR-0047 decision 25).
+            // where it is timed (ADR-0054 decision 25).
             "bus.rs" => assert_eq!(
                 (spawns, any, code.matches("Attempt::spawn(").count()),
                 (0, 0, 1),
@@ -208,7 +208,7 @@ fn every_assumption_is_a_test_s() {
     assert_eq!(held, 7);
 }
 
-/// The journal that keeps every line is a test's (ADR-0047 K2b-7e-2b-2b): no
+/// The journal that keeps every line is a test's (ADR-0054 K2b-7e-2b-2b): no
 /// count bounds it, so a host's build has none.
 #[test]
 fn the_journal_kept_whole_is_a_test_s() {
@@ -244,7 +244,7 @@ fn gated(lines: &[&str], i: usize) -> bool {
         .any(|l| l == "#[cfg(feature = \"testing\")]")
 }
 
-/// Runtimes of events no fit priced are a test's (ADR-0047 K2b-7e-2b-2c-1,
+/// Runtimes of events no fit priced are a test's (ADR-0054 K2b-7e-2b-2c-1,
 /// K2b-7e-2b-3d-1): a host builds its own by `Live::fitted` alone.
 #[test]
 fn runtimes_of_unchecked_events_are_a_test_s() {
@@ -259,7 +259,7 @@ fn runtimes_of_unchecked_events_are_a_test_s() {
     }
 }
 
-/// The process's memory limit is read, never stated (ADR-0047 K2b-7e-2b-3d-2):
+/// The process's memory limit is read, never stated (ADR-0054 K2b-7e-2b-3d-2):
 /// of the functions making a `Limit`, `read` alone is not a test's.
 #[test]
 fn a_limit_is_read_alone() {
@@ -284,7 +284,7 @@ fn a_limit_is_read_alone() {
 }
 
 /// A driver's event is stated by the system and arch it is built for
-/// (ADR-0047 K2b-7e-2b-2c-1): libc's `epoll_event` is packed on x86_64 and on
+/// (ADR-0054 K2b-7e-2b-2c-1): libc's `epoll_event` is packed on x86_64 and on
 /// x86 with glibc alone, and another system has no stated size — so `EVENT`
 /// is three items, each under its own `cfg`, the CI's arch exercising only one.
 #[test]

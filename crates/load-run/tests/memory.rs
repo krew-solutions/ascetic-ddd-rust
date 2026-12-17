@@ -1,4 +1,4 @@
-//! K2b-7e's measurement (ADR-0047 § Owed, "K2b's measurements"): the shell's
+//! K2b-7e's measurement (ADR-0054 § Owed, "K2b's measurements"): the shell's
 //! own bytes — an open attempt with its fresh connection, a connection pooled
 //! idle, an answer's body while it is read and judged — by a counting
 //! allocator, beside a stand of its own process. A binary of its own: the

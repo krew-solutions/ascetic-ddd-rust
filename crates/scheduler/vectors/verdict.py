@@ -1,4 +1,4 @@
-"""The verdict by definition (ADR-0047 decision 14, as decided for K1e-3).
+"""The verdict by definition (ADR-0054 decision 14, as decided for K1e-3).
 
 Reads, on stdin, one JSON object a line: {"name", "log": {"sha256", "records"},
 "journal": [the journal's lines, parsed], "verdict", "classes"} — the latter two
@@ -48,7 +48,7 @@ def refuse(why):
 
 
 def rules_10(parts, catch_up, a):
-    """Version 10's recheck of admission's evidence (ADR-0047 decision 22,
+    """Version 10's recheck of admission's evidence (ADR-0054 decision 22,
     K2b-7e-2b-3d-3b-3), each rule from the decision's sentence, in its order:
     what the journal alone makes a theorem of admission's own output."""
     rows = {r["part"]: r for r in parts}
@@ -202,7 +202,7 @@ class Run:
         header = lines[0]["header"]
         if header["journal"] != VERSION:
             raise SystemExit(f"journal version {header['journal']}: the definition reads {VERSION}")
-        # Admission's evidence, by its version's rules (ADR-0047 decision 22).
+        # Admission's evidence, by its version's rules (ADR-0054 decision 22).
         if header["admission"] is not None:
             rules_10(PARTS[VERSION], header["catch_up"], header["admission"])
         if header["log"] != log["sha256"]:
@@ -576,7 +576,7 @@ class Run:
         deadline or its release if later. A poll's at most its deadline, the end
         there. A call's fallback at its answer and its wait, more than J before
         its deadline, the end there (fold 10: an end dated by what decided it,
-        ADR-0047 decision 23's amendment 10). Never after the end."""
+        ADR-0054 decision 23's amendment 10). Never after the end."""
         w = u(e["wake"])
         if w is None or e["fault"]:
             return

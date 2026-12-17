@@ -1,4 +1,4 @@
-"""The command log's rendered values, computed outside its implementation (ADR-0046, H2).
+"""The command log's rendered values, computed outside its implementation (ADR-0053, H2).
 
 A rendered value is a function of the run's namespace, what it is rendered of
 (a subject or a step) and a role:
@@ -11,7 +11,7 @@ A UUID is the key's id under the namespace, the same for its text and its
 bytes. Hex is the first words of `key.child("hex").at(0)`, `.at(1)`, ...,
 little-endian, cut to its length.
 
-Key material is not drawn from the namespace (ADR-0047 decision 15): a
+Key material is not drawn from the namespace (ADR-0054 decision 15): a
 `Secret32` is HMAC-SHA256 under the run's secret of
 `b"ascetic-ddd-command-log/secret32"`, the variant's byte (0 a subject, 1 a
 step), the subject's kind, scope and index, a step's label and occurrence, and

@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2 of ADR-0047 (decision 22): a replay's reader holds what its
+//! K2b-7e-2b-2 of ADR-0054 (decision 22): a replay's reader holds what its
 //! `Reading` states, by construction — its input's buffers, the verifier's
 //! line and chunks reserved at the commitment's sizes, the line it decodes,
 //! the header once — and no line past its commitment's is held; libzstd's

@@ -1,4 +1,4 @@
-//! Z1 of ADR-0046: the golden log written compressed by the crate, on stdout,
+//! Z1 of ADR-0053: the golden log written compressed by the crate, on stdout,
 //! for the zstd CLI to decode and compare with the plain golden log:
 //!
 //! ```text

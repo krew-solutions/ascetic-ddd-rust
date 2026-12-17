@@ -1,4 +1,4 @@
-//! Every hole of a step resolved (ADR-0047 decision 15): what the namespace
+//! Every hole of a step resolved (ADR-0054 decision 15): what the namespace
 //! renders, what the run's secret keys, the run's two instants, and the
 //! values earlier steps captured.
 //!
@@ -136,7 +136,7 @@ impl Fills<'_> {
                     .ok_or_else(|| HoleError::Missing { slot: slot.clone() })?;
                 // A structure is never parsed: a host's array of `VALUE`
                 // bytes would be a tree of megabytes before it is refused
-                // (ADR-0047 decision 22, K2b-7e-2b-2c-2). The shell takes
+                // (ADR-0054 decision 22, K2b-7e-2b-2c-2). The shell takes
                 // only what `answer::is_taken` admits; this refusal's class
                 // is the parse's.
                 let first = c

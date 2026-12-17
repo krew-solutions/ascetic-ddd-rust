@@ -1,5 +1,5 @@
 //! What a generation asks of the machine before it commits hours to a pass
-//! (ADR-0046 decision 15): free space, which filesystem a path is on, whether
+//! (ADR-0053 decision 15): free space, which filesystem a path is on, whether
 //! it is memory, how many files a merge may hold open.
 //!
 //! A port, so a test can be short of one byte without filling a disk.

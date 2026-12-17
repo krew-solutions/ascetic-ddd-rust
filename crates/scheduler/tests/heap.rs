@@ -1,4 +1,4 @@
-//! K1-8 of ADR-0047, its heap: the machine's state does not grow with the
+//! K1-8 of ADR-0054, its heap: the machine's state does not grow with the
 //! plan's subjects or its length at one planned rate. A binary of its own: the
 //! allocator counts the whole process.
 //!
@@ -11,7 +11,7 @@
 //! journal: what the allocator sees grow is the machine's.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;

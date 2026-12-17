@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 #![warn(clippy::all)]
-// The machine is a function of its inputs (ADR-0047 decision 1): the clock and
+// The machine is a function of its inputs (ADR-0054 decision 1): the clock and
 // the ambient sources listed in `clippy.toml` cannot be allowed back in by any
 // module.
 #![forbid(clippy::disallowed_methods, clippy::disallowed_types)]

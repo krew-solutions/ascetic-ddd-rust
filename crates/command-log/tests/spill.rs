@@ -1,4 +1,4 @@
-//! E3, E5 and E6 of ADR-0046 (decision 15): a generation or a validation that
+//! E3, E5 and E6 of ADR-0053 (decision 15): a generation or a validation that
 //! fails halfway says so and leaves nothing behind; a run cut short is never
 //! read as fewer steps; a pass killed outright is swept by the next.
 

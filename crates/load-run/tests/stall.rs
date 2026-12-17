@@ -1,4 +1,4 @@
-//! A whole process stalled (ADR-0047 § Owed, decision 18's park that
+//! A whole process stalled (ADR-0054 § Owed, decision 18's park that
 //! blocked), in a test binary of its own: a child stops this process with
 //! `SIGSTOP` for 1.5 s mid-run, beside a stand of its own process that
 //! answers at once and refuses connects 40 ms in every 100. Every censor is

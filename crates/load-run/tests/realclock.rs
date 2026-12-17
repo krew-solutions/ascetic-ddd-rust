@@ -1,11 +1,11 @@
-//! K2b-6b (ADR-0047 decision 16, K2-3): the shell on the real clock, its
+//! K2b-6b (ADR-0054 decision 16, K2-3): the shell on the real clock, its
 //! sources on `Live`'s runtimes — the stand's requests one for each attempt
 //! the journal holds, certified refusals resent and nothing else; a request
 //! the stand read and then closed on, unknown; an answer in by its deadline,
 //! judged past it on a busy thread, expected; the machine's own work stamped
 //! at the instant taken while answers are judged and a burst keeps it busy;
 //! a resend whose deadline the stuck loop already released censored at once.
-//! A log the engine generated, run over loopback into its report (ADR-0047
+//! A log the engine generated, run over loopback into its report (ADR-0054
 //! decision 24). And the timed wait's lateness, the judge's time at the cap,
 //! and two answers on one source within one judging, measured.
 
@@ -275,7 +275,7 @@ fn a_request_read_then_closed_on_is_unknown() {
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
-/// What a load engine reports of a run (ADR-0047 decision 24, D24-2): a log
+/// What a load engine reports of a run (ADR-0054 decision 24, D24-2): a log
 /// the engine generated from its units — a group updated, then read, and
 /// watched until its state shows — validated, run over loopback against the
 /// TCP stub, its journal folded into the report: every step read and ended as
@@ -487,7 +487,7 @@ fn drill_timed(
 
 /// K2-3: an answer that came 10 ms before its deadline, judged while its
 /// thread is held 30 ms past it, is expected — its end at its arrival, its
-/// judgement taken past the deadline, however late (ADR-0047 decision 23).
+/// judgement taken past the deadline, however late (ADR-0054 decision 23).
 /// On a loaded box the answer may itself come late: a run whose answer did
 /// not arrive by its deadline is retried, never counted.
 #[test]
@@ -551,7 +551,7 @@ fn an_answer_in_by_its_deadline_judged_past_it_is_expected() {
 /// behind the reading while it is judged, a release wake and a line readable
 /// at 599,200. Under the judging floor they were held, and a loop taking
 /// them would have stamped them at the floor less one; with nothing held
-/// (ADR-0047 decision 23, K2b-7e-6b-4) they are taken while the answer is
+/// (ADR-0054 decision 23, K2b-7e-6b-4) they are taken while the answer is
 /// judged, at the instant taken, and every line ends.
 #[test]
 fn the_machine_s_own_work_is_stamped_when_taken() {
@@ -949,7 +949,7 @@ fn judged_per_byte() -> f64 {
     took[took.len() / 2] as f64 * 1_000.0 / body.len() as f64
 }
 
-/// ADR-0047 K2b-7e-6b's owed, same-source serialisation (decision 23's step
+/// ADR-0054 K2b-7e-6b's owed, same-source serialisation (decision 23's step
 /// 4's question): on the REST carrier, an answer written while its source's
 /// thread judges another — when is it stamped arrived? Step a's answer
 /// judged about J, 2J or 4J, step b's two bytes written a gap after a's,
@@ -1181,7 +1181,7 @@ impl<C: Clock> Carrier<C> for Refusing {
     }
 }
 
-/// ADR-0047 K2b-7e-6b-4's owed, censored at once end to end: an answer
+/// ADR-0054 K2b-7e-6b-4's owed, censored at once end to end: an answer
 /// refused as not run, judged 5 ms after it arrived, licenses its resend at
 /// the judgement, the jitter before the deadline; the loop, stuck on its
 /// thread from before the judgement to past the deadline, takes it then and

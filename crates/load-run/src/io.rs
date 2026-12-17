@@ -1,4 +1,4 @@
-//! A connection's bytes, counted (ADR-0047 decision 16), and its socket's
+//! A connection's bytes, counted (ADR-0054 decision 16), and its socket's
 //! place under its source's cap (decision 19).
 //!
 //! hyper encodes a request's head and its body — one frame, ready at once —
@@ -272,7 +272,7 @@ pub(crate) struct Io<T> {
 pub(crate) const SCRATCH: usize = 16 * 1024;
 
 std::thread_local! {
-    /// The read's scratch, one a thread, not one a connection (ADR-0047
+    /// The read's scratch, one a thread, not one a connection (ADR-0054
     /// decision 22): it is used only inside one synchronous read.
     static READ: std::cell::RefCell<Box<[u8]>> =
         std::cell::RefCell::new(vec![0; SCRATCH].into_boxed_slice());

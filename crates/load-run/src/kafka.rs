@@ -1,4 +1,4 @@
-//! The library's broker over Kafka (ADR-0047 decision 25, feature `kafka`).
+//! The library's broker over Kafka (ADR-0054 decision 25, feature `kafka`).
 //!
 //! - **The producer**: rdkafka's, as the producers a plan's publishes stand
 //!   for — not idempotent, librdkafka's retries its own —, acknowledged by

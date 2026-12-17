@@ -1,4 +1,4 @@
-//! A run with no log (ADR-0046 decision 15): a dry generation, validated, leaves
+//! A run with no log (ADR-0053 decision 15): a dry generation, validated, leaves
 //! a commitment; a live generation of the same plan is released chunk by chunk,
 //! each only once its prefix digest equals the commitment's. A persisted log
 //! validated by [`commit_file`] leaves the same commitment, and its replay goes
@@ -30,16 +30,16 @@ use crate::validate::{Host, Limits, Report, Rule, spill_need, validate_on};
 /// Bumped when a rule's or a committed peak's meaning changes, beside its
 /// name: a commitment from another validator is stale (2: C5 added `rate` and
 /// `key`; 3: decision 16 measured W behind the read cursor and stopped
-/// `deviation` exempting itself; 4: ADR-0047's FORMAT 3 — `feasible`,
+/// `deviation` exempting itself; 4: ADR-0054's FORMAT 3 — `feasible`,
 /// `measure`, `cause`, `until`, `sent`, writers awaiting readers settled, the
 /// scheduler's premises not deviable; 5: a producer captures the value its
-/// reader sends; 6: ADR-0047 K1e-2 — the plan's own bound and its peaks
+/// reader sends; 6: ADR-0054 K1e-2 — the plan's own bound and its peaks
 /// committed, two hot parts beside them, `feasible` for every step's think; 7:
-/// ADR-0047 K2a-4a — the profile's problem pointer, correlation header,
+/// ADR-0054 K2a-4a — the profile's problem pointer, correlation header,
 /// resend floor, answer cap and idle checked; 8: K2a-4b — `frame`,
 /// `predicate`, `expect`, `secret`, a not-taken resend's codes, an idempotent
 /// call's own slot, one producer a slot a record, no captured value in a raw
-/// span; 9: ADR-0047 K2b-7d — a call's source within the profile's; 10:
+/// span; 9: ADR-0054 K2b-7d — a call's source within the profile's; 10:
 /// K2b-7e-2b — the peaks of the records' shapes, of the steps late by a
 /// jitter, of what the held keep, of each source's sockets, the barrier keys'
 /// bytes; the largest line and chunk committed; 11: K2b-7e-2b-2 — the
@@ -81,14 +81,14 @@ pub struct Commitment {
     pub multiset: String,
     /// The trailer's digest: of the header and every step line.
     pub sha256: String,
-    /// What a run of it must hold (ADR-0047 K1e-2): the validator's peaks,
+    /// What a run of it must hold (ADR-0054 K1e-2): the validator's peaks,
     /// the plan's own bound among them, which the scheduler's shell refuses
     /// before T0 when its machine cannot.
     pub peaks: crate::validate::Peaks,
-    /// Its header line, in bytes, `\n` included (ADR-0047 decision 22): the
+    /// Its header line, in bytes, `\n` included (ADR-0054 decision 22): the
     /// first line a reader reads, at most this long.
     pub header_line: u64,
-    /// Its largest step line, in bytes, `\n` included (ADR-0047 decision 22):
+    /// Its largest step line, in bytes, `\n` included (ADR-0054 decision 22):
     /// a reader holds no longer one.
     pub line: u64,
     /// Its largest chunk of step lines, in bytes: a verifier holds a chunk
@@ -374,7 +374,7 @@ pub struct Verified<R> {
     inner: R,
     verifier: Verifier,
     /// The line being read: reserved at its limit, never grown — a line past
-    /// it is refused before a byte more is held (ADR-0047 decision 22).
+    /// it is refused before a byte more is held (ADR-0054 decision 22).
     line: Vec<u8>,
     out: Vec<u8>,
     at: usize,
@@ -526,7 +526,7 @@ pub fn replay_priced(path: &Path, commitment: &Commitment) -> Result<(Replay, Re
     Ok((reader, reading))
 }
 
-/// What a replay's reader holds by construction (ADR-0047 decision 22,
+/// What a replay's reader holds by construction (ADR-0054 decision 22,
 /// K2b-7e-2b-2), the records it decodes apart — the shell prices those by the
 /// plan's largest record, as many as its channel holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

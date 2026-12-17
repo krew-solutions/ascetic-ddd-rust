@@ -1,5 +1,5 @@
 //! Consistent admission evidence of versions 10 and 11 and its tampers, each refused
-//! by one rule's code (ADR-0047 decision 22, K2b-7e-2b-3d-3b-3): shared by the
+//! by one rule's code (ADR-0054 decision 22, K2b-7e-2b-3d-3b-3): shared by the
 //! recheck's tests and the fold's twins against the definition.
 
 #![allow(dead_code)]
@@ -101,7 +101,7 @@ pub fn consistent_at(b: &Base, version: u32) -> (u32, Admission) {
 /// the fixture's own two.
 pub type Price<'a> = &'a dyn Fn(Part, Option<u32>, u64, u64) -> (u64, u64);
 
-/// The evidence `b` makes at `version`, re-priced (ADR-0047 K2b-7e-6b-2c-2):
+/// The evidence `b` makes at `version`, re-priced (ADR-0054 K2b-7e-6b-2c-2):
 /// the model `m`, every cost and rest the model does not fix mapped by
 /// `price`, and the memory stated at `stated` — the sums settled under it,
 /// its slack what is left — so that every number a price moves is drawn and

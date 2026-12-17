@@ -1,4 +1,4 @@
-//! Decision 21's measurement (ADR-0047 § Owed): how often a healthy run on
+//! Decision 21's measurement (ADR-0054 § Owed): how often a healthy run on
 //! this box would have its hand-offs paced — the gate at the hand-off
 //! replayed over the journal of a run with no stall, beside a stand of its
 //! own process answering at once. Measured on purpose (`--ignored`).
@@ -58,7 +58,7 @@ impl Stand for OneStand {
 
 /// The stand, a process of its own: answers each request at once — every
 /// `every`-th of all (0: none) with a JSON array of numbers of `size` bytes,
-/// the judge's slowest shape (ADR-0047 § Measured, K2b-7d), the rest `{}`.
+/// the judge's slowest shape (ADR-0054 § Measured, K2b-7d), the rest `{}`.
 const STAND: &str = r#"
 import socket, sys, threading
 port = int(sys.argv[1])
@@ -153,7 +153,7 @@ fn paced(lines: &[journal::Line], j: u64) -> (usize, usize, usize, u64) {
     (a.len(), displaced.len(), refused, largest)
 }
 
-/// Round 3's shaper replayed (ADR-0047 § Measured, decision 21), as its
+/// Round 3's shaper replayed (ADR-0054 § Measured, decision 21), as its
 /// discriminator prescribed: the harness's outages — the union of `[due + J,
 /// handed)` over attempts handed more than J late — taken from the journal;
 /// attempts in dispatch order, each passing at the first instant at or past

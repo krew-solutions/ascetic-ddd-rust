@@ -1,5 +1,5 @@
 //! The command log's golden log written and read in the host's build of
-//! serde_json (ADR-0046, F4): the same bytes as the library's default build.
+//! serde_json (ADR-0053, F4): the same bytes as the library's default build.
 //! The build is the host's: `stream_ids.rs`'s `the_build_is_the_host_s` checks
 //! it for this whole crate.
 

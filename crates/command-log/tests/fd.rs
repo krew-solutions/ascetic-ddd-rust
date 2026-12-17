@@ -1,4 +1,4 @@
-//! The FD executor of ADR-0046 (decision 15): under a soft limit of 64 open
+//! The FD executor of ADR-0053 (decision 15): under a soft limit of 64 open
 //! files, a generation and a validation of thousands of runs still finish —
 //! their merges are as wide as the limit allows. A binary of its own: the limit
 //! is the whole process's.

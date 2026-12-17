@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2c-2 of ADR-0047 (decision 22): judging an answer holds at most
+//! K2b-7e-2b-2c-2 of ADR-0054 (decision 22): judging an answer holds at most
 //! `judge::bound` beside its body — its tree, a pointer's tokens, one value
 //! read at a time, what it takes — each term the one that decides a row of
 //! its own. A binary of its own: its allocator counts each thread's bytes, a

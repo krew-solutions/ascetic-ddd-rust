@@ -1,4 +1,4 @@
-//! K2b-7e-6b-0 and K2b-7e-6b-4 of ADR-0047 (decision 23's step 3b, its
+//! K2b-7e-6b-0 and K2b-7e-6b-4 of ADR-0054 (decision 23's step 3b, its
 //! amendment 8): the counterfactual pair. Every clean corpus log run in `sim`
 //! with its answers judged a drawn time after they arrive (D) and judged at
 //! once (Z), on a grid — the corpus's timeouts and short ones; seeded

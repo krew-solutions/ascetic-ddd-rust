@@ -1,4 +1,4 @@
-//! Admission against a stated memory (ADR-0047 decision 22, K2b-7e-2b-3): a
+//! Admission against a stated memory (ADR-0054 decision 22, K2b-7e-2b-3): a
 //! pure function of the parts admission fixed — each a count held by an
 //! enforcer times a cost stated by its owner — and the memory the operator
 //! states. The process passes three phases, each holding its own and the

@@ -106,7 +106,7 @@ header's being 1; the model's from 1.
     input arrived             -> arrived  (at, line, attempt): an answer by its deadline
     input ended               -> ended    (at, line, attempt, judgement, arrived): an expected
                                  answer without the value its step captures is "bare"; judged at
-                                 `at`, arrived at `arrived` (ADR-0047 decision 23)
+                                 `at`, arrived at `arrived` (ADR-0054 decision 23)
     journal                   -> Journal[line]: compared once the trace is taken
 """
 import json
@@ -475,7 +475,7 @@ def scheduler(trace, out, events):
                               bound=bound(line)))
     times = {0} | {e["at"] for e in inputs}
     # The instants a resend may fall due: an answer's arrival, plus the later
-    # of its wait and the floor (ADR-0047 decisions 15, 23); and the latest
+    # of its wait and the floor (ADR-0054 decisions 15, 23); and the latest
     # its judgement may come.
     times |= {e["arrived"] + max(e.get("after", 0), floor) for e in ended}
     times |= {e["at"] + judging for e in inputs if e["input"] == "arrived"}

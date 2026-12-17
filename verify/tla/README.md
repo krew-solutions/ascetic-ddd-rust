@@ -725,11 +725,11 @@ seven minutes; the rest run in seconds.
 
 ## Scheduler — `Scheduler.tla`
 
-The dependency machine of `crates/scheduler` (ADR-0047 decisions 2–8): a
+The dependency machine of `crates/scheduler` (ADR-0054 decisions 2–8): a
 command log's lines read in order, each no earlier than its instant less the
 run's read-ahead `LRun`, at most the plan's `L` — the horizon the bound counts
 at, `L − LRun` the lag a run may take an end after the instant that dates it
-(ADR-0047 decision 23's amendment 11); dependencies bound when a line is read,
+(ADR-0054 decision 23's amendment 11); dependencies bound when a line is read,
 through the window —
 the lines within `W` behind the read cursor, or retained; a barrier waiting
 for its key's members read before its holder, by prefix; a captured value in
@@ -739,7 +739,7 @@ resends by safety. Handlers send, answer by the deadline or give up at it,
 every input stamped; the machine takes each input with everything it sets off
 before the next, as it does, and time moves only when nothing is due.
 
-An answer is two inputs (ADR-0047 decision 23): its arrival by the deadline,
+An answer is two inputs (ADR-0054 decision 23): its arrival by the deadline,
 `Arrive`, which ends the handler's deadline for the attempt, and its
 judgement at most `Judging` later, `Answer`, which says what the answer says
 of the system at the arrival — the step's end, a resend's due and licence —
@@ -753,7 +753,7 @@ value at the release, a first dispatch taken past its deadline at the
 deadline, a resend's fallback at its due. `Judging = 0` is the model before
 K2b-7e-6b-4: every answer judged as it arrives.
 
-It also states the rule the machine's heap follows (ADR-0047 K1e; the
+It also states the rule the machine's heap follows (ADR-0054 K1e; the
 machine of K1a kept every cell): a cell is
 freed once its step ended, the window let it go, no reader of its captured
 value is still to be decided — a reader takes the value and lets go of it
@@ -781,10 +781,10 @@ ahead, let the first member go).
 | `NoCensored` | invariant | an answer stamped by its deadline decides its attempt |
 | `EveryReadLineEnds` | invariant | at the last instant, with nothing due, every line read has ended |
 | `ConditionalExact` | invariant | then the verdict's fold, in line order by the lines each step bound, marks conditional exactly the steps the definition does: those awaiting sent or settled a step that ended unknown or skipped, transitively |
-| `EndsWithinBound` | invariant | no step released or ended past the plan's own bound — the latest release and end the deadlines allow, from the constants as the validator computes them (ADR-0047 K1e-2) |
+| `EndsWithinBound` | invariant | no step released or ended past the plan's own bound — the latest release and end the deadlines allow, from the constants as the validator computes them (ADR-0054 K1e-2) |
 | `HeldWithinBound`, `PendingWithinBound` | invariants | nothing due, no more steps held, nor read and not ended, than the bound counts at the latest read |
 
-Each refuted design of ADR-0047 § Alternatives Considered is a configuration
+Each refuted design of ADR-0054 § Alternatives Considered is a configuration
 that must break its property, beside a twin — the same configuration with
 `Mutant = "none"` — that must hold every property, its distinct states
 pinned (`must_fail_with_twin`):
@@ -808,7 +808,7 @@ pinned (`must_fail_with_twin`):
 | `SchedulerBoundWithoutReadAhead.cfg` | the bound counting from the cursor, not from L before it | lines read early held past it (`HeldWithinBound`) |
 | `SchedulerDispatchEndAtTaking.cfg` | a first dispatch taken past its deadline — a judgement longer than a timeout — ended when taken, not at the deadline | an end past the bound (`EndsWithinBound`) |
 | `SchedulerSkipAtDispatch.cfg` | a missing value's skip at the dispatch a judgement made late, not at the release | an end past the bound (`EndsWithinBound`) |
-| `SchedulerReadAtTheHorizon.cfg` | a run reading as far ahead as the bound's horizon, its answers judged an instant late (ADR-0047 decision 23's amendment 11) | more steps not ended than the bound counts (`PendingWithinBound`) |
+| `SchedulerReadAtTheHorizon.cfg` | a run reading as far ahead as the bound's horizon, its answers judged an instant late (ADR-0054 decision 23's amendment 11) | more steps not ended than the bound counts (`PendingWithinBound`) |
 | `SchedulerReadAtTheHorizonHeld.cfg` | the same, the cells alone | more held than the bound counts (`HeldWithinBound`) |
 
 The judging instances — `SchedulerWindowJudging.cfg` and
@@ -817,7 +817,7 @@ and `SchedulerWindowJudging2.cfg` at `Judging = 2`, longer than one, the twin
 of the two mutants above — hold every property, the bound's included. On the
 bound's own instance a judgement holds a cell past its `Ĥ` until it is taken,
 and the bound allows it only from the slack its horizon leaves past the run's
-read-ahead (ADR-0047 decision 23's amendment 11): the model reads at `LRun`,
+read-ahead (ADR-0054 decision 23's amendment 11): the model reads at `LRun`,
 at most `L`, and counts at `L`. `SchedulerBoundTaking.cfg`, `Bnd` at
 `Judging = 1` read at `LRun = 0` under `L = 1`, holds every property, the
 bound's tables unchanged; read at the horizon — `ReadAtTheHorizon`, no slack —

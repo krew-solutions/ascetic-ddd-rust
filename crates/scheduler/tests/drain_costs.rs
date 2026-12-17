@@ -1,4 +1,4 @@
-//! K2b-7e-6b-2b of ADR-0047: a frontier's drain moves what it releases into
+//! K2b-7e-6b-2b of ADR-0054: a frontier's drain moves what it releases into
 //! the machine's queue, never copies it — a burst's inputs held once, not
 //! twice —; a drain with nothing due allocates nothing, and one with a few due
 //! over many held pops them, splitting nothing. A binary of its own: the

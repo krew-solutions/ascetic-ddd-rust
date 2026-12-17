@@ -1,4 +1,4 @@
-//! The partial-write executor of ADR-0046 (decision 15): a log whose write
+//! The partial-write executor of ADR-0053 (decision 15): a log whose write
 //! fails partway — past the process's file-size limit — leaves no file, no
 //! partial file and no spill behind, and says so. A binary of its own: the
 //! limit is the whole process's.

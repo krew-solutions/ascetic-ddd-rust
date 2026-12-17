@@ -1,4 +1,4 @@
-//! E1 of ADR-0046: the engine's bytes are the sorted multiset of its units'
+//! E1 of ADR-0053: the engine's bytes are the sorted multiset of its units'
 //! records, whatever the threads, the budget, the cells and the units' order.
 
 mod fixture;

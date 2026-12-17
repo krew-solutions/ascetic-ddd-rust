@@ -69,7 +69,7 @@ BarTimes == 0..6
 BarJudgingTimes == 0..8
 
 (* ------------------------------------------------------------------------ *)
-(* The plan's own bound (ADR-0047 K1e-2): an instance whose bound turns on   *)
+(* The plan's own bound (ADR-0054 K1e-2): an instance whose bound turns on   *)
 (* each of its terms, W = 1, L = 1                                           *)
 (*   1  at 0, key a, timeout 3                                               *)
 (*   2  at 0, captures a value                                               *)

@@ -1,4 +1,4 @@
-//! K3c-1 (ADR-0047 decision 25): the bus carrier under the virtual clock and a
+//! K3c-1 (ADR-0054 decision 25): the bus carrier under the virtual clock and a
 //! broker of the test's own — a publish one attempt, sent at its enqueue and
 //! ended at its acknowledgement; an observation armed under its cause's
 //! correlation and ended by its fact; a fact read before its arm held for the

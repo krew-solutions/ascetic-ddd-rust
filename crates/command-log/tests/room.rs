@@ -1,4 +1,4 @@
-//! E6 of ADR-0046 (decision 15), the rest: the space a merge needs counts the
+//! E6 of ADR-0053 (decision 15), the rest: the space a merge needs counts the
 //! log by where it goes and how it is written, and a dry run counts the
 //! validator's id runs; the observer hears every unit and every line.
 

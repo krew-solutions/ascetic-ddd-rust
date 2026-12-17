@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2c-2 of ADR-0047 (decision 22): parsing `n` bytes holds at most
+//! K2b-7e-2b-2c-2 of ADR-0054 (decision 22): parsing `n` bytes holds at most
 //! `json::bound(n)`, whatever they are, and at its densest input not far
 //! below it; a pointer's tokens at most `json::pointer_bound`. A binary of
 //! its own: its allocator counts each thread's bytes, a block moved counted
@@ -230,7 +230,7 @@ fn a_pointer_s_tokens_hold_within_their_bound() {
     }
 }
 
-/// K2b-7e-4a of ADR-0047 (decision 23): a body no one reads is never parsed —
+/// K2b-7e-4a of ADR-0054 (decision 23): a body no one reads is never parsed —
 /// an answer read for its status, its problem's code below 400 and no
 /// predicate, holds no tree —; its first reader parses it once, within its
 /// bound; a second reader parses nothing more; a problem's code at 400 or
@@ -296,7 +296,7 @@ fn taped(bytes: &[u8]) -> u64 {
     peak_of(|| tape(bytes))
 }
 
-/// K2b-7e-4b-1 of ADR-0047 (decision 23): a tape holds its entries sized at
+/// K2b-7e-4b-1 of ADR-0054 (decision 23): a tape holds its entries sized at
 /// once from its length — an entry each two bytes and one more, which an
 /// array of zeros of odd length fills, its last value at its last slot —,
 /// and nothing past them for a document with no object.
@@ -380,7 +380,7 @@ fn retained<T>(f: impl FnOnce() -> T) -> (T, u64) {
     (t, u64::try_from(NOW.with(Cell::get) - base).unwrap())
 }
 
-/// K2b-7e-4b-2 of ADR-0047 (decision 23): reading an answer holds within
+/// K2b-7e-4b-2 of ADR-0054 (decision 23): reading an answer holds within
 /// `answer::bound`, and above its parts: a predicate's want alive while its
 /// reading builds the tape and its names' check; a problem's code decoded
 /// at once, its buffer its length.

@@ -1,4 +1,4 @@
-//! The host's decorator (ADR-0047 decision 16): what an attempt's request
+//! The host's decorator (ADR-0054 decision 16): what an attempt's request
 //! carries that only the host can mint — a DPoP proof, a token — once per
 //! attempt, never per step and never per connection tried.
 
@@ -11,7 +11,7 @@ use crate::carrier::Unstated;
 use crate::stand::Route;
 
 /// The most one attempt's decorations hold, as its decorator states them
-/// (ADR-0047 decision 22, K2b-7e-2b-3b): how many headers, and their names'
+/// (ADR-0054 decision 22, K2b-7e-2b-3b): how many headers, and their names'
 /// and values' bytes — held where they enter, a decoration past them a
 /// fault.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -1,4 +1,4 @@
-//! Decision 21 of ADR-0047: the pace at the hand-off, against its own rule by
+//! Decision 21 of ADR-0054: the pace at the hand-off, against its own rule by
 //! brute force, and the band the shell and `sim` pass attempts through.
 
 use ascetic_ddd_scheduler::pace::{Gate, Pace, Turn};

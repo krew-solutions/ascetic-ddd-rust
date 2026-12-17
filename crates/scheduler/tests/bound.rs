@@ -1,4 +1,4 @@
-//! K1e-2 of ADR-0047, executor K1-8's stalls: the plan's own bound is what the
+//! K1e-2 of ADR-0054, executor K1-8's stalls: the plan's own bound is what the
 //! machine holds when every action ends at its deadline — tight, not only an
 //! upper bound — and what it holds under any uniform stall below it; a stand
 //! that never answers ends every step unknown within it; a reader late past a
@@ -8,7 +8,7 @@
 //! amendment 11).
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -444,7 +444,7 @@ fn the_model_s_bound_instance_has_the_validator_s_numbers() {
     );
 }
 
-/// K2b-7e-2b-3d-3a of ADR-0047 (decision 22): the machine's counts make its
+/// K2b-7e-2b-3d-3a of ADR-0054 (decision 22): the machine's counts make its
 /// terms — each count at its cost and its rest the term's bytes, the late
 /// steps at their records' `Arc`s with their parts the late records' — on a
 /// plan's peaks, with a jitter (the late steps past the pending) and without.
@@ -488,7 +488,7 @@ fn independent() -> Vec<Record> {
         .collect()
 }
 
-/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): the plan's bound,
+/// Decision 23's amendment 11 (ADR-0054 K2b-7e-6b-5c): the plan's bound,
 /// counted at its header's read-ahead L, allows a run reading θ less far
 /// ahead to take each end up to θ after the instant that dates it, read by
 /// read — exactly the bound's own where no end moves a release, the stall at

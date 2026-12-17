@@ -1,4 +1,4 @@
-//! A record's shape (ADR-0047 decision 22, K2b-7e-2b): the counts its bytes are
+//! A record's shape (ADR-0054 decision 22, K2b-7e-2b): the counts its bytes are
 //! priced by, intrinsic to the plan — its strings' bytes, its sequences'
 //! elements by type, its captured holes, its barrier key, its request's
 //! literal bytes and holes by class —, summed over the records a run holds at once and
@@ -377,7 +377,7 @@ pub fn parts(s: &Shape) -> u64 {
 }
 
 /// An `Arc` of a record: its two counts and the record — what a record held
-/// costs beside its [`parts`], each (ADR-0047 decision 22, K2b-7e-2b-3d-3a).
+/// costs beside its [`parts`], each (ADR-0054 decision 22, K2b-7e-2b-3d-3a).
 pub const ARC: usize = 2 * size_of::<usize>() + size_of::<Record>();
 
 fn as_u64(n: usize) -> u64 {
@@ -798,7 +798,7 @@ impl Walk {
 }
 
 /// The bytes a log's header holds decoded from its line, in its own `Arc` as a
-/// run shares it (ADR-0047 decision 22, K2b-7e-2b-2): its strings at their
+/// run shares it (ADR-0054 decision 22, K2b-7e-2b-2): its strings at their
 /// length, its sequences as serde grows them — exactly, at this build. Every
 /// type taken apart whole, as a record's is.
 pub fn header(h: &Header) -> u64 {

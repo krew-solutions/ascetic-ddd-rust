@@ -1,4 +1,4 @@
-//! What an answer says against a record (ADR-0047 decision 15): its problem's
+//! What an answer says against a record (ADR-0054 decision 15): its problem's
 //! code, whether predicates hold, the values a step captures from it, the wait
 //! it asks for. The judgement over these is the scheduler's `judge`.
 //!
@@ -61,9 +61,9 @@ impl fmt::Debug for Reply<'_> {
 }
 
 /// An answer read: its body read once into a [`Tape`], on its first reader —
-/// a problem's code, a predicate, a capture (ADR-0047 decision 23, K2b-7e-4a,
+/// a problem's code, a predicate, a capture (ADR-0054 decision 23, K2b-7e-4a,
 /// K2b-7e-4b-2): a body no one reads is never read, its tape never built.
-/// Neither `Send` nor `Sync` (ADR-0047 decision 22, K2b-7e-2b-2c-3): a
+/// Neither `Send` nor `Sync` (ADR-0054 decision 22, K2b-7e-2b-2c-3): a
 /// carrier's attempt is a `Send` future, so no carrier holds a body's tape
 /// across an await — a source's thread holds one at a time, as its memory is
 /// charged, not one an attempt waiting.
@@ -160,7 +160,7 @@ fn carried(s: &str) -> bool {
 }
 
 /// A carried string as one JSON value's text, held at its exact length: each
-/// byte it escapes two (ADR-0047 decision 22, K2b-7e-2b-2b-3 — a value is
+/// byte it escapes two (ADR-0054 decision 22, K2b-7e-2b-2b-3 — a value is
 /// priced by its buffer's capacity, at most `VALUE`).
 fn quoted(s: &str) -> Vec<u8> {
     let escaped = s
@@ -191,7 +191,7 @@ fn hex(b: u8) -> Option<u8> {
 /// is none.
 fn decoded(s: &str) -> Option<String> {
     // Sized before it is: each `%XX` one byte, and past what a capture takes
-    // not decoded at all (ADR-0047 decision 22, K2b-7e-2b-2c-2).
+    // not decoded at all (ADR-0054 decision 22, K2b-7e-2b-2c-2).
     let escapes = s.bytes().filter(|&b| b == b'%').count();
     let len = s.len().saturating_sub(escapes.saturating_mul(2));
     if len > TAKEN {
@@ -213,7 +213,7 @@ fn decoded(s: &str) -> Option<String> {
 
 /// The most bytes a captured value holds while a predicate reads it, a value
 /// [`is_taken`] alone admits: parsed, its text copied, parsed again — a
-/// number of `TAKEN` digits at its worst (ADR-0047 decision 22,
+/// number of `TAKEN` digits at its worst (ADR-0054 decision 22,
 /// K2b-7e-2b-2c-2).
 pub const HOLE: u64 = 4 * TAKEN as u64 + 2 * json::NODE as u64;
 
@@ -224,7 +224,7 @@ pub const DECODE: u64 = TAKEN as u64;
 
 /// The most bytes reading an answer of at most `cap` body bytes holds beside
 /// its body and the values it takes, for a record of at most `record`'s
-/// shape whose problem pointer is `problem` bytes (ADR-0047 decision 22,
+/// shape whose problem pointer is `problem` bytes (ADR-0054 decision 22,
 /// K2b-7e-2b-2c-2; decision 23, K2b-7e-4b-2). Saturating. Its tape's entries
 /// throughout; and the larger of two phases, each with one value read at a
 /// time — a predicate's want, a captured hole's value, a capture's segment
@@ -256,7 +256,7 @@ fn entries(n: u64) -> u64 {
 }
 
 /// Whether `value` is one [`Read::take`] makes: a carried text quoted, or a
-/// carried JSON number — the only values a capture holds (ADR-0047 decision
+/// carried JSON number — the only values a capture holds (ADR-0054 decision
 /// 22, K2b-7e-2b-2c-2). Checked with nothing allocated, so a value no take
 /// made — an array a host's carrier hands the shell — is refused before
 /// anything parses it.
@@ -428,7 +428,7 @@ impl Read<'_> {
                     Kind::String => text(&v.string_within(TAKEN)?),
                     // A number as written, within what a use carries: a value
                     // taken is at most `TAKEN` bytes, whatever its kind
-                    // (ADR-0047 decision 22).
+                    // (ADR-0054 decision 22).
                     Kind::Number => {
                         let n = v.number()?;
                         carried(n).then(|| n.as_bytes().to_vec())

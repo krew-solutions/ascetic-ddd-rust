@@ -1,4 +1,4 @@
-//! The facts a run reads and the observations awaiting them (ADR-0047
+//! The facts a run reads and the observations awaiting them (ADR-0054
 //! decision 25): a pure table, its instants given by its caller. The carrier
 //! reads its clock under the table's lock, so they never go back; one that
 //! does is refused, a harness fault.

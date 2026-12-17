@@ -1,4 +1,4 @@
-//! K2b-2a (ADR-0047 decision 16): an attempt over hyper's own HTTP/1.1
+//! K2b-2a (ADR-0054 decision 16): an attempt over hyper's own HTTP/1.1
 //! connection, against a stub on an in-memory pipe, under the virtual clock —
 //! `Sent` at the instant its last byte is accepted, never at the first nor at
 //! the hand-off, with its body too; the answer at its last body frame, never
@@ -56,7 +56,7 @@ enum Answer {
     /// Never answered.
     Silent,
     /// These bytes `after` µs after the request came, as they are: a head
-    /// the stub would not write (ADR-0047 decision 22).
+    /// the stub would not write (ADR-0054 decision 22).
     Raw { after: u64, bytes: Vec<u8> },
 }
 
@@ -1750,7 +1750,7 @@ fn planned_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// K2-5 (ADR-0047 decision 16): decorated once an attempt — a fresh proof
+/// K2-5 (ADR-0054 decision 16): decorated once an attempt — a fresh proof
 /// each — and every other byte of a resend its first attempt's, the time its
 /// first was sent among them; a correlation id an attempt.
 #[test]
@@ -1993,7 +1993,7 @@ fn folded(
     )
 }
 
-/// K2-4 (ADR-0047 decisions 11, 15): a refusal resent only when its code
+/// K2-4 (ADR-0054 decisions 11, 15): a refusal resent only when its code
 /// certifies it not run — a 503 with any other code, its `Retry-After`
 /// notwithstanding, is the system's unknown; `service.session_failed`, where
 /// the operation lists it, resent after its wait.

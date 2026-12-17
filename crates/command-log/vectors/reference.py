@@ -1,4 +1,4 @@
-"""The validator's rules decided from their definitions (ADR-0046, V2).
+"""The validator's rules decided from their definitions (ADR-0053, V2).
 
 Reads the corpus `examples/corpus.rs` prints — JSON lines of a name, a log and
 the crate's verdict — and decides each log again: every rule by scanning all
@@ -7,7 +7,7 @@ line. Exits non-zero on the first verdict that differs.
 
     cargo run -q -p ascetic-ddd-command-log --example corpus | python3 -I crates/command-log/vectors/reference.py
 
-The rules (ADR-0046 decisions 5, 7, 9):
+The rules (ADR-0053 decisions 5, 7, 9):
 - header: a kind both rendered and captured; an operation named twice.
 - order: (at, step id) not above the line before; a step id orders by its
   subject's kind, scope bytes and index, then its label, then its occurrence.
@@ -23,7 +23,7 @@ The rules (ADR-0046 decisions 5, 7, 9):
   operation writes it on the line's subject.
 - writers: a writer that does not await the slot's latest earlier writer as at
   least settled, and each line that read from that writer since, as at least
-  settled (ADR-0047 decision 5: the server's order, not the client's).
+  settled (ADR-0054 decision 5: the server's order, not the client's).
 - stream: a position outside [1, 2^31 - 1], not above the latest earlier
   message's on the same subject and stream, or that message not awaited as
   expected; gap: on a stream the profile names gapless, a position other than
@@ -34,12 +34,12 @@ The rules (ADR-0046 decisions 5, 7, 9):
   `id` of a kind it does not capture.
 - operation: a REST call (the action's, an observation's probe) of an operation
   not in the table, or with path values other than its parameters, or from a
-  source past the profile's (ADR-0047 decision 18); an observation polling
+  source past the profile's (ADR-0054 decision 18); an observation polling
   every 0.
 - deviation: a line's declared deviation exempts it from that rule; one naming
   no rule, or a rule the line keeps, is itself a violation. A `key`, `order`,
   `duplicate`, `edge`, `producer` or `deviation` violation is never exempt,
-  and a deviation naming one is itself a violation (ADR-0047 decision 13). A `rate` deviation makes its line's arrivals spend, refused
+  and a deviation naming one is itself a violation (ADR-0054 decision 13). A `rate` deviation makes its line's arrivals spend, refused
   or not, and is kept only if the lower model refuses one of them.
 - header (limits): a zero parameter, a `path` place naming no parameter of its
   template, one bucket name of two shapes (by, requests, per_seconds, burst), no
@@ -60,11 +60,11 @@ The rules (ADR-0046 decisions 5, 7, 9):
 - measure: a measure from a step no earlier line has.
 - cause: an observation whose cause is neither itself nor a step it awaits.
 - fact: an observation of the bus whose key is not rendered of its cause
-  step, or that has an `until` or a capture (ADR-0047 decision 25).
+  step, or that has an `until` or a capture (ADR-0054 decision 25).
 - arm: an observation of the bus, not its own cause, that awaits its cause
   otherwise than sent (not awaiting it is `cause`), has a think, or is planned
   other than one microsecond after its cause's latest earlier step within
-  reach (ADR-0047 decision 25).
+  reach (ADR-0054 decision 25).
 - sent: a line, not an observation, that awaits a dependency as sent and has a
   measure or an expectation.
 - rate: arrivals — a REST action at the running maximum of `at` up to its line,
@@ -97,7 +97,7 @@ def _load(name):
     return module
 
 
-# The frame's static half (ADR-0047 decision 15) and the answers' JSON, by
+# The frame's static half (ADR-0054 decision 15) and the answers' JSON, by
 # their own definitions.
 request = _load("request")
 answers = _load("json")
@@ -349,7 +349,7 @@ def verdict(text, clock="cursor"):
         found.add((1, "header"))
     if any(int(profile[f]) == 0 for f in ("resend", "answer_cap", "idle")):
         found.add((1, "header"))
-    # A body is read into a tape whose places are 32-bit (ADR-0047 K2b-7e-4b-2).
+    # A body is read into a tape whose places are 32-bit (ADR-0054 K2b-7e-4b-2).
     if int(profile["answer_cap"]) > 2**32 - 1:
         found.add((1, "header"))
     route, jitter = int(profile["route_timeout"]), int(profile["jitter"])
@@ -548,7 +548,7 @@ def verdict(text, clock="cursor"):
                 (value,) = p["test"].values()
                 if "literal" in value:
                     # Parsed every judgement: at most what a use carries
-                    # (ADR-0047 K2b-7e-4b-4).
+                    # (ADR-0054 K2b-7e-4b-4).
                     if len(value["literal"].encode()) > 8 * 1024:
                         v.add("predicate")
                     try:
@@ -636,13 +636,13 @@ def peaks(text):
     return [completions, captures, polls]
 
 
-# What the corpus reaches of the bound's terms (ADR-0047 K1e-2): reads at which a
+# What the corpus reaches of the bound's terms (ADR-0054 K1e-2): reads at which a
 # step the window let go is held only because of one term. Each must be reached.
 REACHED = ("pin", "prefix", "read_ahead", "tie")
 
 
 def bound(text, seen, out=None):
-    """The plan's own bound (ADR-0047 K1e-2), by definition, quadratic: every
+    """The plan's own bound (ADR-0054 K1e-2), by definition, quadratic: every
     line read at its earliest, at - L with L the header's read-ahead, and every
     action ending at its deadline. Per line: R, the latest release — its plan,
     or the latest end of what it awaits plus its think; E, the latest end — R
@@ -754,7 +754,7 @@ def bound(text, seen, out=None):
     return per_line, [held, pending, max(E, default=0), len(keys)]
 
 
-# A shape's counts as the corpus carries them (ADR-0047 decision 22): records,
+# A shape's counts as the corpus carries them (ADR-0054 decision 22): records,
 # bytes, byte strings, then (elements, sequences) of deps, values, fields,
 # outcomes, predicates, captures, the captures' bytes, (elements, sequences) of
 # measures, spans, subjects, then holes, hole bytes, key bytes, a request's
@@ -808,7 +808,7 @@ def socket(r):
 
 
 def byte_peaks(text, shapes):
-    """The plan's byte peaks (ADR-0047 decision 22), by definition, quadratic,
+    """The plan's byte peaks (ADR-0054 decision 22), by definition, quadratic,
     from the shapes the validator read: at the read of line j, tau the cursor
     less L, J the profile's jitter — the shapes of the steps not ended
     (E >= tau) summed, of those not ended a jitter later (E >= tau - J), what

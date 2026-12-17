@@ -1,4 +1,4 @@
-//! The host's ports for REST (ADR-0047 decision 16): where a step's call goes,
+//! The host's ports for REST (ADR-0054 decision 16): where a step's call goes,
 //! and how a source connects to it.
 
 use std::future::Future;
@@ -18,7 +18,7 @@ pub struct Route {
     pub endpoint: String,
 }
 
-/// What a stand's gates see before T0 (ADR-0047 decision 18): the plan, and
+/// What a stand's gates see before T0 (ADR-0054 decision 18): the plan, and
 /// the run's namespace.
 #[derive(Clone, Copy, Debug)]
 pub struct Opening<'a> {
@@ -28,7 +28,7 @@ pub struct Opening<'a> {
     pub namespace: Namespace,
     /// What each gate has to pass, µs: past it the stages refuse it
     /// (`stand.unanswered`). A carrier's own gate keeps its client's calls
-    /// within it, so that its refusal names it (ADR-0047 decision 25, K3h).
+    /// within it, so that its refusal names it (ADR-0054 decision 25, K3h).
     pub bound: u64,
 }
 
@@ -43,7 +43,7 @@ pub struct Refused {
 }
 
 /// Why an egress cannot carry a source, or reach an endpoint from it
-/// (ADR-0047 decision 20): told before T0, no packet sent.
+/// (ADR-0054 decision 20): told before T0, no packet sent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unfit {
     /// A dotted name: `egress.source`, `egress.local`, ….
@@ -52,7 +52,7 @@ pub struct Unfit {
     pub detail: String,
 }
 
-/// What a stand's gates hold of their own (ADR-0047 decision 22,
+/// What a stand's gates hold of their own (ADR-0054 decision 22,
 /// K2b-7e-2b-3b): their client's heap while the stages open them, and what
 /// it keeps through the run — the host's to state, admission's to charge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +93,7 @@ pub trait Stand: Send + Sync + 'static {
     fn gate_bytes(&self) -> GateBytes;
 }
 
-/// Why a connect failed (ADR-0047 decision 19), as only the egress can tell
+/// Why a connect failed (ADR-0054 decision 19), as only the egress can tell
 /// — a bind's failure from a connect's: the stand's, retried a floor apart,
 /// a refusal by the peer's own act counted; or the harness's, which stops
 /// the run.
@@ -175,7 +175,7 @@ impl Connect {
 ///
 /// Its bytes must reach hyper within one turn of the source runtime's driver
 /// and one poll of the connection's task — a stream polled in place, never
-/// copied through a task of its own (ADR-0047 decision 17): an attempt's look
+/// copied through a task of its own (ADR-0054 decision 17): an attempt's look
 /// verifies a turn, and an answer a relaying task still holds would read as
 /// absent.
 pub trait Egress: Send + Sync + 'static {
@@ -189,17 +189,17 @@ pub trait Egress: Send + Sync + 'static {
 
     /// The heap its [`Io`](Egress::Io) holds a connection of its own —
     /// TLS's buffers, say; a plain socket's none — the host's to state, the
-    /// carrier's to charge each connection (ADR-0047 decision 22,
+    /// carrier's to charge each connection (ADR-0054 decision 22,
     /// K2b-7e-2b-3b).
     fn io_bytes(&self) -> u64;
 
     /// The cap each of `sources` sources would get of a total of `ports`, as
-    /// this egress divides them (ADR-0047 decision 22, K2b-7e-2b-3c-2): what
+    /// this egress divides them (ADR-0054 decision 22, K2b-7e-2b-3c-2): what
     /// a remedy names a total by — the knob the host turns.
     fn caps(&self, ports: usize, sources: u32) -> Vec<usize>;
 
     /// The total of ports its sources share as it is built — what
-    /// [`caps`](Egress::caps) divides, the knob's value now (ADR-0047
+    /// [`caps`](Egress::caps) divides, the knob's value now (ADR-0054
     /// decision 22, K2b-7e-2b-3d-2).
     fn total(&self) -> usize;
 

@@ -1,4 +1,4 @@
-//! The bus (ADR-0047 decision 25): a planned message published, and the facts
+//! The bus (ADR-0054 decision 25): a planned message published, and the facts
 //! the plan's observations await read back off the stand's bus.
 //!
 //! - The host's [`BusStand`]: a channel's topic; a message, its holes filled
@@ -79,7 +79,7 @@ pub enum Refusal {
     Fatal(String),
 }
 
-/// Why a broker's client is not ready before T0 (ADR-0047 decision 25, K3h):
+/// Why a broker's client is not ready before T0 (ADR-0054 decision 25, K3h):
 /// the gate's refusal, its code `<gate>.t<topic>[.p<partition>].<kind>`
 /// journaled, its why the caller's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,7 +157,7 @@ impl Unready {
     }
 }
 
-/// The stand's bus, as its host knows it (ADR-0047 decision 25).
+/// The stand's bus, as its host knows it (ADR-0054 decision 25).
 pub trait BusStand: Send + Sync + 'static {
     /// The topic of `channel`, one of the header's channels.
     fn topic(&self, channel: &str) -> Result<String, String>;
@@ -204,7 +204,7 @@ pub type Seen = Box<dyn FnMut(&str, Wire) + Send>;
 /// reads nothing more.
 pub type Failed = Box<dyn FnOnce(String) + Send>;
 
-/// A broker the run publishes to and reads from (ADR-0047 decision 25).
+/// A broker the run publishes to and reads from (ADR-0054 decision 25).
 pub trait Broker: Send + Sync + 'static {
     /// What keeps a reader reading: dropped, it stops.
     type Reading: Send + Sync + 'static;
@@ -291,7 +291,7 @@ struct Early {
 /// A fact's key: its channel, its event's type, its value.
 type Key = (String, String, Vec<u8>);
 
-/// The bus carrier (ADR-0047 decision 25).
+/// The bus carrier (ADR-0054 decision 25).
 pub struct BusCarrier<C: Clock, S, B: Broker> {
     inner: Arc<Inner<C, S, B>>,
 }

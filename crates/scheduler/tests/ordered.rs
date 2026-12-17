@@ -1,4 +1,4 @@
-//! The ordered buffer's release (ADR-0047 K2b-7e-6b-2b): what it moves out at
+//! The ordered buffer's release (ADR-0054 K2b-7e-6b-2b): what it moves out at
 //! a watermark is exactly what popping to it would take, in its order, and the
 //! rest is left as it was — the few it pops and the rest it moves out whole
 //! alike, whatever the watermark, `u64::MAX` included.

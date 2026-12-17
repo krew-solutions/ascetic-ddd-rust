@@ -1,4 +1,4 @@
-//! Streams of canonical JSON lines (ADR-0046 decision 6, ADR-0047 K1e-3): the
+//! Streams of canonical JSON lines (ADR-0053 decision 6, ADR-0054 K1e-3): the
 //! framing the command log and the scheduler's journal share. A line is its
 //! value serialised by serde_json — fields in their declared order, no
 //! whitespace — and `\n`; a reader re-encodes every line it reads and refuses
@@ -83,7 +83,7 @@ pub fn decode<T: Serialize + DeserializeOwned>(bytes: &[u8], number: u64) -> Res
 
 /// What line `number` holds of `T`, every other field ignored and its bytes
 /// not checked canonical: a part read ahead of the line's own type — a
-/// journal header's version before the schema that version names (ADR-0047
+/// journal header's version before the schema that version names (ADR-0054
 /// decision 22, K2b-7e-2b-3d-3b).
 pub fn peek<T: DeserializeOwned>(bytes: &[u8], number: u64) -> Result<T, FrameError> {
     let Some(body) = bytes.strip_suffix(b"\n") else {
@@ -96,7 +96,7 @@ pub fn peek<T: DeserializeOwned>(bytes: &[u8], number: u64) -> Result<T, FrameEr
 }
 
 /// Whether `value` serialises to exactly `body`: compared as it is written,
-/// so a line is checked with no copy of it (ADR-0047 decision 22 — a reader
+/// so a line is checked with no copy of it (ADR-0054 decision 22 — a reader
 /// holds no buffer of a line's size but its own).
 fn is_canonical<T: Serialize>(value: &T, body: &[u8]) -> Result<bool, FrameError> {
     let mut same = Same {
@@ -130,7 +130,7 @@ impl io::Write for Same<'_> {
 }
 
 /// A stream's lines written to `W` in their canonical bytes with no copy of
-/// a line (ADR-0047 decision 22, K2b-7e-2b-2b): serialised through a buffer
+/// a line (ADR-0054 decision 22, K2b-7e-2b-2b): serialised through a buffer
 /// of a fixed capacity, never grown, the digest taken as its bytes leave;
 /// each line whole in `W`, and `W` flushed, once [`line`](Out::line)
 /// returns.

@@ -1,4 +1,4 @@
-"""A pinned file appended to, never edited (ADR-0047 K2b-7e-2b-3d-3b-4a), on
+"""A pinned file appended to, never edited (ADR-0054 K2b-7e-2b-3d-3b-4a), on
 every commit since a floor (K2b-7e-6b-2c-1).
 
 Usage: append_only.py FLOOR FILE...

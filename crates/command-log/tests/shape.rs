@@ -1,4 +1,4 @@
-//! K2b-7e-2b-1 of ADR-0047 (decision 22): a record's shape prices what it
+//! K2b-7e-2b-1 of ADR-0054 (decision 22): a record's shape prices what it
 //! holds decoded. Over records generated across every field, the bytes a
 //! record decoded from its line holds in its `Arc` are exactly `shape::heap`,
 //! and at most `shape::bound` of its shape. A binary of its own: its

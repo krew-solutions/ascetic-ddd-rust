@@ -1,4 +1,4 @@
-//! ADR-0047 decision 24: the report's histogram against the exact order
+//! ADR-0054 decision 24: the report's histogram against the exact order
 //! statistic — a quantile never below it and less than 1/128 above it, exact
 //! under 256 and at the largest value.
 

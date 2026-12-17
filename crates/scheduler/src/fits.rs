@@ -1,4 +1,4 @@
-//! What a machine holds of a plan (ADR-0047 decision 7, K1e-2): the plan's
+//! What a machine holds of a plan (ADR-0054 decision 7, K1e-2): the plan's
 //! own bound, which the validator committed, priced term by term — what
 //! admission's fit (`load-run`'s `memory::fit`, K2b-7e-2b-3c) charges its
 //! pool, a refusal before T0 naming the part, never a machine killed hours
@@ -20,7 +20,7 @@
 //! sizes at once. `LIVE_CELL`'s rule is executed: the worst of the rows that
 //! measure a live step is computed, the constant at least 1.2 times its
 //! residue and its row at least 0.75 of what is counted — 1.3 the target a
-//! re-pin aims at (ADR-0047 K2b-7e-6b-2b).
+//! re-pin aims at (ADR-0054 K2b-7e-6b-2b).
 
 use std::mem::size_of;
 
@@ -38,7 +38,7 @@ pub const ENDED_CELL: u64 = 1_216;
 /// The bytes a step not ended holds at most beside its record: its cell, its
 /// wake, its attempt's three inputs in flight — a send, an arrival, a
 /// judgement —, its share of the outputs of a burst released at one instant.
-/// Re-derived at journal 12 (ADR-0047 K2b-7e-6b-3) by its rule on the worst
+/// Re-derived at journal 12 (ADR-0054 K2b-7e-6b-3) by its rule on the worst
 /// live row, 1,855 B a step (`tests/costs.rs`): 1.3 times it, a multiple of
 /// 64.
 pub const LIVE_CELL: u64 = 2_432;
@@ -102,7 +102,7 @@ fn keeping(k: &Kept) -> u64 {
         .saturating_add(k.capture_bytes)
 }
 
-/// What a machine of these peaks holds, term by term (ADR-0047 decision 22,
+/// What a machine of these peaks holds, term by term (ADR-0054 decision 22,
 /// K2b-7e-2b-3a-3): its records apart, which admission's pool prices at the
 /// steps late by a jitter instead — a record outlives its step's end while
 /// an attempt's handle holds it.
@@ -160,7 +160,7 @@ pub fn terms(peaks: &Peaks) -> Terms {
     }
 }
 
-/// A part priced as admission journals it (ADR-0047 decision 22,
+/// A part priced as admission journals it (ADR-0054 decision 22,
 /// K2b-7e-2b-3d-3a): the things its enforcer bounds, what each holds, and
 /// what does not scale with them — `count · cost + rest`, checked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,7 +181,7 @@ impl Priced {
     }
 }
 
-/// What a machine of these peaks holds, by its counts (ADR-0047 decision 22,
+/// What a machine of these peaks holds, by its counts (ADR-0054 decision 22,
 /// K2b-7e-2b-3d-3a): each count with what does not scale with it, its
 /// per-thing costs the constants above — the evidence's split of [`Terms`],
 /// whose bytes these make.

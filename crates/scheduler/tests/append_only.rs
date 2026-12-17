@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3d-3b-4a and K2b-7e-6b-2c-1 of ADR-0047: the pins' file is
+//! K2b-7e-2b-3d-3b-4a and K2b-7e-6b-2c-1 of ADR-0054: the pins' file is
 //! appended to, never edited, on every commit since a floor —
 //! `vectors/append_only.py`, which `make all` and CI's `append-only` run,
 //! each case in a repository of its own — and the walk wired where it runs.
@@ -33,7 +33,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "a scratch repository's file (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "a scratch repository's file (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn write(dir: &Path, name: &str, text: &str) {
     std::fs::write(dir.join(name), text).unwrap();
@@ -224,7 +224,7 @@ fn a_revert_keeps_the_lines_its_slice_appended() {
 #[test]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the repository's gates and record (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the repository's gates and record (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn the_walk_is_wired_where_it_runs() {
     let read = |p: &str| {
@@ -257,9 +257,9 @@ fn the_walk_is_wired_where_it_runs() {
         "{floor:?}"
     );
     assert!(
-        read("docs/src/adr/0047-a-planned-step-is-bound-when-it-is-read-and-released-no-earlier-than-its-plan.md")
+        read("docs/src/adr/0054-a-planned-step-is-bound-when-it-is-read-and-released-no-earlier-than-its-plan.md")
             .contains(floor),
-        "the floor {floor} unrecorded in ADR-0047"
+        "the floor {floor} unrecorded in ADR-0054"
     );
     let workflow = read(".github/workflows/append-only.yml");
     assert!(

@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2c-3 of ADR-0047 (decision 22): stage 2's judging holds at most
+//! K2b-7e-2b-2c-3 of ADR-0054 (decision 22): stage 2's judging holds at most
 //! what `stages::judging_bound` states — a document at the cap sized at
 //! once, the step it judges by, judging it. A binary of its own: its
 //! allocator counts each thread's bytes, a block moved counted new before
@@ -115,7 +115,7 @@ fn stage_2_s_judging_holds_within_its_bound() {
         );
         // Where the cap's terms outweigh the record's, the bound is near what
         // is held: the tape and its names' check at the cap, not a tree
-        // (ADR-0047 decision 23, K2b-7e-4b-2).
+        // (ADR-0054 decision 23, K2b-7e-4b-2).
         if cap > 65_536 {
             assert!(
                 peak as f64 >= 0.8 * stated as f64,

@@ -1,4 +1,4 @@
-//! The harness's pace at the hand-off (ADR-0047 decision 21): a late harness
+//! The harness's pace at the hand-off (ADR-0054 decision 21): a late harness
 //! delays its plan; it never compresses it.
 //!
 //! For every two hand-offs `i`, `k`:

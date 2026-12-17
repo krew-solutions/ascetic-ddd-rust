@@ -1,4 +1,4 @@
-//! TCP from a source's own address (ADR-0047 decision 16): the library's
+//! TCP from a source's own address (ADR-0054 decision 16): the library's
 //! `Egress` for a plaintext stand, its endpoints by name, each source bound
 //! to an address of its own; TLS, if any, is the host's own egress.
 

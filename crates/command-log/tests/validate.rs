@@ -1,4 +1,4 @@
-//! V1 of ADR-0046: for every rule, a minimal log that breaks it beside its
+//! V1 of ADR-0053: for every rule, a minimal log that breaks it beside its
 //! twin that keeps it.
 
 mod fixture;
@@ -151,7 +151,7 @@ fn producer() {
         &[w.clone(), reader(1, 0, 20, &w.step, On::Sent)],
     );
     // The slot's latest writer must capture the value its reader sends: one
-    // that only writes it gives the reader nothing (ADR-0047 decision 5).
+    // that only writes it gives the reader nothing (ADR-0054 decision 5).
     let mut silent = writer(1, 0, 10);
     silent.capture.clear();
     twins(
@@ -206,7 +206,7 @@ fn writers() {
         &[w0.clone(), r0.clone(), w1.clone()],
     );
     // A reader's start is not its end: the server may see the next writer
-    // first (ADR-0047 decision 5).
+    // first (ADR-0054 decision 5).
     twins(
         Rule::Writers,
         &[
@@ -338,7 +338,7 @@ fn operation() {
         &[call("read", one())],
         &[call("delete", one())],
     );
-    // A path of another arity cannot be built (ADR-0047 decision 15).
+    // A path of another arity cannot be built (ADR-0054 decision 15).
     twins(Rule::Frame, &[call("read", one())], &[call("read", vec![])]);
     twins(Rule::Frame, &[call("list", vec![])], &[call("list", one())]);
     let o = |every| observe(step(id("group", 1, "seen", 0), 10), every, 100);
@@ -367,7 +367,7 @@ fn deviation() {
         &[first.clone(), deviating(gap, "gap")],
         &[first.clone(), deviating(kept, "gaps")],
     );
-    // The scheduler's premises are not deviable (ADR-0047 decision 13): a
+    // The scheduler's premises are not deviable (ADR-0054 decision 13): a
     // duplicate on purpose is a duplicate, and its deviation unused.
     let a = id("device", 1, "seen", 0);
     let report = run(&[step(a.clone(), 10), deviating(step(a, 20), "duplicate")]);
@@ -508,7 +508,7 @@ fn the_validator_agrees_with_the_reference() {
     );
     println!("{}", String::from_utf8_lossy(&out.stdout));
     // The corpus reaches decision 15's rules, or the agreement on them says
-    // nothing (ADR-0047 K2a-4b).
+    // nothing (ADR-0054 K2a-4b).
     let mut reached = std::collections::BTreeSet::new();
     for line in fixture::corpus::lines() {
         let entry: serde_json::Value = serde_json::from_str(&line).unwrap();
@@ -569,7 +569,7 @@ fn holes_inside_payloads_and_predicates_are_seen() {
         &[w.clone(), in_span(On::Sent)],
     );
     // A polled probe's predicate: a bus probe's decides by its key alone
-    // (ADR-0047 decision 25).
+    // (ADR-0054 decision 25).
     let in_predicate = |on| {
         let mut r = after(polling(1, 0, 20, 10, 100), &w.step, on);
         if let Action::Observe(o) = &mut r.action {
@@ -750,7 +750,7 @@ fn w_is_behind_the_read_cursor() {
         id("device", 3, "seen", 0),
     );
     // Y is planned behind X, which breaks the order — and no deviation
-    // excuses it (ADR-0047 decision 13) — but the edge is decided by the
+    // excuses it (ADR-0054 decision 13) — but the edge is decided by the
     // cursor all the same.
     let y_after = |at| after(step(y.clone(), at), &s, On::Expected);
     // X within W of S: the cursor at X leaves S in reach.
@@ -1143,7 +1143,7 @@ fn a_hot_part_past_its_limit_fails_by_name() {
                 .collect(),
         ),
     ];
-    // The bound's parts (ADR-0047 K1e-2), each with its own line: steps the
+    // The bound's parts (ADR-0054 K1e-2), each with its own line: steps the
     // window let go held by an earlier member of their key, which a host call
     // that times out at once leaves no other reason to hold; and steps not
     // ended, two in the window and two let go.
@@ -1201,7 +1201,7 @@ fn a_hot_part_past_its_limit_fails_by_name() {
     }
 }
 
-/// ADR-0047 decision 3: a step is planned no earlier than its dependencies and
+/// ADR-0054 decision 3: a step is planned no earlier than its dependencies and
 /// its think allow — a step dependency and a barrier's latest member alike.
 #[test]
 fn feasible() {
@@ -1266,7 +1266,7 @@ fn measure() {
 
 /// An observation awaits its cause, or is its own; one of the bus tells its
 /// cause's fact from another's by a key of its cause, and arms one microsecond
-/// after the cause is handed off (ADR-0047 decision 25).
+/// after the cause is handed off (ADR-0054 decision 25).
 #[test]
 fn cause_fact_and_arm() {
     use ascetic_ddd_command_log::record::{Capture, Source};
@@ -1408,7 +1408,7 @@ fn sent() {
     assert!(report.violations.is_empty(), "{:?}", report.violations);
 }
 
-/// ADR-0047 decision 15: the profile names a problem pointer, a correlation
+/// ADR-0054 decision 15: the profile names a problem pointer, a correlation
 /// header of its own, a resend floor, an answer cap and the stand's idle.
 #[test]
 fn the_profile_names_what_the_shell_reads_and_sends_by() {
@@ -1492,7 +1492,7 @@ fn deadlines_and_tables() {
     assert_eq!(pairs(&run(&[off])), vec![(2, Rule::Operation)]);
 }
 
-/// The scheduler's premises are not deviable (ADR-0047 decision 13): a line
+/// The scheduler's premises are not deviable (ADR-0054 decision 13): a line
 /// out of order, an edge out of reach, a producer not awaited stay broken
 /// under a deviation naming them, and the deviation is unused.
 #[test]
@@ -1516,7 +1516,7 @@ fn the_premises_are_not_deviable() {
     );
 }
 
-// ADR-0047 decision 15, K2a-4b: what the shell sends and judges, checked
+// ADR-0054 decision 15, K2a-4b: what the shell sends and judges, checked
 // before a run.
 
 fn lit(s: &str) -> Value {
@@ -1884,7 +1884,7 @@ fn resends_producers_and_raw_spans() {
     );
 }
 
-/// ADR-0047 decision 18: a call, or an observation's poll, from a source past
+/// ADR-0054 decision 18: a call, or an observation's poll, from a source past
 /// the profile's breaks `operation` — whatever limits its operation keys —
 /// and one within it does not.
 #[test]
@@ -1905,7 +1905,7 @@ fn a_call_from_a_source_past_the_profile_s_breaks_operation() {
     assert!(pairs(&run(&[polling])).contains(&(2, Rule::Operation)));
 }
 
-/// K2b-7e-2b-3a-3 of ADR-0047 (decision 22): the steps late by a jitter hold
+/// K2b-7e-2b-3a-3 of ADR-0054 (decision 22): the steps late by a jitter hold
 /// the steps not ended — each count of the late shape at least the pending
 /// shape's, as admission's pool takes the late records in place of the
 /// pending ones — over the corpus, under its header and with a jitter; the

@@ -1,4 +1,4 @@
-//! The process's descriptors (ADR-0047 decision 20), in a test binary of
+//! The process's descriptors (ADR-0054 decision 20), in a test binary of
 //! their own: the limits are the process's, and this one test lowers them.
 //! Read as `/proc/self/fd` lists them; raised to the hard limit; a run whose
 //! every source's cap is filled at a soft limit of exactly admission's bound

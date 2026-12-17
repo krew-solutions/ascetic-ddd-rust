@@ -14,7 +14,7 @@ use ascetic_ddd_scheduler::sim;
 pub type Script = dyn Fn(u64, u32, &Record) -> sim::Attempt + Send + Sync;
 
 /// `s` with a carrier's conduct past the deadline drawn for each attempt
-/// (`sim`'s `Conduct`, ADR-0047 K2b-7e-6b-2d), by `seed` and `log`.
+/// (`sim`'s `Conduct`, ADR-0054 K2b-7e-6b-2d), by `seed` and `log`.
 #[allow(dead_code)] // the differentials', not every binary's that shares this
 pub fn conducted(s: Arc<Script>, seed: u64, log: &str, jitter: u64) -> Arc<Script> {
     let root = Key::root(Seed(seed)).child("conduct").child(log);
@@ -48,7 +48,7 @@ pub fn conduct(k: &Key, j: u64) -> sim::Conduct {
 
 /// `sim`'s scripted handler as a carrier: the same instants, the same
 /// judgements, reported through the attempt — each judged in `judging` µs of
-/// its clock, nothing held meanwhile (ADR-0047 decision 23), as `sim`'s
+/// its clock, nothing held meanwhile (ADR-0054 decision 23), as `sim`'s
 /// `run_judging` judges it.
 pub struct Scripted {
     pub script: Arc<Script>,
@@ -135,7 +135,7 @@ impl<C: Clock> Carrier<C> for Scripted {
             );
             let deadline = a.deadline();
             // In time, or past the deadline by its closing look (`sim`'s
-            // `Conduct`, ADR-0047 K2b-7e-6b-2d).
+            // `Conduct`, ADR-0054 K2b-7e-6b-2d).
             let taken = s
                 .answer_after
                 .map(|d| sent.saturating_add(d))

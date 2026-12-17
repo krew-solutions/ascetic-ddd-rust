@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::all)]
 // Every planned time and every byte of a log is a function of the Plan
-// (ADR-0046): the ambient sources and the float functions of unspecified
+// (ADR-0053): the ambient sources and the float functions of unspecified
 // precision listed in `clippy.toml` cannot be allowed back in by any module.
 #![forbid(clippy::disallowed_methods, clippy::disallowed_types)]
 #![deny(clippy::arithmetic_side_effects)]

@@ -1,4 +1,4 @@
-//! K3d and K3h (ADR-0047 decision 25): the library's broker over Kafka
+//! K3d and K3h (ADR-0054 decision 25): the library's broker over Kafka
 //! against rdkafka's mock cluster, in the gate — a reader positioned at its
 //! topics' ends sees what is produced after it and nothing before, key and
 //! headers whole, its group committing nothing; a publish acknowledged, one

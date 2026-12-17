@@ -1,4 +1,4 @@
-//! The machine's loop (ADR-0047 decision 16): `sim`'s, with time read from the
+//! The machine's loop (ADR-0054 decision 16): `sim`'s, with time read from the
 //! clock and attempts carried by tasks.
 //!
 //! An instant at a time: the lines due by then read (by the machine's own
@@ -101,7 +101,7 @@ impl Runtimes {
             .and_then(|s| self.events.get(s).copied())
     }
 
-    /// The bytes runtime `s` holds of its own (ADR-0047 decision 22,
+    /// The bytes runtime `s` holds of its own (ADR-0054 decision 22,
     /// K2b-7e-2b-2c-1): [`RUNTIME`], and its driver's events at [`EVENT`]
     /// each, as built — charged for every runtime built, whatever the plan's
     /// sources. None for a test's runtimes, or where no event's size is
@@ -115,7 +115,7 @@ impl Runtimes {
 }
 
 /// The bytes the shell holds of an answer's captures as it keeps them
-/// (ADR-0047 decision 22, K2b-7e-2b-2c-3): one answer a source at a time,
+/// (ADR-0054 decision 22, K2b-7e-2b-2c-3): one answer a source at a time,
 /// whatever carries it — their slots, and each spec's subject and slot
 /// copied; their values moved, not copied. At most `record`'s shape: the
 /// plan's largest.
@@ -129,7 +129,7 @@ pub fn ending(record: &ascetic_ddd_command_log::shape::Shape) -> u64 {
         .saturating_add(record.capture_bytes)
 }
 
-/// The bytes a source's runtime holds of its own, its events aside (ADR-0047
+/// The bytes a source's runtime holds of its own, its events aside (ADR-0054
 /// decision 22, K2b-7e-2b-2c-1): a `current_thread` runtime with I/O, its
 /// thread and its stop, its places in `Live` — measured at build by
 /// `tests/sources.rs` (2,547 B, alike at 1 and 9 sources; the margin a
@@ -139,7 +139,7 @@ pub const RUNTIME: u64 = 2_600;
 
 /// The bytes a driver's event takes: libc's `epoll_event`, packed on x86_64
 /// and on x86 with glibc, 12 B; 16 B on Linux elsewhere; none on another
-/// system, where no executor states it (ADR-0047 decision 22, K2b-7e-2b-2c-1).
+/// system, where no executor states it (ADR-0054 decision 22, K2b-7e-2b-2c-1).
 #[cfg(all(
     target_os = "linux",
     any(target_arch = "x86_64", all(target_arch = "x86", target_env = "gnu"))
@@ -160,21 +160,21 @@ pub const EVENT: Option<u64> = None;
 pub const DESCRIPTORS_RESERVE: u64 = 16;
 
 /// The bytes an attempt holds at most beside the machine's cell and its
-/// carrier's parts (ADR-0047 decision 22): its task's own, its stamps, its
+/// carrier's parts (ADR-0054 decision 22): its task's own, its stamps, its
 /// inputs in flight — the shell's share, whatever carries it; held two-sided
 /// by `tests/costs.rs` against a carrier that holds nothing of its own.
-/// Re-derived at journal 12 (ADR-0047 K2b-7e-6b-3): the share counted with
+/// Re-derived at journal 12 (ADR-0054 K2b-7e-6b-3): the share counted with
 /// the records alike, 1,719 B, under the band's floor of 0.8.
 pub const ATTEMPT: u64 = 2_048;
 
-/// A captured hole's value as an attempt holds it (ADR-0047 decision 22,
+/// A captured hole's value as an attempt holds it (ADR-0054 decision 22,
 /// K2b-7e-2b-3a-3): the shell's copy the machine dispatches it with, at most
 /// [`VALUE`](ascetic_ddd_scheduler::fits::VALUE) bytes, and its entry.
 pub const CAPTURED: u64 = ascetic_ddd_scheduler::fits::VALUE
     .saturating_add(size_of::<ascetic_ddd_command_log::fills::Captured>() as u64);
 
 /// The shell's parts of the attempts of records summed into `shape` beside its
-/// share [`ATTEMPT`] each (ADR-0047 decision 22, K2b-7e-2b-3d-3a): its copy
+/// share [`ATTEMPT`] each (ADR-0054 decision 22, K2b-7e-2b-3d-3a): its copy
 /// of each captured hole's value.
 #[must_use]
 pub fn attempt_parts(shape: &ascetic_ddd_command_log::shape::Shape) -> u64 {
@@ -255,7 +255,7 @@ pub enum Inadmissible {
         ahead: usize,
     },
     /// The journal's output larger inline than its thread is stated for
-    /// (ADR-0047 decision 22, K2b-7e-2b-2b): its host boxes it.
+    /// (ADR-0054 decision 22, K2b-7e-2b-2b): its host boxes it.
     Output {
         /// Its bytes inline.
         size: usize,
@@ -291,7 +291,7 @@ pub enum Inadmissible {
         why: &'static str,
     },
     /// A run reading so far ahead that the header's read-ahead leaves less
-    /// than the taking lag its host states (ADR-0047 decision 23's
+    /// than the taking lag its host states (ADR-0054 decision 23's
     /// amendment 11): the bound's counts allow each end to be taken up to the
     /// header's read-ahead less the run's after the instant that dates it, no
     /// more.
@@ -646,7 +646,7 @@ pub struct Ran<F> {
     pub running: usize,
     /// The closing reports journaled, by their code (decision 20): where
     /// attempts never sent stood — `rest.cap.full`, say — a code no carrier
-    /// named as `other`; at most [`UNSENT`] codes (ADR-0047 decision 22,
+    /// named as `other`; at most [`UNSENT`] codes (ADR-0054 decision 22,
     /// K2b-7e-2b-2b-3), a carrier minting more counted in `unsent_past`.
     pub unsent: BTreeMap<String, u64>,
     /// The closing reports whose codes came past the first [`UNSENT`]: a
@@ -932,7 +932,7 @@ impl<C, X> Fitted<C, X> {
     }
 }
 
-/// What a host states of its harness's own lags (ADR-0047 decision 23's
+/// What a host states of its harness's own lags (ADR-0054 decision 23's
 /// amendment 11). The plan's header read-ahead `L` is the horizon its bound
 /// counts at; a run reading `L_run <= L` ahead lets each end be taken up to
 /// `L − L_run` after the instant that dates it — an answer's judgement past
@@ -1481,7 +1481,7 @@ pub struct Ready<C, X, K> {
     clock: Arc<C>,
     sink: K,
     namespace: Namespace,
-    /// The loop's live counts, for its journal's sampler (ADR-0047 decision
+    /// The loop's live counts, for its journal's sampler (ADR-0054 decision
     /// 22, K2b-7e-2b-3e).
     gauges: Arc<crate::sample::Gauges>,
 }
@@ -1659,7 +1659,7 @@ where
         };
         let (alive, oldest_deadline) = alive?;
         // The turn's counts, one instant's, for the journal's sampler
-        // (ADR-0047 decision 22, K2b-7e-2b-3e).
+        // (ADR-0054 decision 22, K2b-7e-2b-3e).
         let turn = crate::sample::Turn {
             turn: now,
             wakes: None,
@@ -1668,7 +1668,7 @@ where
             alive: u64::try_from(alive).unwrap_or(u64::MAX),
             // The machine's cells and the oldest judgement (journal version
             // 13): what a run the kernel kills under a stuck judgement shows
-            // (ADR-0047 K2b-7e-6b-5b).
+            // (ADR-0054 K2b-7e-6b-5b).
             cells: u64::try_from(machine.held()).unwrap_or(u64::MAX),
             judging_since: oldest.map(|(since, ..)| since),
             sockets: carrier.sockets(),
@@ -1678,7 +1678,7 @@ where
         // carrier stuck in its judging — a fault, never a hang (decision 17).
         // Named before a source's saturation: an answer that arrived at its
         // deadline and stuck reaches both at once, and is the judgement's
-        // (ADR-0047 K2b-7e-6b-4).
+        // (ADR-0054 K2b-7e-6b-4).
         let stuck = oldest.map(|(since, line, attempt)| {
             (since.saturating_add(route_timeout), line, attempt, since)
         });
@@ -1699,7 +1699,7 @@ where
         if oldest_deadline.is_some_and(|d| now >= d.saturating_add(route_timeout)) {
             return Err(Harness::Saturated { alive }.into());
         }
-        // An answer being judged holds nothing (ADR-0047 decision 23): what
+        // An answer being judged holds nothing (ADR-0054 decision 23): what
         // is due now is taken now, the frontier's inputs and the machine's
         // own lines and wakes, stamped at the instant taken — never below it,
         // which would hide its lateness (decision 16).

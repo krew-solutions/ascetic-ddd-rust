@@ -1,4 +1,4 @@
-//! The lines of a log (ADR-0046 decisions 2, 3 and 6).
+//! The lines of a log (ADR-0053 decisions 2, 3 and 6).
 //!
 //! Every type here is a wire type: serialised in its fields' order, with
 //! unknown fields refused. Integers that can pass 2⁵³ are strings, bytes are
@@ -55,14 +55,14 @@ pub struct Header {
     pub laws: Vec<Law>,
     /// The operations the steps call.
     pub operations: Vec<Operation>,
-    /// The channels the steps publish to and observe (ADR-0047 decision 7).
+    /// The channels the steps publish to and observe (ADR-0054 decision 7).
     pub channels: Vec<Channel>,
-    /// The host calls the steps make (ADR-0047 decision 13).
+    /// The host calls the steps make (ADR-0054 decision 13).
     pub calls: Vec<Call>,
 }
 
 /// A bus channel a log publishes to or observes, and how long a send to it
-/// may take before the scheduler censors it (ADR-0047 decision 7).
+/// may take before the scheduler censors it (ADR-0054 decision 7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Channel {
@@ -73,7 +73,7 @@ pub struct Channel {
     pub timeout: u64,
 }
 
-/// A call of the stand's own that steps make (ADR-0047 decision 13).
+/// A call of the stand's own that steps make (ADR-0054 decision 13).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
@@ -119,28 +119,28 @@ pub struct Profile {
     /// a stall, and for clock-rate offset.
     pub reserve: u32,
     /// Microseconds after which the stand's gateway answers a call itself
-    /// (ADR-0047 decision 7): an operation's timeout lies below it by more
+    /// (ADR-0054 decision 7): an operation's timeout lies below it by more
     /// than `jitter`.
     #[serde(with = "crate::wire::u64s")]
     pub route_timeout: u64,
     /// Where the stand's problem documents hold their stable code, an RFC 6901
-    /// pointer (ADR-0047 decision 15): what `not_run` and an outcome's
+    /// pointer (ADR-0054 decision 15): what `not_run` and an outcome's
     /// `problem` name.
     pub problem: String,
     /// The header the shell sets each attempt's correlation id in, so that a
-    /// server's record joins to one attempt (ADR-0047 decision 15): no step
+    /// server's record joins to one attempt (ADR-0054 decision 15): no step
     /// plans it, no decorator sets it.
     pub correlation: String,
     /// Microseconds a harness resend waits at least after the answer it
-    /// follows, `Retry-After` the longer (ADR-0047 decision 15).
+    /// follows, `Retry-After` the longer (ADR-0054 decision 15).
     #[serde(with = "crate::wire::u64s")]
     pub resend: u64,
     /// The most bytes of an answer's body the shell reads: past it the body
-    /// is unreadable, and only its status is judged (ADR-0047 decision 15).
+    /// is unreadable, and only its status is judged (ADR-0054 decision 15).
     #[serde(with = "crate::wire::u64s")]
     pub answer_cap: u64,
     /// Microseconds the stand's gateway keeps an idle client connection: the
-    /// shell retires a pooled one before it (ADR-0047 decision 15).
+    /// shell retires a pooled one before it (ADR-0054 decision 15).
     #[serde(with = "crate::wire::u64s")]
     pub idle: u64,
 }
@@ -161,7 +161,7 @@ pub struct Operation {
     pub decorated: Vec<String>,
     /// The slots of its subject it writes (an ETag), captured or not.
     pub writes: Vec<Name>,
-    /// Whether the harness may send it again (ADR-0047 decision 11).
+    /// Whether the harness may send it again (ADR-0054 decision 11).
     pub safety: Safety,
     /// What the emulated client retries: load, measured.
     pub client: ClientRetry,
@@ -251,7 +251,7 @@ pub struct Caller {
     pub names: Vec<Subject>,
 }
 
-/// Whether the harness may send a call again (ADR-0047 decision 11).
+/// Whether the harness may send a call again (ADR-0054 decision 11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Safety {
@@ -311,7 +311,7 @@ pub struct Record {
     #[serde(with = "u64s")]
     pub at: u64,
     /// Microseconds after its dependencies are met before it may start: it is
-    /// released at `max(at, ready + think)` (ADR-0047 decision 3).
+    /// released at `max(at, ready + think)` (ADR-0054 decision 3).
     #[serde(with = "u64s")]
     pub think: u64,
     /// What must happen first.
@@ -320,7 +320,7 @@ pub struct Record {
     pub action: Action,
     /// The outcomes that count as expected; any other fails the step. Empty
     /// only for a step that awaits a dependency only sent, whose answer, any,
-    /// is expected, and a host call's, which its port judges (ADR-0047
+    /// is expected, and a host call's, which its port judges (ADR-0054
     /// decision 15).
     pub expect: Vec<Outcome>,
     /// Values its outcome provides to later steps.
@@ -449,16 +449,16 @@ pub struct StreamPosition {
 #[serde(deny_unknown_fields)]
 pub struct Observe {
     /// The step whose effect it awaits: its deadline runs from the cause's
-    /// intended start (ADR-0047 decision 7).
+    /// intended start (ADR-0054 decision 7).
     pub cause: StepId,
     /// How it is looked for.
     pub probe: Probe,
     /// What must hold — and, once it holds, holds after: the effect of a
     /// step done stays done. A probe's "not yet" therefore settles every
-    /// instant before it, which the run's verdict rests on (ADR-0047
+    /// instant before it, which the run's verdict rests on (ADR-0054
     /// decision 6; decision 17's amendment, fold 11): a plan whose condition
     /// can come and go again is outside it. Empty for a probe of the bus,
-    /// whose key decides (ADR-0047 decision 25).
+    /// whose key decides (ADR-0054 decision 25).
     pub until: Vec<Predicate>,
     /// Microseconds between probes, for a polled probe.
     #[serde(with = "u64s")]
@@ -475,13 +475,13 @@ pub enum Probe {
     /// A REST call, polled.
     Rest(Rest),
     /// An event on the bus, matched by key and type: the first fact of the
-    /// key ends the observation (ADR-0047 decision 25).
+    /// key ends the observation (ADR-0054 decision 25).
     Bus {
         /// The channel.
         channel: Name,
         /// The value the stand's decoder gives a fact: rendered of the
         /// observation's cause's step, so that a fact tells its cause from
-        /// another's and is known when the observation arms (ADR-0047 decision
+        /// another's and is known when the observation arms (ADR-0054 decision
         /// 25). Not the partition key: a host's is often the Tenant.
         key: Value,
         /// The event's type.
@@ -509,7 +509,7 @@ pub enum Outcome {
         /// The status.
         status: u16,
         /// The problem's code, at the profile's pointer, for a refusal; none
-        /// for an answer with no readable code (ADR-0047 decision 15).
+        /// for an answer with no readable code (ADR-0054 decision 15).
         problem: Option<Name>,
         /// What must hold of the body.
         body: Vec<Predicate>,
@@ -538,7 +538,7 @@ pub enum Test {
     /// Present.
     Exists,
     /// Equal to the value, given as JSON text: equal as values, numbers by
-    /// their decimal values, objects in any order (ADR-0047 decision 15).
+    /// their decimal values, objects in any order (ADR-0054 decision 15).
     Equals(Value),
     /// An array holding an element equal to the value, given as JSON text.
     Contains(Value),
@@ -568,7 +568,7 @@ pub enum Source {
     Json(String),
     /// The last non-empty path segment of the `Location` header, its query
     /// and fragment dropped, percent-decoded: a created resource's id
-    /// (ADR-0047 decision 15). The whole header is `Header("Location")`.
+    /// (ADR-0054 decision 15). The whole header is `Header("Location")`.
     Location,
 }
 
@@ -724,7 +724,7 @@ pub enum TimeBase {
     /// The run's start.
     RunStart,
     /// The moment the step's frame is first dispatched: a call's resends
-    /// carry its first attempt's (ADR-0047 decision 15).
+    /// carry its first attempt's (ADR-0054 decision 15).
     Sent,
 }
 

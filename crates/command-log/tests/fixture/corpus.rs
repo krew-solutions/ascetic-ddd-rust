@@ -121,7 +121,7 @@ fn base(k: &Key) -> Vec<Record> {
             }
             // A report awaits the managed settled, or every one expected: a
             // member failing while an earlier one runs fails the latter
-            // (ADR-0047 K1e-3).
+            // (ADR-0054 K1e-3).
             "report" => r.after.push(Dep::Each {
                 kind: "device".into(),
                 scope: vec![7],
@@ -160,7 +160,7 @@ fn base(k: &Key) -> Vec<Record> {
             });
         }
         // A think the plan's times allow, at most what separates the line from
-        // its latest step dependency (ADR-0047 decision 3).
+        // its latest step dependency (ADR-0054 decision 3).
         let latest = r
             .after
             .iter()
@@ -180,7 +180,7 @@ fn base(k: &Key) -> Vec<Record> {
             r.think = draw(&kj, "thought", at - latest + 1);
         }
         // What the step expects: its action's plainest answer; nothing when
-        // it awaits a dependency only sent, but for an observation (ADR-0047
+        // it awaits a dependency only sent, but for an observation (ADR-0054
         // decision 15).
         let sent = r.after.iter().any(|d| match d {
             Dep::Step { on, .. } | Dep::Each { on, .. } => *on == On::Sent,
@@ -194,7 +194,7 @@ fn base(k: &Key) -> Vec<Record> {
         records.push(r);
         // A fact watched: an observation of the bus keyed by its cause's
         // correlation, armed one microsecond after its cause is handed off
-        // (ADR-0047 decision 25).
+        // (ADR-0054 decision 25).
         if let Some(cause) = fact
             && draw(&kj, "watch", 2) == 0
         {
@@ -266,7 +266,7 @@ pub fn corpus_header() -> Header {
         100,
     );
     // Operations of every safety: an update resent when a code certifies it
-    // not run, a read resent on an unknown answer (ADR-0047 decision 15).
+    // not run, a read resent on an unknown answer (ADR-0054 decision 15).
     for op in &mut h.operations {
         match op.name.as_str() {
             "update" => {
@@ -419,7 +419,7 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
             m[i] = deviating(m[i].clone(), rule);
         }
         // A line planned before the one above it, the order deviated: still
-        // broken, the deviation unused (ADR-0047 decision 13).
+        // broken, the deviation unused (ADR-0054 decision 13).
         "order-deviated" => {
             let i = pick(
                 "i",
@@ -450,7 +450,7 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
             let i = pick("i", &read)?;
             m[i].capture.clear();
         }
-        // A think past what the plan's times allow (ADR-0047 decision 3).
+        // A think past what the plan's times allow (ADR-0054 decision 3).
         "think" => {
             let i = pick(
                 "i",
@@ -550,7 +550,7 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
             }
         }
         // A fact watched otherwise than by its cause's correlation, or armed
-        // late (ADR-0047 decision 25).
+        // late (ADR-0054 decision 25).
         "fact-literal" | "fact-until" | "arm-expected" | "arm-think" => {
             let watches: Vec<usize> = all
                 .iter()
@@ -626,7 +626,7 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
                 c.names.clear();
             }
         }
-        // What the shell could not send (ADR-0047 decision 15): a header a
+        // What the shell could not send (ADR-0054 decision 15): a header a
         // step may not plan, a dot segment, bytes where a text is needed.
         "queried" => {
             // A query on a call: its names and values the target's bytes
@@ -807,7 +807,7 @@ pub fn logs() -> Vec<(String, Vec<Record>)> {
     }
     // Reports awaiting three or four managed devices' reads expected, 300 µs apart:
     // under the scheduler's scripts a later member fails while an earlier one
-    // still runs, which fails the report all the same (ADR-0047 K1e-3).
+    // still runs, which fails the report all the same (ADR-0054 K1e-3).
     for members in [3u64, 3, 3, 4, 4, 4] {
         let i = out.len() as u64;
         // Reads, which are never resent: a refusal ends them; each from a
@@ -846,7 +846,7 @@ pub fn logs() -> Vec<(String, Vec<Record>)> {
 /// The corpus as JSON lines: a name, a log, the validator's verdict and peaks.
 /// The corpus's header with every operation, channel and host call timing out
 /// on the window's scale, not in seconds: the plan's bound then turns on its
-/// terms within a log's few milliseconds (ADR-0047 K1e-2).
+/// terms within a log's few milliseconds (ADR-0054 K1e-2).
 pub fn short_header() -> Header {
     let mut h = corpus_header();
     for o in &mut h.operations {

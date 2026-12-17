@@ -1,4 +1,4 @@
-//! Exhausted ports (ADR-0047 decision 19), measured on purpose (`--ignored`:
+//! Exhausted ports (ADR-0054 decision 19), measured on purpose (`--ignored`:
 //! minutes, the kernel's port search quadratic near exhaustion), in a test
 //! binary of its own — the soft limit raised, tens of thousands of sockets
 //! held: a bound
@@ -35,7 +35,7 @@ fn connect(egress: &TcpEgress) -> Result<tokio::net::TcpStream, Connect> {
 /// which an unbound connect's search reads too — measured on purpose: the
 /// kernel searches its range for each bind and each connect, so near
 /// exhaustion the runs are quadratic, some two minutes on the laptop
-/// (ADR-0047 § Measured, K2b-8d-1).
+/// (ADR-0054 § Measured, K2b-8d-1).
 #[test]
 #[ignore = "two minutes: exhausted ports, measured on purpose"]
 fn exhausted_ports_are_the_harness_s() {

@@ -1,9 +1,9 @@
-//! The journal's bytes (ADR-0047 decision 14, K1e-3b): one byte form, pinned
+//! The journal's bytes (ADR-0054 decision 14, K1e-3b): one byte form, pinned
 //! by its golden, which holds every line and variant; no shorter journal and
 //! no other version mistaken for the whole.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -251,7 +251,7 @@ fn fault_kind(f: &FaultClass) -> usize {
     }
 }
 
-/// K2b-7e-2b-3d-3b of ADR-0047: the golden's header holds the memory's whole
+/// K2b-7e-2b-3d-3b of ADR-0054: the golden's header holds the memory's whole
 /// vocabulary (version 10) — every part once, in order, every phase, holder,
 /// stater and basis, a term of no source and of one, a limit present and
 /// absent. A variant added fails to compile here until it is given a number.
@@ -598,7 +598,7 @@ fn another_version_is_refused() {
     ));
 }
 
-/// K2b-7e-2b-3d-3b of ADR-0047: another version is refused by its number
+/// K2b-7e-2b-3d-3b of ADR-0054: another version is refused by its number
 /// before its schema — version 8's header, before `catch_up`, and a later
 /// one's, with a field this reader lacks, are each `Version`, not a malformed
 /// line; a header of this version with that field stays malformed.
@@ -809,7 +809,7 @@ fn an_answer_taken_nowhere_is_marked_with_why() {
 #[ignore = "regenerates golden/journal.jsonl"]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the golden is a file (ADR-0047 K1e-3 refuses files to the machine, not its tests)"
+    reason = "the golden is a file (ADR-0054 K1e-3 refuses files to the machine, not its tests)"
 )]
 fn regenerate() {
     let bytes = golden_bytes();
@@ -954,7 +954,7 @@ fn every_header_variant_reads_back() {
     }
 }
 
-/// Version 9 (ADR-0047 decision 21): a step its plan deviates from the
+/// Version 9 (ADR-0054 decision 21): a step its plan deviates from the
 /// validator's rate rule — expected refused at a rate limit — is read with
 /// `refusal`; another rule's deviation, or none, without.
 #[test]

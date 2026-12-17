@@ -1,10 +1,10 @@
-//! K1b of ADR-0047: the machine against the scheduler by definition
+//! K1b of ADR-0054: the machine against the scheduler by definition
 //! (`vectors/schedule.py`) on every clean corpus log, under scripts of mixed
 //! latencies and judgements, at three read-aheads — and, from K2b-7e-6b-4,
 //! with answers judged a drawn time after they arrive (decision 23).
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -52,7 +52,7 @@ fn script(seed: u64, log: &str) -> impl Fn(u64, u32, &Record) -> Attempt + use<>
             ),
         };
         // A refusal's Retry-After: none, below the resend floor, above it,
-        // past any deadline (ADR-0047 decision 15).
+        // past any deadline (ADR-0054 decision 15).
         let after = match draw("after", 4) {
             0 => None,
             1 => Some(RESEND / 2),
@@ -75,7 +75,7 @@ type Script = dyn Fn(u64, u32, &Record) -> Attempt;
 
 /// Every attempt sent at once and answered as expected exactly at its
 /// deadline — an observation's past it, unknown there: the plan's own bound's
-/// schedule (ADR-0047 K1e-2).
+/// schedule (ADR-0054 K1e-2).
 fn at_deadline(header: Header) -> impl Fn(u64, u32, &Record) -> Attempt {
     move |line, _, r| Attempt {
         code: None,
@@ -145,7 +145,7 @@ fn entry_json(e: &Entry) -> Json {
 }
 
 /// What the machine decided in the differential's runs, their journals'
-/// digests by journal version and machine revision (ADR-0047 K1e-3): a machine
+/// digests by journal version and machine revision (ADR-0054 K1e-3): a machine
 /// that decides otherwise raises its revision, a journal written otherwise its
 /// version. A corpus or a script that changes changes the digest with
 /// neither: re-pin it then, as revision 6's MEANINGS was (K1e-3c-2's bare
@@ -267,7 +267,7 @@ const JOURNALS: &[(u32, u32, &str)] = &[
 
 /// What the fold decided of the differential's runs, the digest of their
 /// verdicts and classes, by journal version, machine revision and fold
-/// revision (ADR-0047 K1e-3c-2): a fold that decides otherwise raises its
+/// revision (ADR-0054 K1e-3c-2): a fold that decides otherwise raises its
 /// revision.
 const CLASSES: &[(u32, u32, u32, &str)] = &[
     (
@@ -409,7 +409,7 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
     ),
 ];
 
-/// The judging differential's runs (ADR-0047 K2b-7e-6b-4): their journals'
+/// The judging differential's runs (ADR-0054 K2b-7e-6b-4): their journals'
 /// digest by journal version and machine revision, and their verdicts' and
 /// classes' by fold revision too — what the machine and the fold decide
 /// when answers are judged after they arrive, pinned as `JOURNALS` and
@@ -448,11 +448,11 @@ const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
 ];
 
 /// The journal written, read back, and told against the run it journals
-/// (ADR-0047 K1e-3b): every end and dispatch, every send and answer in the
+/// (ADR-0054 K1e-3b): every end and dispatch, every send and answer in the
 /// order the machine took them, the bindings of every read, the releases.
 /// A run's journal written under `SCHEDULER_JOURNALS_TO` when it is set: a
 /// change to the machine or to the journal settled run by run against its
-/// parent's journals, not only by the pins' one digest (ADR-0047 decision 21's
+/// parent's journals, not only by the pins' one digest (ADR-0054 decision 21's
 /// cut).
 #[expect(
     clippy::disallowed_methods,
@@ -516,7 +516,7 @@ fn journal_of(
                         .find(|o| o.name == c.op)
                         .map(|o| o.safety),
                     Act::Host(c) => plan.calls.iter().find(|x| x.name == c.op).map(|x| x.safety),
-                    // One attempt, never resent (ADR-0047 decision 25).
+                    // One attempt, never resent (ADR-0054 decision 25).
                     Act::Bus(_) => Some(Safety::Never),
                     Act::Observe(_) => Some(Safety::Never),
                 };
@@ -732,7 +732,7 @@ fn the_machine_is_the_scheduler_by_definition() {
         .spawn()
         .expect("python3, which the library's gate requires");
     let mut verdicts_in = verdicts.stdin.take().unwrap();
-    // The plan's own bound against the machine (ADR-0047 K1e-2): the runs
+    // The plan's own bound against the machine (ADR-0054 K1e-2): the runs
     // whose every read lies within [at − L, at] (A2), those of them with a
     // reader lagging, and the lines that ended exactly at their worst end.
     let (mut within, mut lagged, mut attained) = (0u64, 0u64, 0u64);
@@ -1120,7 +1120,7 @@ fn the_machine_is_the_scheduler_by_definition_while_judging() {
     let mut journals = <sha2::Sha256 as sha2::Digest>::new();
     let mut classes = <sha2::Sha256 as sha2::Digest>::new();
     let (mut runs, mut late) = (0u64, 0u64);
-    // The plan's own bound against runs judged late (ADR-0047 K1e-2): the
+    // The plan's own bound against runs judged late (ADR-0054 K1e-2): the
     // runs whose every read lies within [at − L, at], and those of them
     // holding more cells, or more steps not ended, than the bound counts.
     let (mut within, mut past_held, mut past_pending) = (0u64, 0u64, 0u64);
@@ -1684,7 +1684,7 @@ fn judging_within(seed: u64, log: &str, most: u64) -> impl Fn(u64, u32) -> u64 +
     }
 }
 
-/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): over the corpus and
+/// Decision 23's amendment 11 (ADR-0054 K2b-7e-6b-5c): over the corpus and
 /// the stands, a run reading θ less far ahead than its header, its answers
 /// judged up to θ after they arrive, holds at every read no more than the
 /// plan's bound counts there — cells and steps not ended —, its reads within

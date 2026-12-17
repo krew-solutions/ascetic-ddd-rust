@@ -1,4 +1,4 @@
-//! The journal (ADR-0047 decision 14, as decided for K1e-3): a run's event
+//! The journal (ADR-0054 decision 14, as decided for K1e-3): a run's event
 //! stream, canonical JSON lines through `command-log`'s framing — a header, the
 //! machine's inputs and what it decided, a trailer of counts and the SHA-256 of
 //! every line before it, so that a run killed partway reads as truncated.
@@ -7,7 +7,7 @@
 //! bound, so that the verdict needs the log only to check its identity. No
 //! captured value is journaled, only the slots an answer captured. A pure
 //! [`events`] turns one machine step into its events, so that `sim` and the
-//! shell write the same bytes. Version 3 (ADR-0047 decision 15): the header
+//! shell write the same bytes. Version 3 (ADR-0054 decision 15): the header
 //! names the run's namespace, T0 and the resend floor; a read, its
 //! operation's safety and whether an observation polls; an answer, its status,
 //! its code and the wait it asked for — what the fold needs to tell a licensed
@@ -27,7 +27,7 @@ pub mod memory;
 pub mod sample;
 
 /// The version a reader accepts and a writer writes: exactly this one.
-/// Version 12 (ADR-0047 decision 23's step 3b, K2b-7e-6b-3): an answer
+/// Version 12 (ADR-0054 decision 23's step 3b, K2b-7e-6b-3): an answer
 /// carries its arrival beside its judgement. Version 13 (K2b-7e-6b-5b): a
 /// sample carries the machine's cells and when the oldest answer still judged
 /// arrived; the backdated fault, raised by nothing since the judging floor
@@ -283,7 +283,7 @@ pub struct Live {
     #[serde(with = "u64s")]
     pub alive: u64,
     /// The machine's cells: the steps it holds, ended or not — what the
-    /// plan's bound counts as held (version 13, ADR-0047 K2b-7e-6b-5b).
+    /// plan's bound counts as held (version 13, ADR-0054 K2b-7e-6b-5b).
     #[serde(with = "u64s")]
     pub cells: u64,
     /// When the oldest answer in time still judged arrived: a judgement
@@ -362,10 +362,10 @@ pub struct Header {
     /// The profile's jitter J.
     #[serde(with = "u64s")]
     pub jitter: u64,
-    /// The profile's resend floor (ADR-0047 decision 15).
+    /// The profile's resend floor (ADR-0054 decision 15).
     #[serde(with = "u64s")]
     pub resend: u64,
-    /// The run's catch-up κ, parts per thousand (version 9, ADR-0047 decision
+    /// The run's catch-up κ, parts per thousand (version 9, ADR-0054 decision
     /// 21): a late harness compresses its plan by at most this, at most the
     /// profile's reserve.
     pub catch_up: u32,
@@ -376,7 +376,7 @@ pub struct Header {
     pub namespace: u64,
     /// T0's wall instant, microseconds since the Unix epoch: the base of the
     /// run's times; none when a gate refused the run before its clock started
-    /// (version 6, ADR-0047 decision 18).
+    /// (version 6, ADR-0054 decision 18).
     #[serde(with = "i64s_option")]
     pub t0: Option<i64>,
     /// The stand's gates the run passed before T0, in order (version 6).
@@ -384,7 +384,7 @@ pub struct Header {
     /// The judging time measured before T0 (version 6): evidence, not a
     /// refusal, until a plan claims J's precision.
     pub judging: Option<Judging>,
-    /// What admission held the run to (version 8, ADR-0047 decision 20):
+    /// What admission held the run to (version 8, ADR-0054 decision 20):
     /// evidence of the sockets each source needed against its cap and its
     /// driver's events, and of the process's descriptors.
     pub admission: Option<Admission>,
@@ -816,7 +816,7 @@ pub enum Action {
     Bus,
     /// An effect awaited on the bus.
     Observe,
-    /// An effect awaited by polling a REST call (ADR-0047 decision 15): each
+    /// An effect awaited by polling a REST call (ADR-0054 decision 15): each
     /// poll an attempt of its own.
     Poll,
     /// A call of the stand's own.
@@ -858,7 +858,7 @@ pub struct Read {
     pub key: Key,
     /// What it does.
     pub action: Action,
-    /// Its action's safety: what a harness resend of it may be (ADR-0047
+    /// Its action's safety: what a harness resend of it may be (ADR-0054
     /// decision 11, 15).
     pub safety: Safety,
     /// An observation's cause's line — its own if it is its own; none for
@@ -868,11 +868,11 @@ pub struct Read {
     /// Its dependencies, in its `after`'s order.
     pub after: Vec<Dep>,
     /// When the plan has it (version 4): the dependencies' lateness is its
-    /// intended start's from it (ADR-0047 decision 17).
+    /// intended start's from it (ADR-0054 decision 17).
     #[serde(with = "u64s")]
     pub planned: u64,
     /// Whether its plan expects it refused at a rate limit — a deviation
-    /// from the validator's rate rule (version 9, ADR-0047 decision 21): a
+    /// from the validator's rate rule (version 9, ADR-0054 decision 21): a
     /// bucket refills over a shift, so it may be admitted.
     pub refusal: bool,
 }
@@ -914,7 +914,7 @@ pub struct Dispatch {
     #[serde(with = "u64s")]
     pub deadline: u64,
     /// When the wake that dispatched it was due (version 4): the machine's
-    /// lateness is `at` from it (ADR-0047 decision 17).
+    /// lateness is `at` from it (ADR-0054 decision 17).
     #[serde(with = "u64s")]
     pub due: u64,
 }
@@ -932,11 +932,11 @@ pub struct Sent {
     /// The attempt.
     pub attempt: u32,
     /// When it was ready to pass the hand-off — decorated, if its carrier
-    /// decorates (version 9, ADR-0047 decision 21).
+    /// decorates (version 9, ADR-0054 decision 21).
     #[serde(with = "u64s")]
     pub decorated: u64,
     /// When it was handed off (version 4): the hand-off's lateness from the
-    /// dispatch, the harness's (ADR-0047 decision 17).
+    /// dispatch, the harness's (ADR-0054 decision 17).
     #[serde(with = "u64s")]
     pub handed: u64,
     /// When its request was handed to a ready connection: the connect's
@@ -946,7 +946,7 @@ pub struct Sent {
     pub connected: u64,
     /// Microseconds its source's thread kept its send path's wakes waiting
     /// between `handed` and `at` (version 6): the harness's, not the stand's
-    /// (ADR-0047 decision 18).
+    /// (ADR-0054 decision 18).
     #[serde(with = "u64s")]
     pub lag: u64,
 }
@@ -994,7 +994,7 @@ pub struct Answer {
     /// When, as its handler stamped it: its judgement's instant.
     #[serde(with = "u64s")]
     pub at: u64,
-    /// When it arrived (version 12, ADR-0047 decision 23): what it says of
+    /// When it arrived (version 12, ADR-0054 decision 23): what it says of
     /// the system is read here, its judgement at `at`; a censor's and a
     /// closing report's are their own instants.
     #[serde(with = "u64s")]
@@ -1010,7 +1010,7 @@ pub struct Answer {
     pub captured: Vec<Slot>,
     /// Whether the machine took nothing from it, and why.
     pub ignored: Option<Ignored>,
-    /// Its status, if an answer came (ADR-0047 decision 15).
+    /// Its status, if an answer came (ADR-0054 decision 15).
     pub status: Option<u16>,
     /// Its problem's code, as the journal may carry it.
     pub code: Option<Code>,
@@ -1018,12 +1018,12 @@ pub struct Answer {
     #[serde(with = "u64s_option")]
     pub after: Option<u64>,
     /// The frontier's censor at the deadline, not an answer (version 4):
-    /// the harness's lateness may excuse only it (ADR-0047 decision 17).
+    /// the harness's lateness may excuse only it (ADR-0054 decision 17).
     pub censored: bool,
     /// A late answer's bracket (version 5): it arrived after `absent`, its
-    /// attempt censored at `deadline` (ADR-0047 decision 17).
+    /// attempt censored at `deadline` (ADR-0054 decision 17).
     pub found: Option<Found>,
-    /// A never-sent attempt's closing report (version 7, ADR-0047 decision
+    /// A never-sent attempt's closing report (version 7, ADR-0054 decision
     /// 19): not an answer — its path to its censor.
     pub unsent: Option<Unsent>,
 }
@@ -1096,7 +1096,7 @@ pub struct Found {
     /// Its attempt's deadline.
     #[serde(with = "u64s")]
     pub deadline: u64,
-    /// When its attempt was handed off, if it was (version 9, ADR-0047
+    /// When its attempt was handed off, if it was (version 9, ADR-0054
     /// decision 21): an early reply's attempt has no `Sent`, yet its bytes
     /// reached the system.
     #[serde(with = "u64s_option")]
@@ -1104,7 +1104,7 @@ pub struct Found {
 }
 
 /// A problem's code: a short dotted name as the server wrote it, or `other`
-/// (ADR-0047 decision 15): no other server text enters the journal.
+/// (ADR-0054 decision 15): no other server text enters the journal.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Code {
@@ -1164,7 +1164,7 @@ pub enum Critical {
 #[serde(deny_unknown_fields)]
 pub struct Ended {
     /// When the machine took it: its judgement's instant, no earlier than
-    /// `ended`, the lag between them its taking lag (ADR-0047 decision 23's
+    /// `ended`, the lag between them its taking lag (ADR-0054 decision 23's
     /// amendments 10 and 11).
     #[serde(with = "u64s")]
     pub at: u64,
@@ -1194,7 +1194,7 @@ pub struct Ended {
     /// When it ended: the instant of what decided its end — an answer's
     /// arrival, a censor's deadline, a wake's due, a cause's end no earlier
     /// than its read —, never when the machine took it, which is `at`
-    /// (ADR-0047 decision 23's amendment 10).
+    /// (ADR-0054 decision 23's amendment 10).
     #[serde(with = "u64s")]
     pub ended: u64,
     /// Attempts dispatched.
@@ -1207,7 +1207,7 @@ pub struct Ended {
     /// Whether it ended only at the machine's backstop.
     pub fault: bool,
     /// When the wake whose taking ended it was due (version 4); none for an
-    /// end an input made, or a skip (ADR-0047 decision 17).
+    /// end an input made, or a skip (ADR-0054 decision 17).
     #[serde(with = "u64s_option")]
     pub wake: Option<u64>,
 }
@@ -1426,7 +1426,7 @@ fn ended(at: u64, e: &machine::Entry) -> Ended {
 /// what it decided, in order. A line's bindings and an answer's being ignored
 /// are told with their input; wakes, wants and wake-ups are not journaled.
 ///
-/// Made one at a time, as they are taken (ADR-0047 decision 22, K2b-7e-2b-2b):
+/// Made one at a time, as they are taken (ADR-0054 decision 22, K2b-7e-2b-2b):
 /// a run holds the line it sends, never every line of a burst at once.
 pub fn events<'a>(
     at: u64,
@@ -1669,7 +1669,7 @@ impl From<FrameError> for JournalError {
 }
 
 /// The bytes a journal's writer buffers: a constant, however long a line
-/// (ADR-0047 decision 22, K2b-7e-2b-2b), as the log's reader's `BUFFER`.
+/// (ADR-0054 decision 22, K2b-7e-2b-2b), as the log's reader's `BUFFER`.
 pub const BUFFER: usize = 8 << 10;
 
 /// Writes a journal: its header, its lines, then its trailer at
@@ -1841,7 +1841,7 @@ impl<R: BufRead> Iterator for Reader<R> {
 
 /// The most bytes a line of the journal's channel holds on the heap, any
 /// line a run's machine makes about a record of at most `record`'s shape —
-/// the plan's largest record (`Peaks::record`) — or about the harness (ADR-0047
+/// the plan's largest record (`Peaks::record`) — or about the harness (ADR-0054
 /// decision 22, K2b-7e-2b-2b): the largest of a read's key and dependencies,
 /// an answer's captured slots and its two codes, an end's box and the lines
 /// its step dependencies bound, a fault's code. A header and a trailer never

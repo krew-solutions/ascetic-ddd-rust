@@ -1,4 +1,4 @@
-//! The headers admission journals, pinned (ADR-0047 decision 22,
+//! The headers admission journals, pinned (ADR-0054 decision 22,
 //! K2b-7e-2b-3d-3b-4b): `golden/admitted/*.jsonl`, each a header alone and
 //! its trailer, settled at every change to admission's section by its diff and
 //! folded by both of the scheduler's folds. Shared by the tests that make them.

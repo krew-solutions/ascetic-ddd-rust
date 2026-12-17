@@ -1,4 +1,4 @@
-//! M7 of ADR-0046: a log of 10⁷ steps generated on four threads through
+//! M7 of ADR-0053: a log of 10⁷ steps generated on four threads through
 //! spills, in release, under `/usr/bin/time -v`:
 //!
 //! ```text
@@ -94,7 +94,7 @@ fn m7_ten_million_steps() {
     );
 }
 
-// M9 of ADR-0046 (decision 15): the M7 scenario at `M9_STEPS` steps (10⁷ by
+// M9 of ADR-0053 (decision 15): the M7 scenario at `M9_STEPS` steps (10⁷ by
 // default), four a device, on both paths, in release:
 //
 //     M9_STEPS=100000000 cargo test --release -p ascetic-ddd-command-log \
@@ -363,7 +363,7 @@ mod m9 {
     }
 }
 
-// K1e-2 of ADR-0047: what the plan's own bound costs the validator, on a plan
+// K1e-2 of ADR-0054: what the plan's own bound costs the validator, on a plan
 // whose every hold outlasts the window — eight subjects live at a time through
 // cycles of an update capturing its ETag, a read sending it, and a call
 // awaiting the read settled, a line every 125 µs, W 20 ms and timeouts of

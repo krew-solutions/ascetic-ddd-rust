@@ -1,11 +1,11 @@
-//! K1c of ADR-0047: the machine against a model stand built from the host's
+//! K1c of ADR-0054: the machine against a model stand built from the host's
 //! contracts, not from the decision — every clean corpus log ends with every
 //! step expected under every delay that fails nothing, requests processed in
 //! the order their delays make them arrive. K1e-3d: with one failure injected,
 //! it is counted at its root only.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -85,7 +85,7 @@ fn folded(
     ascetic_ddd_scheduler::verdict::fold(&h, &log, lines(), lines())
 }
 
-/// K1e-3d of ADR-0047, the one oracle not written from decision 6: a clean
+/// K1e-3d of ADR-0054, the one oracle not written from decision 6: a clean
 /// corpus log passes on the stand; with one failure injected — a request lost,
 /// an answer lost, a refusal — at any line's first attempt, every other step
 /// whose end it changed is never a root. A failure is counted at its root only.

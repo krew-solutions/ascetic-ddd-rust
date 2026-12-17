@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/krew-solutions/ascetic-ddd-rust/crates/command-log/schema/line.schema.json",
-  "title": "A line of a command log (ADR-0046), format 2",
+  "title": "A line of a command log (ADR-0053), format 2",
   "description": "Normative. Every object's properties are listed in the order a line writes them: the canonical order. A line is the compact JSON of one of these, then a newline.",
   "oneOf": [
     {

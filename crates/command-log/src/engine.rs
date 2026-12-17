@@ -1,4 +1,4 @@
-//! The engine (ADR-0046 decision 11): units of identity emit their records in
+//! The engine (ADR-0053 decision 11): units of identity emit their records in
 //! any order, on any number of threads; the engine buckets them by time cell,
 //! spills sorted runs past a byte budget, and merges each cell by `(at, StepId)`
 //! into the log.
@@ -116,7 +116,7 @@ impl From<std::io::Error> for EngineError {
     }
 }
 
-/// What a generation reports as it goes (ADR-0046 decision 15), so that a
+/// What a generation reports as it goes (ADR-0053 decision 15), so that a
 /// pass of hours says where it is and how far it has to go. Every method is
 /// called from the engine's threads and does nothing by default.
 pub trait Progress: Send + Sync {
@@ -142,13 +142,13 @@ pub trait Progress: Send + Sync {
     fn runs(&self, kind: &'static str, on_disk: u64) {
         let _ = (kind, on_disk);
     }
-    /// A validation read `line` (ADR-0047 K1e-2): its worst intended start and
+    /// A validation read `line` (ADR-0054 K1e-2): its worst intended start and
     /// end, and what the plan's bound counts at its read — the steps a machine
     /// holds and those not ended.
     fn bound(&self, line: u64, intended: u64, end: u64, held: u64, pending: u64) {
         let _ = (line, intended, end, held, pending);
     }
-    /// A validation read `line` (ADR-0047 decision 22): its record's shape and
+    /// A validation read `line` (ADR-0054 decision 22): its record's shape and
     /// the source whose socket it takes, as the plan's byte peaks sum them.
     fn shape(&self, line: u64, shape: &crate::shape::Shape, socket: Option<u32>) {
         let _ = (line, shape, socket);

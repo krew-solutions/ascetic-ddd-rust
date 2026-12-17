@@ -1,6 +1,6 @@
 # ascetic-ddd-command-log
 
-The planned steps of a load, in the order of their planned time (ADR-0046): what
+The planned steps of a load, in the order of their planned time (ADR-0053): what
 a generation writes and a load run replays.
 
 **Status: stage 2 built.** Done: the record model and the canonical byte form
@@ -100,7 +100,7 @@ scheduler binds by it.
 
 ## An answer's JSON
 
-`json::parse` is the crate's own reader of what a stand answers (ADR-0047
+`json::parse` is the crate's own reader of what a stand answers (ADR-0054
 decision 15): strict RFC 8259, a document unreadable on half of a surrogate
 pair, a member named twice, nesting past 128 or an exponent past 18 digits;
 numbers kept as their text and equal by their decimal values; RFC 6901
@@ -111,7 +111,7 @@ its build's features, and a host's workspace may turn them on for every crate.
 
 `request::frame` builds what a REST step sends from its operation, its call
 and `fills::Fills` — the namespace, the run's secret, the run's start, the
-frame's first send and the captured values (ADR-0047 decision 15): the path
+frame's first send and the captured values (ADR-0054 decision 15): the path
 template's literals verbatim and its values percent-encoded, the query in
 order, the planned headers checked and none of them reserved, the body's spans
 filled. `request::check` is its static half, for the validator. No `Debug` of a

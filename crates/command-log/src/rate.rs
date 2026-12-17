@@ -1,4 +1,4 @@
-//! Offered load (ADR-0046 decision 14): a limit's key value for a call, and the
+//! Offered load (ADR-0053 decision 14): a limit's key value for a call, and the
 //! curve a bucket of planned arrivals must stay under.
 //!
 //! The validator calls this module, and so will the scheduler: one definition of

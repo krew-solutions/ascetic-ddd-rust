@@ -1,5 +1,5 @@
 //! The scheduler's golden journal written and read in the host's build of
-//! serde_json (ADR-0047 K1e-3b): the same bytes as the library's default
+//! serde_json (ADR-0054 K1e-3b): the same bytes as the library's default
 //! build. The build is the host's: `stream_ids.rs`'s `the_build_is_the_host_s`
 //! checks it for this whole crate.
 

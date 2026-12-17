@@ -1,4 +1,4 @@
-//! The binding rule (ADR-0046 decision 16, ADR-0047 decision 2): which earlier
+//! The binding rule (ADR-0053 decision 16, ADR-0054 decision 2): which earlier
 //! step a dependency names, decided when its line is read. The validator checks
 //! a log by it and the scheduler binds by it, so that the scheduler binds exactly
 //! as the validator checked.

@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3d-3b-3 of ADR-0047 (decision 22): the fold's recheck of
+//! K2b-7e-2b-3d-3b-3 of ADR-0054 (decision 22): the fold's recheck of
 //! admission's evidence. Version 10's table is its data file's; consistent
 //! evidence passes, whichever phase binds, a source with no row before one
 //! with; each rule refuses its tampers by its own code — every code reached —,

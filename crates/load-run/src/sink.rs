@@ -1,4 +1,4 @@
-//! Where the journal goes (ADR-0047 decision 16): lines in the machine's task
+//! Where the journal goes (ADR-0054 decision 16): lines in the machine's task
 //! for tests, and for a run a thread of its own writing to the host's output,
 //! whose writes block on the file. A run's channel is built only from what
 //! admission holds (decision 22, K2b-7e-2b-2b): the host gives the output,
@@ -42,7 +42,7 @@ pub const OUT: usize = 256;
 /// waited on an empty channel).
 pub const THREAD: u64 = 2_048;
 
-/// The sampling period a journal takes by default, microseconds (ADR-0047
+/// The sampling period a journal takes by default, microseconds (ADR-0054
 /// decision 22, K2b-7e-2b-3e): a second — a sample's reads about 150–200 µs
 /// on a launch-like host, every core busy (K2b-7e-2b-3e-3c-2's M1), and no
 /// period above the floor seeing a sub-second burst (its M6). Owed before
@@ -50,7 +50,7 @@ pub const THREAD: u64 = 2_048;
 /// socket memory.
 pub const PERIOD: u64 = 1_000_000;
 
-/// The journal a run is admitted with (ADR-0047 decision 22, K2b-7e-2b-2b):
+/// The journal a run is admitted with (ADR-0054 decision 22, K2b-7e-2b-2b):
 /// the lines its channel holds behind the machine, at least one, and what its
 /// output holds on the heap, as its host states it. Admission holds it, and a
 /// run's journal is built from it alone.
@@ -75,7 +75,7 @@ impl Journal {
     }
 
     /// The same, its sampler reading `probe` at the run's baseline and finish
-    /// (ADR-0047 decision 22, K2b-7e-2b-3e): its stated bytes priced as
+    /// (ADR-0054 decision 22, K2b-7e-2b-3e): its stated bytes priced as
     /// version 11's `probe` part while it samples, read now.
     pub fn probing(self, probe: std::sync::Arc<dyn crate::sample::Probe>) -> Journal {
         Journal {
@@ -113,7 +113,7 @@ impl Journal {
     }
 
     /// The same, its writer sampling the run's memory every `period` µs, at
-    /// least [`sample::FLOOR`](crate::sample::FLOOR) (ADR-0047 decision 22,
+    /// least [`sample::FLOOR`](crate::sample::FLOOR) (ADR-0054 decision 22,
     /// K2b-7e-2b-3e): the sampler's bytes priced in its term.
     pub fn sampling(self, period: u64) -> Journal {
         Journal {
@@ -150,7 +150,7 @@ impl Journal {
     }
 
     /// The library's of the same by its count, the output's apart — its
-    /// host's (ADR-0047 decision 22, K2b-7e-2b-3d-3a): `behind + 2` lines at
+    /// host's (ADR-0054 decision 22, K2b-7e-2b-3d-3a): `behind + 2` lines at
     /// their bound; the channel's slots, its writer's buffer and its thread
     /// beside.
     pub fn priced(&self, record: &Shape) -> ascetic_ddd_scheduler::fits::Priced {
@@ -249,7 +249,7 @@ enum Message {
 pub struct Written<W: Write + Send + 'static> {
     tx: mpsc::SyncSender<Message>,
     /// Where a send that found the channel full is counted, and its wait
-    /// timed: its sampler's (ADR-0047 decision 22, K2b-7e-2b-3e).
+    /// timed: its sampler's (ADR-0054 decision 22, K2b-7e-2b-3e).
     meter: Option<(
         std::sync::Arc<crate::sample::Gauges>,
         std::sync::Arc<crate::clock::RealClock>,
@@ -406,7 +406,7 @@ impl<W: Write + Send + 'static> JournalSink for Written<W> {
 /// it finishes; with a sampler, a sample after the header, one whenever its
 /// due instant has passed — checked after every line taken and every
 /// timeout, so a channel never empty is sampled too —, and one before the
-/// trailer (ADR-0047 decision 22, K2b-7e-2b-3e).
+/// trailer (ADR-0054 decision 22, K2b-7e-2b-3e).
 fn write<W: Write + Send>(
     mut writer: Writer<W>,
     rx: mpsc::Receiver<Message>,

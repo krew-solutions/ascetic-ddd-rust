@@ -1,4 +1,4 @@
-//! F1, F2 and F3 of ADR-0046: one byte form, pinned, and no shorter log
+//! F1, F2 and F3 of ADR-0053: one byte form, pinned, and no shorter log
 //! mistaken for the whole.
 
 use std::io::Cursor;

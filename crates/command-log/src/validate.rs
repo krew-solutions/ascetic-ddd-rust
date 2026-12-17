@@ -1,4 +1,4 @@
-//! The validator (ADR-0046 decisions 9 and 16): one streaming pass over a log
+//! The validator (ADR-0053 decisions 9 and 16): one streaming pass over a log
 //! on one clock, the read cursor — the running maximum of `at` — behind which
 //! the window is measured and evicted exactly, and a budget of step ids past
 //! which uniqueness is decided by an external sort. Streams, slots, barrier
@@ -65,7 +65,7 @@ pub enum Rule {
     Profile,
     /// An operation not in the table, an observation that polls every 0, an
     /// idempotent call that sends a value of a slot its own first attempt
-    /// rewrites (ADR-0047 decision 15), a call from a source past the
+    /// rewrites (ADR-0054 decision 15), a call from a source past the
     /// profile's (decision 18).
     Operation,
     /// A dependency the host's domain requires, not awaited.
@@ -77,7 +77,7 @@ pub enum Rule {
     /// A limit's value a call does not give; no deviation exempts it.
     Key,
     /// A step planned before its dependencies and its think time allow: a
-    /// release is never earlier than planned (ADR-0047 decision 3).
+    /// release is never earlier than planned (ADR-0054 decision 3).
     Feasible,
     /// A measure from no step planned on an earlier line.
     Measure,
@@ -85,39 +85,39 @@ pub enum Rule {
     Cause,
     /// An observation of the bus whose fact may be another's: a key not
     /// rendered of its cause's step, or an `until` or a capture beside the key
-    /// (ADR-0047 decisions 12, 25). A key captured from the cause would need
+    /// (ADR-0054 decisions 12, 25). A key captured from the cause would need
     /// the cause awaited expected: armed after its answer, past the hold.
     Fact,
     /// An observation of the bus that arms after its fact may be read: not its
     /// own cause, and awaiting the cause otherwise than sent (not awaiting it is
     /// the cause rule's), thinking, or planned other than one microsecond after
-    /// it (ADR-0047 decision 25).
+    /// it (ADR-0054 decision 25).
     Arm,
     /// A step that awaits a dependency only sent and carries a measure or an
-    /// expectation: sent is the harness's order, not the server's (ADR-0047
+    /// expectation: sent is the harness's order, not the server's (ADR-0054
     /// decision 6).
     Sent,
     /// A REST call whose request cannot be built — a template, a literal, an
     /// arity, a header the step may not plan, bytes where a text is needed —
-    /// which the shell could not send (ADR-0047 decision 15).
+    /// which the shell could not send (ADR-0054 decision 15).
     Frame,
     /// A predicate whose pointer is not RFC 6901's, whose literal is not JSON
-    /// text, or whose value is bytes (ADR-0047 decision 15).
+    /// text, or whose value is bytes (ADR-0054 decision 15).
     Predicate,
     /// An expectation its action cannot have, or none where the step asserts
     /// its answer: a REST call expects responses, a message its delivery, an
     /// observation its effect, a host call nothing, its port judging it; only a
-    /// step awaiting a dependency only sent expects nothing (ADR-0047 decision
+    /// step awaiting a dependency only sent expects nothing (ADR-0054 decision
     /// 15).
     Expect,
     /// A secret — key material, a value a step captured as secret — in a
-    /// request's target or a message's key, which every proxy logs (ADR-0047
+    /// request's target or a message's key, which every proxy logs (ADR-0054
     /// decision 15).
     Secret,
 }
 
 /// The rules no deviation exempts: the scheduler's premises, a key, a
-/// deviation itself (ADR-0047 decision 13); what the shell could not send or
+/// deviation itself (ADR-0054 decision 13); what the shell could not send or
 /// judge, an assertion left out, a secret in what proxies log (decision 15).
 const NON_DEVIABLE: [Rule; 10] = [
     Rule::Order,
@@ -226,7 +226,7 @@ impl fmt::Display for Violation {
     }
 }
 
-/// What the steps a run holds keep once ended (ADR-0047 decision 22): their
+/// What the steps a run holds keep once ended (ADR-0054 decision 22): their
 /// barrier keys' bytes, their capture specs, those specs' subjects' and
 /// slots' bytes — a sum over the held set.
 #[derive(
@@ -299,7 +299,7 @@ pub struct Peaks {
     /// The polls the observations imply, summed over the log (not at once):
     /// each one's timeout over its interval, and one.
     pub polls: u64,
-    /// The plan's own bound (ADR-0047 decision 7, K1e-2): the most steps a
+    /// The plan's own bound (ADR-0054 decision 7, K1e-2): the most steps a
     /// machine holds at once when every action ends at its deadline and every
     /// line is read within `[at − L, at]`, `L` the header's read-ahead — those
     /// the window keeps, and those it let go whose hold has not ended at a
@@ -313,14 +313,14 @@ pub struct Peaks {
     /// The barrier keys: one a step's own, kept for the run.
     pub barriers: u64,
     /// The shapes of the steps not ended at once, each count at its peak over
-    /// the reads (ADR-0047 decision 22, K2b-7e-2b): what a machine and its
+    /// the reads (ADR-0054 decision 22, K2b-7e-2b): what a machine and its
     /// attempts hold of their records is priced by them, at the run's build.
     pub pending_shape: Shape,
     /// The most steps not ended at once were every end a jitter later: the
     /// handles a run holds past their deadline until their closing looks, due
     /// a microsecond past it and each allowed the jitter late — the look's
     /// own lateness on its source's thread, not the taking lag, which the
-    /// read-ahead's horizon allows (ADR-0047 decision 23's amendment 11).
+    /// read-ahead's horizon allows (ADR-0054 decision 23's amendment 11).
     pub late: u64,
     /// Their shapes, each count at its peak.
     pub late_shape: Shape,
@@ -700,17 +700,17 @@ struct Slot {
     writer: StepId,
     readers: BTreeSet<StepId>,
     /// Whether the writer captures the slot's value: a writer that only
-    /// writes it gives its readers nothing to send (ADR-0047 decision 5).
+    /// writes it gives its readers nothing to send (ADR-0054 decision 5).
     captured: bool,
     /// Whether the writer captures it as secret: its readers may send it only
-    /// in a body or a header (ADR-0047 decision 15).
+    /// in a body or a header (ADR-0054 decision 15).
     secret: bool,
 }
 
 /// A barrier's key: the kind, scope, label and occurrence its members share.
 type BarrierKey = crate::plan::MemberKey;
 
-/// A step the window keeps, in the plan's worst schedule (ADR-0047 K1e-2):
+/// A step the window keeps, in the plan's worst schedule (ADR-0054 K1e-2):
 /// its latest intended start, its latest end, and the latest instant a
 /// machine may still hold it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -761,7 +761,7 @@ struct Pass<'h, H: Host> {
     kept: usize,
     report: Report,
     previous: Option<(u64, StepId)>,
-    /// The steps a later line may bind (ADR-0047 decision 2), with their
+    /// The steps a later line may bind (ADR-0054 decision 2), with their
     /// worst schedule.
     window: crate::window::Window<Held>,
     /// [`Limits::hot`].
@@ -770,7 +770,7 @@ struct Pass<'h, H: Host> {
     /// the latest worst end.
     barriers: BTreeMap<BarrierKey, (u64, u64, u64)>,
     /// The holds of steps the window let go that a machine may still hold, and
-    /// what each keeps: a min-heap, popped as reads pass them (ADR-0047 K1e-2).
+    /// what each keeps: a min-heap, popped as reads pass them (ADR-0054 K1e-2).
     beyond: BinaryHeap<Reverse<(u64, Kept)>>,
     /// The steps read and not ended, by their worst ends, alike.
     ends: BinaryHeap<Reverse<Ending>>,
@@ -943,7 +943,7 @@ impl<H: Host> Pass<'_, H> {
                 ));
             }
         }
-        // What the shell reads and sends by (ADR-0047 decision 15): a
+        // What the shell reads and sends by (ADR-0054 decision 15): a
         // pointer to the problem's code, a correlation header no step or
         // decorator may take, a resend's floor, an answer's cap, the stand's
         // idle.
@@ -973,7 +973,7 @@ impl<H: Host> Pass<'_, H> {
                 found.push(format!("profile: no {name}"));
             }
         }
-        // A body is read into a tape whose places are `u32`s (ADR-0047
+        // A body is read into a tape whose places are `u32`s (ADR-0054
         // decision 23, K2b-7e-4b-2): a longer one would be unreadable.
         if profile.answer_cap > crate::json::LONGEST {
             found.push(format!(
@@ -1355,7 +1355,7 @@ impl<H: Host> Pass<'_, H> {
             })
             .collect();
         // One producer a slot a record: the shell fills a hole by its subject
-        // and slot (ADR-0047 decision 15).
+        // and slot (ADR-0054 decision 15).
         let mut producers: BTreeMap<(&Subject, &String), usize> = BTreeMap::new();
         for (subject, slot, _) in &reads {
             let n = producers.entry((subject, slot)).or_insert(0);
@@ -1644,7 +1644,7 @@ impl<H: Host> Pass<'_, H> {
                     found.push(format!("{}: {e}", span.field));
                 }
                 // A raw span is of a fixed length; a captured value is not
-                // (ADR-0047 decision 15).
+                // (ADR-0054 decision 15).
                 if span.form == Form::Raw && matches!(span.hole, Hole::Captured { .. }) {
                     found.push(format!("{}: a captured value in a raw span", span.field));
                 }
@@ -1688,7 +1688,7 @@ impl<H: Host> Pass<'_, H> {
     }
 
     /// Every REST call's request can be built from its plan, and its plain
-    /// values take text (ADR-0047 decision 15).
+    /// values take text (ADR-0054 decision 15).
     fn frame(&mut self, line: u64, r: &Record) {
         let mut found = Vec::new();
         let correlation = &self.header.profile.correlation;
@@ -1718,7 +1718,7 @@ impl<H: Host> Pass<'_, H> {
         }
     }
 
-    /// Every predicate of `expect` and `until` can be judged (ADR-0047
+    /// Every predicate of `expect` and `until` can be judged (ADR-0054
     /// decision 15).
     fn predicates(&mut self, line: u64, r: &Record) {
         let mut found = Vec::new();
@@ -1748,7 +1748,7 @@ impl<H: Host> Pass<'_, H> {
             match &p.test {
                 Test::Exists => {}
                 Test::Equals(v) | Test::Contains(v) => match v {
-                    // Its tree is parsed every judgement (ADR-0047 decision
+                    // Its tree is parsed every judgement (ADR-0054 decision
                     // 23, K2b-7e-4b-4): at most what a use carries.
                     Value::Literal(s) if s.len() > crate::answer::TAKEN => {
                         found.push(format!(
@@ -1774,7 +1774,7 @@ impl<H: Host> Pass<'_, H> {
     }
 
     /// An expectation fits its action, and only a step awaiting a dependency
-    /// only sent expects nothing (ADR-0047 decision 15).
+    /// only sent expects nothing (ADR-0054 decision 15).
     fn expectations(&mut self, line: u64, r: &Record) {
         let fits = |o: &Outcome| {
             matches!(
@@ -1809,7 +1809,7 @@ impl<H: Host> Pass<'_, H> {
     }
 
     /// No secret in what proxies log: a request's target, a message's key
-    /// (ADR-0047 decision 15). Read before the step's own writes.
+    /// (ADR-0054 decision 15). Read before the step's own writes.
     fn secrets(&mut self, line: u64, r: &Record) {
         let secret = |h: &Hole| match h {
             Hole::Rendered {
@@ -1849,7 +1849,7 @@ impl<H: Host> Pass<'_, H> {
     fn operations(&mut self, line: u64, r: &Record) {
         let mut found = Vec::new();
         for rest in calls(r) {
-            // Sent from a source the profile has (ADR-0047 decision 18): the
+            // Sent from a source the profile has (ADR-0054 decision 18): the
             // shell runs one per source, and has no other.
             let sources = self.header.profile.sources;
             if rest.source >= sources {
@@ -1861,7 +1861,7 @@ impl<H: Host> Pass<'_, H> {
             match self.header.operations.iter().find(|o| o.name == rest.op) {
                 None => found.push(format!("{:?} is not in the operations table", rest.op)),
                 // A repeat that answers the first attempt's outcome cannot send
-                // a value its first attempt rewrote (ADR-0047 decision 15).
+                // a value its first attempt rewrote (ADR-0054 decision 15).
                 Some(op) if op.safety == Safety::Idempotent => {
                     for h in holes(r) {
                         if let Hole::Captured { subject, slot, .. } = h
@@ -1949,7 +1949,7 @@ impl<H: Host> Pass<'_, H> {
     }
 
     /// The step, kept for later dependencies by its id's digest, with its
-    /// worst schedule (ADR-0047 K1e-2); the barrier counts; the plan's bound
+    /// worst schedule (ADR-0054 K1e-2); the barrier counts; the plan's bound
     /// at its read.
     fn keep(
         &mut self,

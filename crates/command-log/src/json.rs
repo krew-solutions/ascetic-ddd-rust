@@ -1,4 +1,4 @@
-//! An answer's JSON, read by the crate's own rules (ADR-0047 decision 15).
+//! An answer's JSON, read by the crate's own rules (ADR-0054 decision 15).
 //!
 //! What a stand answered is judged by its JSON: a problem's code, the
 //! predicates of `expect` and `until`, the values a step captures. serde_json
@@ -22,7 +22,7 @@
 //!   zeros, `-` never one of an array's elements — but an object's member named
 //!   `-`.
 //!
-//! A document is read by one grammar two ways (ADR-0047 decision 23,
+//! A document is read by one grammar two ways (ADR-0054 decision 23,
 //! K2b-7e-4b): into a tree by [`parse`] — a predicate's literal, a hole's
 //! value —, or into a [`Tape`] by [`tape`] — an answer's body —, its values
 //! by their places and none of its text copied. Whether a document is
@@ -51,7 +51,7 @@ pub const DEPTH: usize = 128;
 /// The most digits a number's exponent has, its leading zeros dropped.
 pub const EXPONENT_DIGITS: usize = 18;
 
-/// A value's bytes in a parse's tree: every value is one (ADR-0047 decision
+/// A value's bytes in a parse's tree: every value is one (ADR-0054 decision
 /// 22, K2b-7e-2b-2c-2).
 pub const NODE: usize = size_of::<Json>();
 
@@ -1301,7 +1301,7 @@ impl Json {
     }
 }
 
-/// A document read into its values' places (ADR-0047 decision 23,
+/// A document read into its values' places (ADR-0054 decision 23,
 /// K2b-7e-4b-1): an entry a value — a member's name one, just before its
 /// value — in the order written, each with its start and the index past its
 /// last descendant. Its `Debug` shows only its size: an answer may carry a

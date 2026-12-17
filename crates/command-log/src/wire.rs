@@ -1,11 +1,11 @@
-//! How the record types meet JSON (ADR-0046 decision 6): integers that can pass
+//! How the record types meet JSON (ADR-0053 decision 6): integers that can pass
 //! 2⁵³ as decimal strings, so that no reader rounds them; bytes as standard
 //! padded base64. Public for the streams sharing the log's framing
 //! ([`frame`](crate::frame)): the scheduler's journal writes its numbers alike.
 //!
 //! Each text is read where the deserializer lends it — the line's bytes, or
 //! serde's scratch for an escaped string — and checked canonical in place: no
-//! copy of it is held (ADR-0047 decision 22, K2b-7e-2b-2), so a line decodes
+//! copy of it is held (ADR-0054 decision 22, K2b-7e-2b-2), so a line decodes
 //! holding nothing but its value.
 
 use std::fmt;
@@ -121,7 +121,7 @@ pub mod u64s_vec {
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
 
     /// Writes it, each number as it is formatted: no string of it held
-    /// (ADR-0047 decision 22, K2b-7e-2b-2b).
+    /// (ADR-0054 decision 22, K2b-7e-2b-2b).
     pub fn serialize<S: Serializer>(v: &[u64], s: S) -> Result<S::Ok, S::Error> {
         let mut seq = s.serialize_seq(Some(v.len()))?;
         for x in v {

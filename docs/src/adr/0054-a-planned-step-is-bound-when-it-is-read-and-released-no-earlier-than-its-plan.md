@@ -1,4 +1,4 @@
-# ADR-0047: A planned step is bound when it is read and released no earlier than its plan
+# ADR-0054: A planned step is bound when it is read and released no earlier than its plan
 
 ## Status
 
@@ -11,7 +11,7 @@ refusing lags it leaves no room for), K2b-7e-6b-5d built (censored at once, end 
 round and a narrow round and built (decision 17's amendment, fold 11: a poll's displacement), K2b-7e-6b-5f measured
 (an answer behind a judgement on its source stamped at the judgement's end: a false Root past J, to K2b-7e-6b-5g's
 round), K2b-7e-6b-5g's rounds held and frozen —; decision 24 decided by the owner (2026-12-02): the engine measures, it judges no step — the verdict fold, the attribution and the work planned on them frozen as built; D24-1 and D24-2 built (the report from the journal; a generated log run over loopback into it); the host's integration later, by the owner; decision 25 decided (2026-12-08): K3 unfrozen by the owner for the host's policy service — facts and the bus, measured, not judged — and cut in seven, K3a to K3g; K3a, K3b, K3c-1, K3d, K3f and K3h built (§ Measured), K3c-2 after K3d; decision 25 amended in K3h's round (2026-12-12), after K3f found a run's first publishes measuring the producer's own setup: the producer as the ones a plan stands for, not idempotent, made ready before T0 behind `bus.producing`; the carrier's gates after the stand's, the reader's last. Stage 3 of three toward the host's
-fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0046) against a stand — what is pure
+fitness functions (ADR-0045 § Status): the scheduler that runs a command log (ADR-0053) against a stand — what is pure
 and what is the shell, how steps are bound, released, sent, judged and recorded, what voids a run.
 
 To be built in slices, each a commit of its own:
@@ -102,22 +102,22 @@ To be built in slices, each a commit of its own:
 - **The first host run:** REST only, on the compose stand, `sources = 1` — a correctness run.
 - **K3** facts and the bus; **K4** shaping and the emulated client's retries; **K5** the report.
 
-Amends ADR-0046 §§ 7, 9, 12, 13 (in K0a) and ADR-0045 § Context (the `Session` claim).
+Amends ADR-0053 §§ 7, 9, 12, 13 (in K0a) and ADR-0045 § Context (the `Session` claim).
 
 Decided under the library's gate: a blind solver, the main position and a discriminator, then two roles on the
 synthesis (Distributed Systems; Verifiability). § Alternatives Considered keeps what each refuted.
 
 ## Context
 
-ADR-0046 § 12 lists what the scheduler inherits: frames built once and resent byte for byte, retries by the
+ADR-0053 § 12 lists what the scheduler inherits: frames built once and resent byte for byte, retries by the
 operation's class, release by § 7, lateness split by cause, a token bucket per limit key, fact subscriptions armed
 from the start, failures censored at their timeout, correlation ids, stand and namespace gates, A/B order, shaping
 by § 14, voiding conditions. § 7 states the release rule, W and L; § 16 and § Owed left open whether the scheduler
 binds a dependency when it reads a line or when it releases it.
 
-The host's runs this serves are of 10⁶ to 1.5·10⁷ steps (ADR-0046 § Context: QAS-SCALE-0001 about 10⁶, the
+The host's runs this serves are of 10⁶ to 1.5·10⁷ steps (ADR-0053 § Context: QAS-SCALE-0001 about 10⁶, the
 launch-shape drills 1–1.5·10⁷, QAS-SCALE-0002 at most 8·10⁶); telemetry at QAS-PERF-0007's rate is its own question
-(ADR-0046 § Owed). Over hours that is about 10³ steps a second on average; bursts are what bind.
+(ADR-0053 § Owed). Over hours that is about 10³ steps a second on average; bursts are what bind.
 
 What review found in the existing code, each a premise of a decision below:
 - `release` and `think` are read by nothing — not the validator, not the reference, no test (grep). § 7 releases a
@@ -134,7 +134,7 @@ What review found in the existing code, each a premise of a decision below:
 - `read_ahead` has no rule.
 - Every rule but `key` and `deviation` is deviable, the scheduler's premises (`order`, `duplicate`, `edge`,
   `producer`) included: a committed log can make a missing dependency reachable.
-- The validator has no dependency machine to share (ADR-0046 § 13 says it does): it has a window and static rules.
+- The validator has no dependency machine to share (ADR-0053 § 13 says it does): it has a window and static rules.
   What is shared is the window, the binding rule, and `rate`.
 - `HttpAccess::request` times its caller's whole future with `std::time::Instant`, pool wait included, and
   `RequestEnded` carries no step, attempt, status or the instant the bytes left (session/src/rest): `Session` cannot
@@ -161,7 +161,7 @@ What review found in the existing code, each a premise of a decision below:
   journal writer; later the bus and the fact reader. Ports the host implements: `Decorator`, `Egress`, `HostCalls`,
   `Facts`, `Stand`.
 - **`command-log`** exposes its window and `rate` as public modules.
-- The host's tool package (ADR-0046 § 13) holds the stand binding, decorators (tokens per principal, step-up, DPoP,
+- The host's tool package (ADR-0053 § 13) holds the stand binding, decorators (tokens per principal, step-up, DPoP,
   envelope stamping, sealing per emulated producer), host calls, the fact decoder and the stand's hooks.
 
 ### 2. A dependency is bound when its line is read
@@ -235,7 +235,7 @@ end at its deadline maximises each. The validator folds it into the committed `P
 `L`: `held` the steps the window keeps and those it let go with `Ĥ ≥ τ`; `pending` those with `Ê ≥ τ`; `horizon` the
 latest `Ê`; `barriers` the keys. A plan past what a machine holds is refused before T0 by a pure `scheduler::fits`
 against one byte budget, `held`, `pending` and `barriers` each at a per-part cost the heap executor pins — not by
-decision 16's refusal, which counts W × rate against the validating process and cannot see chains (ADR-0046 decision
+decision 16's refusal, which counts W × rate against the validating process and cannot see chains (ADR-0053 decision
 16). At run time the shell compares the machine with its budget, not with the prediction: A2's late side is lateness
 decision 9 judges, and a real timer breaks A3 by its slack. The rules the bound and the machine share — a step's key,
 its intended start, its action's timeout and safety, the steps it pins — are one module, `command-log::plan`.
@@ -359,7 +359,7 @@ budget lies inside its interval.
 
 *Decided for K2a* (2026-11-22, under the gate: a blind solver and a discriminator on Fable, then three roles —
 Distributed Systems, Verifiability, Security — on Opus; it cuts decision 1's pure half, amends decisions 10, 11 and 14
-and ADR-0046 decision 3; § Alternatives Considered keeps what each refuted):
+and ADR-0053 decision 3; § Alternatives Considered keeps what each refuted):
 - **Placement.** What a record means against a request and an answer is `command-log`'s, beside `plan` — one copy
   for the validator, which checks its static half, and the scheduler: `json` (an answer's JSON), `fills` (every hole
   resolved), `request` (the frame, and `check`), `answer` (the code, predicates, captures, `Retry-After`).
@@ -2084,7 +2084,7 @@ passed and was released at its think). `RULES_REVISION` 6.
   ignored; think ignored; the read-ahead ignored; pins dropped; the prefix hold dropped; strict for non-strict, for
   held and for pending; an observation's deadline from its own start; the let-go steps not counted; the think rule
   only beside dependencies. Twins: think past the plan with no dependency and with an empty barrier; the two new hot
-  parts, each failing by name one line past its limit; the commitment's peaks equal to the report's. ADR-0046's V6 now
+  parts, each failing by name one line past its limit; the commitment's peaks equal to the report's. ADR-0053's V6 now
   runs timeouts on its window's scale and holds `held` and `pending` equal across its two plans: with seconds, its
   longer plan holds 57,996 steps against 8,000 — the bound grows with a plan shorter than its chains' horizon — and its
   heaps stayed under the end merges' peak, invisible to it.
@@ -2273,7 +2273,7 @@ the crate's arithmetic gate.
 namespace, key material from the run's secret, times from the run's start or the frame's first send, captured values
 as one JSON value's text (a string's content in a plain value, re-quoted in a JSON token; a number as written) —
 and `request` builds a REST step's frame and checks its static half (decision 15). `Captured` moves into the command
-log, the machine re-exporting it. Amends ADR-0046 decision 3: `Secret32` is HMAC-SHA256 under the run's secret
+log, the machine re-exporting it. Amends ADR-0053 decision 3: `Secret32` is HMAC-SHA256 under the run's secret
 (`render::RunSecret`, 32 bytes the shell draws, never serialised) of what it is rendered of and its role, no longer a
 function of the namespace; a correlation id is drawn from the namespace under its own key, `render::correlation`. No
 `Debug` of a fill, a frame, a captured value, a rendered value or the secret shows its bytes. The frame's digest
@@ -4948,7 +4948,7 @@ only and measures move to the 12-core box.
   again" (`Retry-After` on every 503); the not-run problem codes listed in the operations table.
 - **Facts carrying a value of their cause** (the host, ADR-0071's envelope): without one the discriminating-`until`
   rule refuses the plans that need them.
-- **One SHA-256 a pass and a hashing thread** (ADR-0046 § Owed): K3 or later.
+- **One SHA-256 a pass and a hashing thread** (ADR-0053 § Owed): K3 or later.
 - **Statement time against commit time** in the per-hop joins (QAS-SCALE-0001 defines hops from commit to commit).
 - **ABBA, snapshots, TLA+ trace validation of the shell, a partitioned machine**: each on its trigger.
 - **The bound's deferred parts** (K1e-2): the bytes of the steps not ended (the reader exposing a line's length;
@@ -5318,7 +5318,7 @@ only and measures move to the 12-core box.
 
 ## References
 
-ADR-0045 (the faker), ADR-0046 (the command log); in the host: ADR-0071 (sealed payloads), ADR-0086 (a Device's
+ADR-0045 (the faker), ADR-0053 (the command log); in the host: ADR-0071 (sealed payloads), ADR-0086 (a Device's
 lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/gateway_routes.py`.
 
 ## Change Log
@@ -5363,7 +5363,7 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
 - 2026-11-22: K2 cut into K2a (pure) and K2b (the shell); decision 15 decided under the gate (a solver and a
   discriminator on Fable, three roles on Opus); decision 11's examples are the host's codes; K2a-1 built (§ Measured):
   an answer's JSON, read by the crate's own reader.
-- 2026-11-22: K2a-2 built (§ Measured): the fills and the request; `Secret32` from the run's secret (ADR-0046
+- 2026-11-22: K2a-2 built (§ Measured): the fills and the request; `Secret32` from the run's secret (ADR-0053
   decision 3 amended); K2-5 gains the frame's byte identity across attempts, from K2a-2's row.
 - 2026-11-22: K2a-3 built (§ Measured): reading an answer, and the judge.
 - 2026-11-22: K2a-4 cut into K2a-4a and K2a-4b; K2a-4a built (§ Measured): FORMAT 4's model.
@@ -5778,3 +5778,8 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   R7 not refuted; K2b-7e-4b done.
 - 2026-11-27: the stall twin's tally (K2b-8d-2) counts apart an on-time attempt the stand refused — the censor Root's
   second sighting, its path printed, a Root by decision 19 (a test-only fix).
+- 2026-12-18: renumbered from ADR-0047 on the merge of the branch `faker` into `main`. While the
+  branch was open, `main` had given 0047 to another decision: "a stage's dependency is suspected at its first refusal".
+  Every citation in the repository moved with it, but the two frozen copies under
+  `crates/command-log/tests/frozen/`, whose bytes `tests/readers.rs` pins: they keep the number they were
+  frozen under. A host cited it as `seedwork-faker:ADR-0047`.

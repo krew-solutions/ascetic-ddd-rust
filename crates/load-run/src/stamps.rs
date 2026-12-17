@@ -1,4 +1,4 @@
-//! The frontier's lock and the attempts that push through it (ADR-0047
+//! The frontier's lock and the attempts that push through it (ADR-0054
 //! decision 16).
 //!
 //! Every input an attempt reports is a read of the clock and a push into the
@@ -70,7 +70,7 @@ pub enum Harness {
         /// Attempt handles alive.
         alive: usize,
     },
-    /// An answer judged for the route timeout and still not ended (ADR-0047
+    /// An answer judged for the route timeout and still not ended (ADR-0054
     /// decision 17): a carrier stuck, never an OS slice.
     Held {
         /// Its step's line.
@@ -83,7 +83,7 @@ pub enum Harness {
         at: u64,
     },
     /// A carrier failed at what it does of its own, no step's — a bus
-    /// reader's decoding, its table's bound (ADR-0047 decision 25): journaled
+    /// reader's decoding, its table's bound (ADR-0054 decision 25): journaled
     /// as a carrier's fault at line 0.
     Own {
         /// What it could not do: a dotted name the carrier chooses, the only
@@ -177,7 +177,7 @@ impl Harness {
                 attempt: *attempt,
                 since: *since,
             },
-            // Line 0: no step's (ADR-0047 decision 25).
+            // Line 0: no step's (ADR-0054 decision 25).
             Harness::Own { cannot, .. } => FaultClass::Carrier {
                 line: 0,
                 attempt: 0,
@@ -191,7 +191,7 @@ impl Harness {
     }
 }
 
-/// What a carrier is given at T0 (ADR-0047 decision 25): the run's clock, and
+/// What a carrier is given at T0 (ADR-0054 decision 25): the run's clock, and
 /// where it raises a fault of its own, no step's — a bus reader's.
 pub struct Started<C> {
     stamps: Arc<Stamps<C>>,
@@ -252,7 +252,7 @@ impl State {
     }
 
     /// The alive handles past their deadline at `now` — a deadline before it
-    /// —, counted inside the lock the turn already holds (ADR-0047 decision
+    /// —, counted inside the lock the turn already holds (ADR-0054 decision
     /// 22, K2b-7e-2b-3e): the samples' `past_deadline`, not admission's
     /// `late`. Only the deadlines crossed since the last count are summed
     /// (K2b-7e-2b-3e-3c: a sum of them all cost 225 µs a turn at an egress
@@ -723,7 +723,7 @@ pub struct Attempt<C: Clock> {
     /// incomplete.
     absent: u64,
     /// Whether its closing look is done: a look begun past its deadline
-    /// found the answer incomplete (ADR-0047 K2b-7e-6b-2d-3). Written by
+    /// found the answer incomplete (ADR-0054 K2b-7e-6b-2d-3). Written by
     /// looks alone.
     looked_past: bool,
 }
@@ -815,7 +815,7 @@ impl<C: Clock> Attempt<C> {
     }
 
     /// Its task's first instant, now: the hand-off's lateness from the
-    /// dispatch is the harness's (ADR-0047 decision 17). The loop stamps it
+    /// dispatch is the harness's (ADR-0054 decision 17). The loop stamps it
     /// as the task starts, and the REST carrier again once the attempt is
     /// decorated: its send path's lag counted from the last.
     pub(crate) fn handed(&mut self) {
@@ -915,7 +915,7 @@ impl<C: Clock> Attempt<C> {
         self.path.clone()
     }
 
-    /// A look at its answer (decision 17, ADR-0047 K2b-7e-6b-2d-3): a verified
+    /// A look at its answer (decision 17, ADR-0054 K2b-7e-6b-2d-3): a verified
     /// turn of its source runtime's driver, then `answer` polled once — its
     /// output if it is in, none if not. The look's instant is the library's,
     /// read before it: one that finds nothing is where the answer is known
@@ -966,7 +966,7 @@ impl<C: Clock> Attempt<C> {
     }
 
     /// Its answer arrived, now: in time, its arrival pushed and its attempt
-    /// judging until it ends (ADR-0047 decision 23); nothing held meanwhile.
+    /// judging until it ends (ADR-0054 decision 23); nothing held meanwhile.
     pub fn arrived(&mut self) {
         if self.hold.is_some() {
             return;
@@ -988,7 +988,7 @@ impl<C: Clock> Attempt<C> {
 
     /// Its answer judged: pushed now, carrying the instant it arrived — now,
     /// if it was not reported to have arrived. What its carrier took is held where it
-    /// enters the shell (ADR-0047 decision 22, K2b-7e-2b-2b-3): each capture
+    /// enters the shell (ADR-0054 decision 22, K2b-7e-2b-2b-3): each capture
     /// one of its step's specs, kept in the spec's own names, its value's
     /// buffer at most `VALUE` — or a harness fault, and no answer.
     pub fn ended(mut self, judgement: Judgement, mut seen: Seen) {
@@ -1018,7 +1018,7 @@ impl<C: Clock> Attempt<C> {
     /// ([`Carrier::carry`](crate::carrier::Carrier::carry)): left before it, the
     /// censor's Root would rest on nothing — the carrier's fault,
     /// `path.unlooked`, as a never-sent attempt's early report is
-    /// `path.early_report` (ADR-0047 K2b-7e-6b-2d-3).
+    /// `path.early_report` (ADR-0054 K2b-7e-6b-2d-3).
     pub fn unanswered(mut self) {
         self.done = true;
         if self.was_sent() && !self.looked_past {
@@ -1142,7 +1142,7 @@ impl<C: Clock> fmt::Debug for Attempt<C> {
     }
 }
 
-/// What a carrier took, held as the shell prices it (ADR-0047 decision 22,
+/// What a carrier took, held as the shell prices it (ADR-0054 decision 22,
 /// K2b-7e-2b-2b-3): each capture matched to a distinct spec of `record`'s by
 /// its subject and slot — in any order, as the machine looks them up — and
 /// rebuilt in that spec's names, its value's buffer at most `VALUE`. Why not,

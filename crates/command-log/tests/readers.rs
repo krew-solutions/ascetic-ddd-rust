@@ -1,4 +1,4 @@
-//! K2b-7e-4b-2 of ADR-0047 (decision 23): the readers on the tape read every
+//! K2b-7e-4b-2 of ADR-0054 (decision 23): the readers on the tape read every
 //! answer as today's did — a problem's code, a predicate's verdict or its
 //! error, a captured value's bytes — against a frozen copy of today's, which
 //! parsed a body whole when it was read: the lazy against the eager

@@ -370,7 +370,7 @@ subject. Stage 1 guarantees what stage 2 needs:
 - a stable identity per member, its `Ref`;
 - no state derived from anything outside the Plan.
 
-*Amended by ADR-0046 § 4:* ids rendered at replay are a function of the run's namespace, the subject and a role,
+*Amended by ADR-0053 § 4:* ids rendered at replay are a function of the run's namespace, the subject and a role,
 computed by the command log's crate from the `Ref` the log carries — not `Key::uuid` of a key the log cannot carry
 (`Key` has no public byte form, by design). `Key::uuid` stays for ids a generation renders itself.
 
@@ -387,7 +387,7 @@ There are two versions, never one.
 
   Changing a value changes the table, so it changes the fingerprint: the bump and the change are one edit, and no
   discipline is asked for. A failing table names its first differing row per layer.
-- **The host's scenario** is identified by its log's digest, not by a fingerprint of its own (*amended by ADR-0046
+- **The host's scenario** is identified by its log's digest, not by a fingerprint of its own (*amended by ADR-0053
   § 8*): a fingerprint over the Plan misses a change in emission code, and one over the output is the digest. A log is
   regenerated before a run, or reused only when the generator's build inputs are unchanged; `ALGORITHM` in a log's
   header is provenance, and a reader does not refuse on it.
@@ -852,7 +852,7 @@ ADR-0004 (the scope receives its session by value), ADR-0011 and ADR-0012 (the s
     by law, the byte-bounded writer, unit-aligned files and their Merkle fingerprint, identity-derived step ids,
     refusals collected per unit.
   - **For the host:** the device-group contract (§ Owed).
-- 2026-11-20: Amended by ADR-0046 (the Command Log): decision 7's rendering of ids moves to the log's crate, from the
+- 2026-11-20: Amended by ADR-0053 (the Command Log): decision 7's rendering of ids moves to the log's crate, from the
   subject the log carries; decision 8's scenario fingerprint and its refusing reader give way to the log's digest and
   regeneration. The text of decisions 2 and 6 corrected to the code: `Key` is neither `Copy` nor `Clone`; a `Ref`'s
   kind is a `&'static str`.
@@ -862,5 +862,5 @@ ADR-0004 (the scope receives its session by value), ADR-0011 and ADR-0012 (the s
   `testing::check_golden` returns the number of rows it checked (`Result<usize, _>`), before any host pins the
   crate. Draws are S4's but for units within about 10⁻¹² of a step near the series' boundary; `ALGORITHM`
   unchanged.
-- 2026-11-21: ADR-0047 refutes § Context's "`Session`, `HttpAccess` and `RestObserver` serve stage 3's handlers": they time
+- 2026-11-21: ADR-0054 refutes § Context's "`Session`, `HttpAccess` and `RestObserver` serve stage 3's handlers": they time
   a caller's whole future with `std::time::Instant` and know no step or attempt; the scheduler's shell has its own.

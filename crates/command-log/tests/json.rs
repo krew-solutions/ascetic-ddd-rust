@@ -1,4 +1,4 @@
-//! An answer's JSON (ADR-0047 decision 15, K2a-1): a twin for each rule, and
+//! An answer's JSON (ADR-0054 decision 15, K2a-1): a twin for each rule, and
 //! the reader against `vectors/json.py` — Python's `json` and `decimal` — on
 //! documents drawn with their mutants, on pointers into them, and on pairs of
 //! values equal and not.
@@ -59,7 +59,7 @@ fn fnv(s: &str) -> u32 {
     })
 }
 
-/// K2b-7e-4b-1 of ADR-0047 (decision 23): a name is one by its decoded
+/// K2b-7e-4b-1 of ADR-0054 (decision 23): a name is one by its decoded
 /// bytes, not by its hash nor by its text — two names of one hash are two,
 /// a third equal to the first is a duplicate whatever stands between them,
 /// an escape names what it decodes to; each object's names apart from its

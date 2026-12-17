@@ -1,11 +1,11 @@
-//! What fills a hole at replay, and the splice (ADR-0046 decisions 3 and 4).
+//! What fills a hole at replay, and the splice (ADR-0053 decisions 3 and 4).
 //!
 //! A rendered value is a function of the run's namespace, what it is rendered
 //! of and a role, drawn with faker's public key derivations:
 //! `root(namespace) / "ascetic-ddd-command-log/rendered" / of / role`. A UUID is
 //! that key's id under the namespace — the same id as text and as bytes; hex is
 //! the first words of `key / hex`. Key material is not drawn from the
-//! namespace (ADR-0047 decision 15): faker's derivations are public, so every
+//! namespace (ADR-0054 decision 15): faker's derivations are public, so every
 //! value drawn from the namespace is known to whoever knows it, and a run's
 //! evidence names it. A `Secret32` is HMAC-SHA256 under the run's secret — 32
 //! bytes the shell draws from its OS and holds in memory only — of what it is
@@ -241,7 +241,7 @@ pub fn render(
 
 /// Attempt `attempt`'s correlation id of `step`: 32 lower-case hex digits, the
 /// first words of `root(namespace) / "ascetic-ddd-command-log/correlation" /
-/// step / attempt / id` (ADR-0047 decision 15). A server's record of the
+/// step / attempt / id` (ADR-0054 decision 15). A server's record of the
 /// attempt joins to it; nothing planned renders under its key.
 pub fn correlation(namespace: Namespace, step: &StepId, attempt: u32) -> String {
     let key = Key::root(Seed(namespace.0))
@@ -319,7 +319,7 @@ fn written(span: &Span, filled: Filled) -> Result<Vec<u8>, FillError> {
     };
     let bytes = match (span.form, filled) {
         (Form::JsonToken, Filled::Text(s)) => {
-            // Sized at once (ADR-0047 decision 22, K2b-7e-2b-3a-2): the
+            // Sized at once (ADR-0054 decision 22, K2b-7e-2b-3a-2): the
             // escaped length counted, then written — `to_vec` grew it by
             // doubling.
             let mut out = Vec::with_capacity(escaped(&s));
@@ -348,7 +348,7 @@ fn written(span: &Span, filled: Filled) -> Result<Vec<u8>, FillError> {
 }
 
 /// The payload's bytes with every span replaced by its value: the bytes
-/// between spans as they are — sized at once (ADR-0047 decision 22,
+/// between spans as they are — sized at once (ADR-0054 decision 22,
 /// K2b-7e-2b-3a): each value written first, the length counted, then the
 /// bytes, never grown by doubling.
 pub fn fill(

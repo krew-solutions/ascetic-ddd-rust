@@ -1,4 +1,4 @@
-//! An attempt judged (ADR-0047 decision 15): what the shell saw of it — an
+//! An attempt judged (ADR-0054 decision 15): what the shell saw of it — an
 //! answer read by the command log's `answer`, a reset or a cut answer after a
 //! byte of the request left, or no answer by the deadline — into the
 //! machine's [`Judgement`], first match:
@@ -134,7 +134,7 @@ fn is_poll(record: &Record) -> bool {
 
 /// The most bytes judging an answer of at most `cap` body bytes holds beside
 /// its body, for a record of at most `record`'s shape whose problem pointer
-/// is `problem` bytes (ADR-0047 decision 22, K2b-7e-2b-2c-2): reading it
+/// is `problem` bytes (ADR-0054 decision 22, K2b-7e-2b-2c-2): reading it
 /// (`answer::bound`), and what it takes — each value at most `VALUE`, its
 /// subject's and slot's names, its slot in what is taken and in what is
 /// missed, each grown one at a time. Saturating.

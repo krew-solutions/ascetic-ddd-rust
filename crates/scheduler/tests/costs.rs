@@ -1,9 +1,9 @@
-//! K1e-2 of ADR-0047: the costs `fits` counts a machine's parts by are upper
+//! K1e-2 of ADR-0054: the costs `fits` counts a machine's parts by are upper
 //! bounds of what the machine holds. A binary of its own: the allocator counts
 //! the whole process, and a test beside it would move its peak.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;
@@ -543,7 +543,7 @@ fn the_machine_holds_no_more_than_fits_counts() {
     }
     // `LIVE_CELL`'s rule (fits.rs), on the worst live row: at least 1.2 times
     // its residue a step, and the row at least the floor of what is counted.
-    // The floor is 0.75 (journal 12's constant, ADR-0047 K2b-7e-6b-3).
+    // The floor is 0.75 (journal 12's constant, ADR-0054 K2b-7e-6b-3).
     let &(worst, each, peak, needed) = live
         .iter()
         .max_by_key(|(_, each, ..)| *each)

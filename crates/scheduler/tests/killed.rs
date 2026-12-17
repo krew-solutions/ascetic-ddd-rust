@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3e-3a of ADR-0047 (decision 22): a killed journal's memory evidence
+//! K2b-7e-2b-3e-3a of ADR-0054 (decision 22): a killed journal's memory evidence
 //! read back — every prefix of the golden journal, as a kill leaves it,
 //! yields exactly the samples whole in it; a later version's samples, their
 //! fields only added, read as they are, which the strict reader refuses; the

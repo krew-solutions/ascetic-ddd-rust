@@ -1,10 +1,10 @@
 # ascetic-ddd-load-run
 
-The scheduler's shell (ADR-0047 decision 16): a command log run against a
+The scheduler's shell (ADR-0054 decision 16): a command log run against a
 stand. The pure machine (`ascetic-ddd-scheduler`) decides; this crate gives it
 time and carries its attempts. A run leaves a journal, and
 `ascetic_ddd_scheduler::report` folds it into what a load engine reports
-(ADR-0047 decision 24): each operation's counts, statuses and latencies by
+(ADR-0054 decision 24): each operation's counts, statuses and latencies by
 percentile, the harness's own lag, and whether the run is valid.
 
 ## How to run a plan
@@ -267,7 +267,7 @@ over loopback against a stub, its journal folded into the report.
 
 ## Modules
 
-- `bus` — the bus (ADR-0047 decision 25): the host's `BusStand` (a channel's
+- `bus` — the bus (ADR-0054 decision 25): the host's `BusStand` (a channel's
   topic, a message enveloped and sealed, a message read decoded to its facts)
   and the library's `Broker`; `BusCarrier` — a publish one attempt, never
   resent; an observation armed under its cause's key, ended by its fact; its
@@ -286,10 +286,10 @@ over loopback against a stub, its journal folded into the report.
   the ones a plan stands for, not idempotent, that lingers not, made ready
   before T0 — every topic's leaders known, their connections up —; a reader
   of its own thread assigned at its topics' ends before T0, its group
-  committing nothing; both tried until the gate's deadline (ADR-0047 decision
+  committing nothing; both tried until the gate's deadline (ADR-0054 decision
   25, K3h).
 - `memory`, `sample` — what a run holds, priced before T0 and sampled while
-  it runs (ADR-0047 decision 22).
+  it runs (ADR-0054 decision 22).
 - `rest` — the REST carrier: an attempt over hyper's own HTTP/1.1 connection,
   its bytes counted (`Sent` at the last), pooled by source and endpoint; its
   looks around the deadline, each a verified turn of its runtime's driver
@@ -297,10 +297,10 @@ over loopback against a stub, its journal folded into the report.
 - `decorate` — the host's decorator: what only it can mint, once an attempt.
 - `facts` — the facts a run reads off the bus and the observations awaiting
   them, by key: a pure table, a fact read before its observation arms held
-  for the arm's race (ADR-0047 decision 25).
+  for the arm's race (ADR-0054 decision 25).
 - `tcp`, `live` — the library's TCP egress, a source bound to its own address;
   the live composition, a `current_thread` runtime per source.
 - `source`, `carrier`, `stand` — the ports: the log's lines, what carries an
   attempt, and the stand's routes and connections.
 - `sink` — the journal: a run's written by a thread of its own to the host's
-  output, its channel built from what admission holds (ADR-0047 decision 22).
+  output, its channel built from what admission holds (ADR-0054 decision 22).

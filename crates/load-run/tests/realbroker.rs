@@ -1,4 +1,4 @@
-//! K3f (ADR-0047 decision 25, K3-6): the bus carrier against a real broker
+//! K3f (ADR-0054 decision 25, K3-6): the bus carrier against a real broker
 //! at `ASCETIC_DDD_TEST_KAFKA_BROKERS`, on the real clock — a twin of
 //! `tests/realclock.rs`'s generated log. A log the engine generated of
 //! publishes and the observations of their facts, validated, run through the

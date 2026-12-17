@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # `all` walks the pinned results' history down to its floor
-          # (`make append-only`, ADR-0047 K2b-7e-6b-2c-1): a shallow
+          # (`make append-only`, ADR-0054 K2b-7e-6b-2c-1): a shallow
           # checkout has no floor, and the walk refuses it.
           fetch-depth: 0
       - name: Install pinned Rust toolchain

@@ -1,4 +1,4 @@
-//! L1 of ADR-0046 (decision 15): a live run offers only what a dry run
+//! L1 of ADR-0053 (decision 15): a live run offers only what a dry run
 //! validated — refused before it emits on a stale commitment, before it writes
 //! a line on a different emission, stopped before the first chunk that differs.
 
@@ -377,7 +377,7 @@ fn the_trailer_is_not_a_chunk_s_line() {
 }
 
 /// The largest step line and the largest chunk of step lines — a last one
-/// short of its size included — are committed, in bytes (ADR-0047 decision
+/// short of its size included — are committed, in bytes (ADR-0054 decision
 /// 22): 19 steps in chunks of 4, the header and the trailer no step; the
 /// header line apart.
 #[test]
@@ -468,7 +468,7 @@ mod replay {
             assert_eq!(persisted(dir.path(), compression).1, dry, "{compression:?}");
         }
         // The commitment carries what the validator found of the log: its
-        // peaks, the plan's bound among them (ADR-0047 K1e-2).
+        // peaks, the plan's bound among them (ADR-0054 K1e-2).
         let reader = Reader::new(std::io::Cursor::new(log)).unwrap();
         let report = validate(reader, &NoHost, &limits_in(dir.path())).unwrap();
         assert_eq!(dry.peaks, report.peaks);

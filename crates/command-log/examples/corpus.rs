@@ -1,4 +1,4 @@
-//! V2 of ADR-0046: the corpus `tests/fixture/corpus.rs` builds, as JSON lines on
+//! V2 of ADR-0053: the corpus `tests/fixture/corpus.rs` builds, as JSON lines on
 //! stdout, for the independent reference to decide again:
 //!
 //! ```text

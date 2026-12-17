@@ -1,10 +1,10 @@
-//! K2b-7e-2b-2b-1 of ADR-0047 (decision 22): a journal's line holds what its
+//! K2b-7e-2b-2b-1 of ADR-0054 (decision 22): a journal's line holds what its
 //! walk counts and what its record's shape prices, and the journal's writer
 //! holds its buffer alone. A binary of its own: its allocator counts each
 //! thread's bytes.
 
 // The command log's fixture reads its corpus's directory; the lint gate refuses
-// files to the machine, not to its tests (ADR-0047 K1e-3).
+// files to the machine, not to its tests (ADR-0054 K1e-3).
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
 mod fixture;

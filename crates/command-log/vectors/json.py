@@ -1,4 +1,4 @@
-"""An answer's JSON by definition (ADR-0047 decision 15), outside the crate.
+"""An answer's JSON by definition (ADR-0054 decision 15), outside the crate.
 
 Reads, on stdin, one JSON object a line, as crates/command-log/tests/json.rs
 writes them:

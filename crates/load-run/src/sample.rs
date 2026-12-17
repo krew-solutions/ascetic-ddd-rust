@@ -1,4 +1,4 @@
-//! The run's memory, sampled by its journal's writer (ADR-0047 decision 22,
+//! The run's memory, sampled by its journal's writer (ADR-0054 decision 22,
 //! K2b-7e-2b-3e): evidence no fold reads. The process's own, its cgroup's
 //! and the group's whose limit binds, the host's pressure, the shell's live
 //! counts as its loop last stored them, each group read through one buffer
@@ -25,7 +25,7 @@ use crate::clock::{Clock, RealClock};
 pub const BUFFER: usize = 8_192;
 
 /// What a sampler holds on its writer's thread beside the writer: its
-/// buffer, a sample boxed, its paths (ADR-0047 decision 22, K2b-7e-2b-3e) —
+/// buffer, a sample boxed, its paths (ADR-0054 decision 22, K2b-7e-2b-3e) —
 /// priced in the journal's term.
 pub const SAMPLE: u64 = BUFFER as u64 + 4_096 + 2_048;
 
@@ -185,7 +185,7 @@ pub struct Sampler {
     probe: Option<Stated>,
 }
 
-/// The allocator's own figures, as a host's probe reads them (ADR-0047
+/// The allocator's own figures, as a host's probe reads them (ADR-0054
 /// decision 22, K2b-7e-2b-3e): its bytes in use, its bytes free and kept,
 /// its bytes mapped apart, its free chunks where it counts them — the
 /// allocator's word, never the counted heap.
@@ -201,7 +201,7 @@ pub struct Heap {
     pub chunks: Option<u64>,
 }
 
-/// A host's probe of its allocator (ADR-0047 decision 22, K2b-7e-2b-3e):
+/// A host's probe of its allocator (ADR-0054 decision 22, K2b-7e-2b-3e):
 /// load-run forbids `unsafe`, so its host reads its allocator's own figures
 /// — glibc's `mallinfo2`, say. Read on the journal's writer, outside any
 /// runtime, under `catch_unwind` — a panic its group's failure, never the

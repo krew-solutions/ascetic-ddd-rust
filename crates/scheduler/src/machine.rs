@@ -1,4 +1,4 @@
-//! The dependency machine (ADR-0047 decisions 2–8): lines in as they are read,
+//! The dependency machine (ADR-0054 decisions 2–8): lines in as they are read,
 //! sends and answers in as their handlers saw them, and out what to send, when
 //! to wake, how far to read, and each step's end.
 //!
@@ -36,7 +36,7 @@ pub type Line = u64;
 /// command log's, which fills the holes it is spliced into (decision 15).
 pub use ascetic_ddd_command_log::fills::Captured;
 
-/// What the shell saw of an answer beside its judgement (ADR-0047 decision
+/// What the shell saw of an answer beside its judgement (ADR-0054 decision
 /// 15): the status and the problem's code for the journal, the wait its
 /// `Retry-After` asks for before a resend.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,10 +47,10 @@ pub struct Seen {
     pub code: Option<Code>,
     /// Microseconds its `Retry-After` asks for.
     pub after: Option<u64>,
-    /// The frontier's censor at the deadline, not an answer (ADR-0047
+    /// The frontier's censor at the deadline, not an answer (ADR-0054
     /// decision 17): the harness's lateness may excuse only it.
     pub censored: bool,
-    /// A late answer's bracket (ADR-0047 decision 17, journal version 5):
+    /// A late answer's bracket (ADR-0054 decision 17, journal version 5):
     /// the last instant the shell knew it had not come, and its attempt's
     /// deadline. Out of line, as `unsent` is: rare, and every input in flight
     /// would carry its bytes inline (K2b-7e-6b-2b).
@@ -60,7 +60,7 @@ pub struct Seen {
     pub unsent: Option<Box<Unsent>>,
 }
 
-// What an input in flight weighs (ADR-0047 K2b-7e-6b-2b): a queue's slot is
+// What an input in flight weighs (ADR-0054 K2b-7e-6b-2b): a queue's slot is
 // sized by its largest input, and an attempt holds up to three at once — its
 // send, its arrival, its judgement. A field that grows these grows every
 // slot; the facts an answer rarely carries go out of line instead.
@@ -69,13 +69,13 @@ const _: () = assert!(size_of::<Seen>() <= 64);
 const _: () = assert!(size_of::<Found>() <= 32);
 const _: () = assert!(size_of::<Unsent>() <= 88);
 
-/// A never-sent attempt's path to its censor (ADR-0047 decision 19): what
+/// A never-sent attempt's path to its censor (ADR-0054 decision 19): what
 /// tells the stand's refusal from the harness's lateness, read once its
 /// source's thread could tell — never at the censor, made on the machine's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsent {
     /// When it was ready to pass the hand-off — decorated, if its carrier
-    /// decorates (ADR-0047 decision 21, journal version 9); none if it never
+    /// decorates (ADR-0054 decision 21, journal version 9); none if it never
     /// was.
     pub decorated: Option<u64>,
     /// When it was ready to connect — handed off; none if it never was.
@@ -114,7 +114,7 @@ pub struct Found {
     pub absent: u64,
     /// Its attempt's deadline.
     pub deadline: u64,
-    /// When its attempt was handed off, if it was (ADR-0047 decision 21,
+    /// When its attempt was handed off, if it was (ADR-0054 decision 21,
     /// journal version 9): an early reply's attempt has no `Sent`, yet its
     /// bytes reached the system.
     pub handed: Option<u64>,
@@ -122,7 +122,7 @@ pub struct Found {
 
 /// A problem's code as the journal may carry it: the server's text only if it
 /// is a short dotted name, as every host and gateway code is; any other the
-/// journal does not take in. Made by [`Code::of`] alone (ADR-0047 decision
+/// journal does not take in. Made by [`Code::of`] alone (ADR-0054 decision
 /// 22, K2b-7e-2b-2b-3): a name of at most [`CODE`] bytes at its exact
 /// length, whatever a carrier hands the shell.
 ///
@@ -191,22 +191,22 @@ pub enum Input {
         /// The attempt, from 1.
         attempt: u32,
         /// When it was ready to pass the hand-off — decorated, if its carrier
-        /// decorates (ADR-0047 decision 21).
+        /// decorates (ADR-0054 decision 21).
         decorated: u64,
         /// When it was handed off: the hand-off's lateness from the dispatch
-        /// is the harness's (ADR-0047 decision 17).
+        /// is the harness's (ADR-0054 decision 17).
         handed: u64,
         /// When its request was handed to a ready connection: the connect's
         /// lateness from `handed` is the stand's, less `lag`.
         connected: u64,
         /// Microseconds its source's thread kept its send path's wakes
         /// waiting between `handed` and its last byte: the harness's
-        /// (ADR-0047 decision 18).
+        /// (ADR-0054 decision 18).
         lag: u64,
     },
     /// An attempt's answer arrived in time, its judgement to come: its
     /// backstop cancelled, so that a judgement outlasting the deadline and its
-    /// grace is no report missing (ADR-0047 decision 23, K2b-7e-6b-2).
+    /// grace is no report missing (ADR-0054 decision 23, K2b-7e-6b-2).
     Arrived {
         /// The step's line.
         line: Line,
@@ -314,7 +314,7 @@ pub struct Entry {
     pub sent: Option<u64>,
     /// When it ended: the instant of what decided its end — an answer's
     /// arrival, a censor's deadline, a wake's due, a cause's end no earlier
-    /// than its read —, never when the machine took it (ADR-0047 decision
+    /// than its read —, never when the machine took it (ADR-0054 decision
     /// 23's amendment 10; [`Machine`]'s `finish`).
     pub ended: u64,
     /// Attempts dispatched.
@@ -326,7 +326,7 @@ pub struct Entry {
     /// Whether it ended only at the machine's backstop: a harness fault.
     pub fault: bool,
     /// When the wake whose taking ended it was due; none for an end an input
-    /// made, or a skip (ADR-0047 decision 17).
+    /// made, or a skip (ADR-0054 decision 17).
     pub wake: Option<u64>,
 }
 
@@ -345,7 +345,7 @@ pub enum Output {
         /// When its handler gives up on it.
         deadline: u64,
         /// When the wake that dispatched it was due: its lateness to the
-        /// dispatch is the machine's (ADR-0047 decision 17).
+        /// dispatch is the machine's (ADR-0054 decision 17).
         due: u64,
     },
     /// Wake me at this instant.
@@ -363,7 +363,7 @@ pub enum Output {
         after: Vec<Binding>,
         /// An observation's cause's line; its own if it is its own.
         cause: Option<Line>,
-        /// Its action's safety, for the journal (ADR-0047 decision 15).
+        /// Its action's safety, for the journal (ADR-0054 decision 15).
         safety: Safety,
     },
     /// A step's release decided: when it was to start, when it is released,
@@ -423,8 +423,8 @@ pub enum Ignored {
 
 /// What the machine decides, as a number: raised whenever a run's journal
 /// for the same inputs changes, which the differential's journals pin beside
-/// it (ADR-0047 K1e-3). A journal's header names it, so that a verdict is read
-/// against the machine that made it. Revision 5 (ADR-0047 decision 21): a
+/// it (ADR-0054 K1e-3). A journal's header names it, so that a verdict is read
+/// against the machine that made it. Revision 5 (ADR-0054 decision 21): a
 /// poll's grid anchored at its line's planned instant, not its release.
 /// Revision 6 (K2b-7e-6b-1b): a skip never before its own read. Revision 7
 /// (K2b-7e-6b-4, decision 23's amendment 10): an end dated by what decided
@@ -497,7 +497,7 @@ struct Cell {
     /// Its one pending wake.
     wake: Option<u64>,
     /// How it ends if a resend is taken too late to leave: a refusal
-    /// unexpected, an unknown unknown (ADR-0047 decision 16). None for a poll.
+    /// unexpected, an unknown unknown (ADR-0054 decision 16). None for a poll.
     fallback: Option<End>,
 }
 
@@ -940,14 +940,14 @@ impl Machine {
                         self.finish(line, End::Unknown, deadline, Some(t), out);
                     } else if !outstanding {
                         // Taken at `now`, which a real timer leaves past `t`
-                        // (ADR-0047 decision 16): a resend leaves only if
+                        // (ADR-0054 decision 16): a resend leaves only if
                         // before the deadline by more than J, a poll only if
                         // before it; else the step ends as it stands, then.
                         let now = self.now;
                         let jitter = self.header.profile.jitter;
                         let fallback = self.cells.get_mut(&line).and_then(|c| c.fallback.take());
                         // Ended as it stands, dated by what decided it, not
-                        // by when it was taken (ADR-0047 decision 23's
+                        // by when it was taken (ADR-0054 decision 23's
                         // amendment 10): a resend's fallback at its due, the
                         // instant the plan's own clock had it leave; a poll
                         // taken past its deadline at the deadline, an
@@ -1119,7 +1119,7 @@ impl Machine {
         // An answer in time ends an attempt only after its arrival; a censor
         // and a closing report end it from its flight, still outstanding.
         // Else the harness sent a judgement it never said arrived, or a second
-        // end of an attempt already judged (ADR-0047 decision 23, B1).
+        // end of an attempt already judged (ADR-0054 decision 23, B1).
         let report = seen.censored || seen.unsent.is_some();
         let flying = matches!(
             c.phase,
@@ -1239,7 +1239,7 @@ impl Machine {
     /// A step ends: journaled, and its dependents and barriers told.
     /// Ends `line` at `at`; `wake` the due instant of the wake whose taking
     /// ended it, none for an input's end or a skip — never ambient, so the
-    /// cascade of skips it notifies carries none (ADR-0047 decision 17).
+    /// cascade of skips it notifies carries none (ADR-0054 decision 17).
     ///
     /// `at` is the instant of what decided the end (decision 23's amendment
     /// 10): an input's fact — an answer's arrival, a censor's deadline —, a

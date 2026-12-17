@@ -1,4 +1,4 @@
-//! The log's lines, as the machine reads them (ADR-0047 decision 16): a port,
+//! The log's lines, as the machine reads them (ADR-0054 decision 16): a port,
 //! with an adapter in the machine's task for tests and one on a thread of its
 //! own for a run, whose reads block on the file.
 
@@ -15,7 +15,7 @@ use ascetic_ddd_command_log::shape::{Shape, bound};
 use ascetic_ddd_command_log::validate::Peaks;
 use tokio::sync::mpsc;
 
-/// The plan a run admits (ADR-0047 decision 20): its log's header and the
+/// The plan a run admits (ADR-0054 decision 20): its log's header and the
 /// validator's peaks, from one commitment — never a header beside another's
 /// peaks.
 #[derive(Clone, Debug)]
@@ -32,7 +32,7 @@ pub struct Plan {
     reader: Option<Reader>,
 }
 
-/// A replay's reader as [`Replayed::open`] built it (ADR-0047 decision 22,
+/// A replay's reader as [`Replayed::open`] built it (ADR-0054 decision 22,
 /// K2b-7e-2b-2): what it holds by construction, and how many records its
 /// channel holds ahead of the machine — the count admission charges, taken
 /// from what built the channel, never stated beside it.
@@ -72,7 +72,7 @@ impl Reader {
         self.priced(record).bytes().unwrap_or(u64::MAX)
     }
 
-    /// The same by its count (ADR-0047 decision 22, K2b-7e-2b-3d-3a): its
+    /// The same by its count (ADR-0054 decision 22, K2b-7e-2b-3d-3a): its
     /// records ahead and the two beside them, each at the largest record's
     /// bound; its reading, its channel's blocks and its thread beside.
     pub fn priced(&self, record: &Shape) -> ascetic_ddd_scheduler::fits::Priced {

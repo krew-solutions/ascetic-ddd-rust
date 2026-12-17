@@ -1,4 +1,4 @@
-//! K2b-7e-2b-2c-1 of ADR-0047 (decision 22): a source's runtime holds what
+//! K2b-7e-2b-2c-1 of ADR-0054 (decision 22): a source's runtime holds what
 //! `Runtimes::own` states — `RUNTIME`, and its driver's events at `EVENT`
 //! each, as built — its events exactly, its own within 95 % of the stated.
 //! A binary of its own and one test: its allocator counts the whole process,

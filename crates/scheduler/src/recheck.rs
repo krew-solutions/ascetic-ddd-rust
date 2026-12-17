@@ -1,4 +1,4 @@
-//! The fold's recheck of admission's evidence (ADR-0047 decision 22,
+//! The fold's recheck of admission's evidence (ADR-0054 decision 22,
 //! K2b-7e-2b-3d-3b-3): what the journal alone makes a theorem of admission's
 //! own output — the term set and its table, each term's arithmetic, the
 //! library's constants where a cost is one verbatim, the counts terms share,

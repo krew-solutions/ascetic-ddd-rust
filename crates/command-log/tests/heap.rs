@@ -61,7 +61,7 @@ static ALLOCATOR: Counting = Counting;
 /// `devices` managed a millisecond apart, each then telling three facts two
 /// milliseconds apart on a gapless stream, each awaiting the one before; W ten
 /// milliseconds, every call and message timing out in one. The planned rate
-/// is the same at any count, and so is the plan's own bound (ADR-0047 K1e-2):
+/// is the same at any count, and so is the plan's own bound (ADR-0054 K1e-2):
 /// with timeouts of seconds a plan shorter than its chains' horizon holds more
 /// the longer it is, and so does the validator's heap of it — 8 B a step held
 /// past the window or not ended.

@@ -1,4 +1,4 @@
-//! K2b-7e-2 of ADR-0047 (decision 22): the costs the shell and the REST
+//! K2b-7e-2 of ADR-0054 (decision 22): the costs the shell and the REST
 //! carrier state — an idle connection's, an open attempt's, an answer's
 //! while it is read — held two-sided by a counting allocator, under the
 //! virtual clock.
@@ -1260,7 +1260,7 @@ fn late_shell(n: u64, late: Late) -> Vec<usize> {
     })
 }
 
-/// K2b-7e-6b-2d-2 of ADR-0047: an answer found past its deadline costs its
+/// K2b-7e-6b-2d-2 of ADR-0054: an answer found past its deadline costs its
 /// handle, not a live step. Past the censor its step is ended, and the shell
 /// holds the handle — its share and its record, which admission's pool prices
 /// at `Peaks.late` (`Part::ShellAttempts` at `ATTEMPT`, `Part::Records` at the

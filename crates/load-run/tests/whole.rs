@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3d-4a of ADR-0047 (decision 22): the whole-run measurement, a
+//! K2b-7e-2b-3d-4a of ADR-0054 (decision 22): the whole-run measurement, a
 //! row a process. A run made by the real path — its log committed, replayed
 //! through its reader, fitted to the memory its scope's limit allows at its
 //! need, admitted on the runtimes built for it, measured, gated, started on a
@@ -7,7 +7,7 @@
 //! process's resident set beside it. Run by `tests/whole/rows.py`, which
 //! makes each row in scopes of its own and compares it with the terms its
 //! journal's header carries: an ignored test, a measurement, no assertion
-//! on the totals (ADR-0047, K2b-7e-2b-3d-4's decision).
+//! on the totals (ADR-0054, K2b-7e-2b-3d-4's decision).
 
 #[path = "../../command-log/tests/fixture/mod.rs"]
 #[allow(unused_imports, clippy::disallowed_methods, clippy::disallowed_types)]
@@ -405,7 +405,7 @@ fn row() {
         .expect("a scope with a finite memory.max");
     // The plan's own read-ahead, its lags unstated: the row measures the
     // memory the plan's counts price, its reads all at one instant 200 ms
-    // in, not a run's taking lag (ADR-0047 decision 23's amendment 11).
+    // in, not a run's taking lag (ADR-0054 decision 23's amendment 11).
     let read_ahead = plan.header().read_ahead;
     let need = fit::<RealClock, _>(
         plan.clone(),

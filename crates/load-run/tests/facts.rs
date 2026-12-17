@@ -1,4 +1,4 @@
-//! The facts' table against a table by definition (ADR-0047 decision 25,
+//! The facts' table against a table by definition (ADR-0054 decision 25,
 //! K3b): every arm, fact and sweep of random histories decided both ways, the
 //! definition from the whole history, with nothing of the table's structure.
 

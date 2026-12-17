@@ -1,4 +1,4 @@
-//! The clocks' probe (ADR-0047 decision 16): the virtual clock wakes a sleep
+//! The clocks' probe (ADR-0054 decision 16): the virtual clock wakes a sleep
 //! at its exact microsecond and settles an instant only once every task is
 //! idle at it, and says so when it is idle with nothing to wake; the real
 //! clock wakes no sleep early and settles past the instant.

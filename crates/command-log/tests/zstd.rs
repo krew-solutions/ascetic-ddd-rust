@@ -1,4 +1,4 @@
-//! Z1–Z4, E4–E6 of ADR-0046 (decision 15): a compressed log is the same log;
+//! Z1–Z4, E4–E6 of ADR-0053 (decision 15): a compressed log is the same log;
 //! a merge stays within its fan-in and deletes as it goes; a merge that would
 //! not fit, or a spill in memory, is refused before the first line.
 

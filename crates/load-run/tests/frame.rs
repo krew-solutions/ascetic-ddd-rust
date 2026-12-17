@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3a-2 of ADR-0047 (decision 22): what the REST carrier holds of
+//! K2b-7e-2b-3a-2 of ADR-0054 (decision 22): what the REST carrier holds of
 //! an attempt's request beside the shell's share — its copy of the captured
 //! values, its frame, the request built of it before hyper takes it — by its
 //! record's request bytes by class, within what `AttemptCosts` states. A

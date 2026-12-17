@@ -1,4 +1,4 @@
-//! K2b-7e-2b-3d-1 of ADR-0047 (decision 22): admission binds what it prices.
+//! K2b-7e-2b-3d-1 of ADR-0054 (decision 22): admission binds what it prices.
 //! A fit made of the plan, its carrier, its journal and its read-ahead is
 //! the only way to the runtimes and to `admit`, which takes nothing else:
 //! what was fitted runs; every refusal comes at once; a refused fit builds
@@ -165,7 +165,7 @@ fn fitted(
     )
 }
 
-/// Decision 23's amendment 11 (ADR-0047 K2b-7e-6b-5c): the bound's counts
+/// Decision 23's amendment 11 (ADR-0054 K2b-7e-6b-5c): the bound's counts
 /// allow the taking lag the header's read-ahead leaves past the run's — a
 /// read-ahead of L less the lag admitted, a microsecond more refused —; a
 /// read-ahead below the loop's read lag refused, at it admitted; a sum past
@@ -765,7 +765,7 @@ fn each_part_s_count_is_its_enforcer_s() {
     assert_eq!(one(Part::Decorations).0, 7);
 }
 
-/// K2b-7e-6b-2c-3 of ADR-0047: what a plan derives for the late attempts, an
+/// K2b-7e-6b-2c-3 of ADR-0054: what a plan derives for the late attempts, an
 /// answer's keeping and what the held keep, each from its own shape — on a
 /// plan where each is not 0 and the late shape is not the pending one. The
 /// scheduler pins a writer's header by its shape, which masks these numbers,
