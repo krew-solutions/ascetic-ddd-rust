@@ -39,7 +39,7 @@ use ascetic_ddd_load_run::bus::{
 };
 use ascetic_ddd_load_run::carrier::Carrier;
 use ascetic_ddd_load_run::clock::{Clock, Deadline, RealClock};
-use ascetic_ddd_load_run::kafka::{Kafka, Reading};
+use ascetic_ddd_load_run::kafka::{Kafka, Producing, Readers, Reading, Settings};
 use ascetic_ddd_load_run::live::Live;
 use ascetic_ddd_load_run::run::{Ran, Ready, RunEnd, admitted, run};
 use ascetic_ddd_load_run::sink::{Journal, Lines};
@@ -66,9 +66,6 @@ const DELAY: u64 = 5_000;
 
 /// An observation's timeout, µs: a fact's round trip many times over.
 const OBSERVED: u64 = 2_000_000;
-
-/// A publish's delivery timeout, ms: below the channels' least.
-const DELIVERY: u64 = 5_000;
 
 const PARTITIONS: i32 = 3;
 
@@ -100,13 +97,29 @@ fn client() -> ClientConfig {
     c
 }
 
+/// The readers' groups' prefix, this process's: its committed groups found
+/// by it.
+fn prefix() -> String {
+    format!("load-run-k3f-{}-", std::process::id())
+}
+
+/// The broker of the test's settings, a message given up at the published
+/// channel's bound (ADR-0055 decision 6).
 fn kafka() -> Kafka {
     let (brokers, extra) = settings();
-    let extra: Vec<(&str, &str)> = extra
+    let settings = extra
+        .into_iter()
+        .fold(Settings::new(brokers), |s, (k, v)| s.with(k, v));
+    let bound = bus_header()
+        .channels
         .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
-    Kafka::new(&brokers, &extra, DELIVERY).unwrap()
+        .find(|c| c.name.as_str() == "device.lifecycle")
+        .and_then(|c| c.publish)
+        .unwrap();
+    Kafka::new(
+        Producing::new(&settings, Duration::from_micros(bound)).unwrap(),
+        Readers::new(&settings, prefix()).unwrap(),
+    )
 }
 
 /// A test's topics: its publishes' and its facts'.
@@ -184,10 +197,6 @@ impl BusStand for Stand {
             "c" => Ok(self.facts.clone()),
             other => Err(format!("no topic for {other}")),
         }
-    }
-
-    fn observed(&self, _: &Header) -> Vec<String> {
-        vec!["c".to_owned()]
     }
 
     fn frame(
@@ -315,7 +324,6 @@ impl Unit for Published {
                 &publish.step,
                 On::Sent,
             ),
-            10,
             OBSERVED,
         );
         out(publish)?;
@@ -323,8 +331,9 @@ impl Unit for Published {
     }
 }
 
-/// The generated log, validated with no violation.
-fn generated() -> Vec<Record> {
+/// The generated log, validated with no violation, and its plan: its
+/// validator's peaks, the channels it publishes to and observes among them.
+fn generated() -> (Vec<Record>, Plan) {
     let dir = tempfile::tempdir().unwrap();
     let units: Vec<Published> = (1..=GROUPS).map(Published).collect();
     let units: Vec<&dyn Unit> = units.iter().map(|u| u as &dyn Unit).collect();
@@ -352,22 +361,25 @@ fn generated() -> Vec<Record> {
         .map(Result::unwrap)
         .collect();
     assert_eq!(records.len() as u64, 2 * GROUPS);
-    records
+    (
+        records,
+        Plan::assumed(Arc::new(bus_header()), checked.peaks),
+    )
 }
 
 /// `records` run through the library's `Kafka` from one `Live` source, the
 /// carrier's gates passed first — the producer made ready, the reader
 /// positioned.
-fn ran(records: &[Record], topics: &Topics) -> Ran<Vec<Line>> {
+fn ran(records: &[Record], plan: &Plan, topics: &Topics) -> Ran<Vec<Line>> {
     let live = Live::start(1, 1_024).unwrap();
-    let header = Arc::new(bus_header());
+    let header = plan.header().clone();
     let stand = Stand {
         published: topics.published.clone(),
         facts: topics.facts.clone(),
     };
     let carrier = Arc::new(
         BusCarrier::<RealClock, _, _>::new(
-            header.clone(),
+            plan,
             stand,
             kafka(),
             Config::new(RunSecret::new([7; 32])),
@@ -393,7 +405,7 @@ fn ran(records: &[Record], topics: &Topics) -> Ran<Vec<Line>> {
         }
         assert_eq!(passed, ["bus.producing", "bus.positioned"]);
         let admitted = admitted(
-            Plan::assumed(header.clone(), Default::default()),
+            plan.clone(),
             header.read_ahead,
             carrier.clone(),
             live.runtimes(),
@@ -449,7 +461,7 @@ fn row(r: &Report, action: Action) -> Row {
 /// broker lists of this process's readers, its committed offsets none.
 fn nothing_committed(topics: &Topics) {
     let probe: BaseConsumer = client().create().unwrap();
-    let ours = format!("load-run-{}-", std::process::id());
+    let ours = prefix();
     let groups = probe
         .fetch_group_list(None, Duration::from_secs(10))
         .unwrap();
@@ -480,11 +492,11 @@ fn nothing_committed(topics: &Topics) {
 #[test]
 #[ignore = "requires Kafka at ASCETIC_DDD_TEST_KAFKA_BROKERS"]
 fn an_echoed_fact_ends_its_observation() {
-    let records = generated();
+    let (records, plan) = generated();
     let topics = Topics::make("echoed");
     for delay in [0, DELAY] {
         let echo = Echo::start(&topics, delay);
-        let ran = ran(&records, &topics);
+        let ran = ran(&records, &plan, &topics);
         drop(echo);
         assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
         let r = report_of(&ran);
@@ -516,9 +528,9 @@ fn an_echoed_fact_ends_its_observation() {
 #[test]
 #[ignore = "requires Kafka at ASCETIC_DDD_TEST_KAFKA_BROKERS"]
 fn with_no_echo_every_observation_is_unknown() {
-    let records = generated();
+    let (records, plan) = generated();
     let topics = Topics::make("silent");
-    let ran = ran(&records, &topics);
+    let ran = ran(&records, &plan, &topics);
     assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
     let r = report_of(&ran);
     eprintln!("no echo:\n{r}");

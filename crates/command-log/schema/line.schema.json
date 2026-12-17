@@ -82,7 +82,7 @@
       "type": "object",
       "properties": {
         "format": {
-          "const": 4
+          "const": 5
         },
         "algorithm": {
           "type": "string"
@@ -677,9 +677,6 @@
             "$ref": "#/$defs/predicate"
           }
         },
-        "every": {
-          "$ref": "#/$defs/u64"
-        },
         "timeout": {
           "$ref": "#/$defs/u64"
         }
@@ -688,7 +685,6 @@
         "cause",
         "probe",
         "until",
-        "every",
         "timeout"
       ],
       "additionalProperties": false
@@ -699,7 +695,7 @@
           "type": "object",
           "properties": {
             "rest": {
-              "$ref": "#/$defs/rest"
+              "$ref": "#/$defs/poll"
             }
           },
           "required": [
@@ -737,6 +733,22 @@
           "additionalProperties": false
         }
       ]
+    },
+    "poll": {
+      "type": "object",
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/rest"
+        },
+        "every": {
+          "$ref": "#/$defs/u64"
+        }
+      },
+      "required": [
+        "call",
+        "every"
+      ],
+      "additionalProperties": false
     },
     "host_call": {
       "type": "object",
@@ -1357,13 +1369,20 @@
         "name": {
           "type": "string"
         },
-        "timeout": {
-          "$ref": "#/$defs/u64"
+        "publish": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/u64"
+            }
+          ]
         }
       },
       "required": [
         "name",
-        "timeout"
+        "publish"
       ],
       "additionalProperties": false
     },

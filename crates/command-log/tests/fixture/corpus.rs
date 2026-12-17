@@ -209,11 +209,7 @@ fn base(k: &Key) -> Vec<Record> {
             };
             *n += 1;
             at += 1;
-            records.push(observe(
-                after(step(watch, at), &cause, On::Sent),
-                300,
-                1_500,
-            ));
+            records.push(observe(after(step(watch, at), &cause, On::Sent), 1_500));
         }
     }
     // The barrier counts the managed of index 0 to 2 per occurrence 0: count them.
@@ -236,7 +232,7 @@ fn call_of(r: &mut Record) -> Option<&mut ascetic_ddd_command_log::record::Rest>
     match &mut r.action {
         Action::Rest(rest) => Some(rest),
         Action::Observe(o) => match &mut o.probe {
-            ascetic_ddd_command_log::record::Probe::Rest(rest) => Some(rest),
+            ascetic_ddd_command_log::record::Probe::Rest(poll) => Some(&mut poll.call),
             _ => None,
         },
         _ => None,
@@ -588,14 +584,32 @@ fn mutant(records: &[Record], which: &str, k: &Key) -> Option<Vec<Record>> {
             }
         }
         "every-halved" => {
-            let watched: Vec<usize> = all
+            // A REST probe's alone: a probe of the bus polls nothing.
+            let polled: Vec<usize> = all
                 .iter()
                 .copied()
-                .filter(|&i| matches!(&m[i].action, Action::Observe(_)))
+                .filter(|&i| {
+                    matches!(&m[i].action, Action::Observe(o) if matches!(o.probe, Probe::Rest(_)))
+                })
                 .collect();
-            let i = pick("i", &watched)?;
-            if let Action::Observe(o) = &mut m[i].action {
-                o.every /= 2;
+            let i = pick("i", &polled)?;
+            if let Action::Observe(o) = &mut m[i].action
+                && let Probe::Rest(poll) = &mut o.probe
+            {
+                poll.every /= 2;
+            }
+        }
+        "publish-on-observed" => {
+            // A message sent to a channel only observed (ADR-0055 decision 2).
+            let i = pick(
+                "i",
+                &all.iter()
+                    .copied()
+                    .filter(|&i| matches!(&m[i].action, Action::Bus(_)))
+                    .collect::<Vec<_>>(),
+            )?;
+            if let Action::Bus(b) = &mut m[i].action {
+                b.channel = "c".into();
             }
         }
         "key-time" => {
@@ -779,6 +793,7 @@ pub fn logs() -> Vec<(String, Vec<Record>)> {
         "sent-measure",
         "source-past",
         "every-halved",
+        "publish-on-observed",
         "key-time",
         "names-dropped",
         "queried",
@@ -853,7 +868,7 @@ pub fn short_header() -> Header {
         o.timeout = 600;
     }
     for c in &mut h.channels {
-        c.timeout = 600;
+        c.publish = c.publish.map(|_| 600);
     }
     for c in &mut h.calls {
         c.timeout = 600;
@@ -900,7 +915,7 @@ pub fn lines() -> Vec<String> {
                 "barrier_bytes": p.barrier_bytes,
                 "record": p.record.counts(),
             });
-            let peaks = [
+            let peaks = serde_json::json!([
                 p.completions,
                 p.captures,
                 p.polls,
@@ -908,7 +923,9 @@ pub fn lines() -> Vec<String> {
                 p.pending,
                 p.horizon,
                 p.barriers,
-            ];
+                p.published,
+                p.observed,
+            ]);
             let line = serde_json::json!({
                 "name": name, "log": log, "verdict": verdict, "peaks": peaks, "bounds": bounds,
                 "shapes": shapes, "byte_peaks": byte_peaks,

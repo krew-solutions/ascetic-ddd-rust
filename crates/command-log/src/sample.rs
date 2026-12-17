@@ -143,10 +143,16 @@ pub fn header() -> Header {
                 ),
             ],
         }],
-        channels: vec![Channel {
-            name: "device.facts".to_owned(),
-            timeout: 30_000_000,
-        }],
+        channels: vec![
+            Channel {
+                name: "device.facts".to_owned(),
+                publish: None,
+            },
+            Channel {
+                name: "device.lifecycle".to_owned(),
+                publish: Some(30_000_000),
+            },
+        ],
         calls: vec![Call {
             name: "onboardTenant".to_owned(),
             timeout: 60_000_000,
@@ -326,7 +332,8 @@ pub fn records() -> Vec<Record> {
             }],
             action: Action::Observe(Observe {
                 cause: step(device.clone(), "managed", 0),
-                probe: Probe::Rest(Rest {
+                probe: Probe::Rest(Poll {
+                    call: Rest {
                     op: "getDeviceEffectiveBundle".to_owned(),
                     caller: None,
                     source: 0,
@@ -345,6 +352,8 @@ pub fn records() -> Vec<Record> {
                         }),
                     )],
                     body: None,
+                    },
+                    every: 5_000_000,
                 }),
                 until: vec![
                     Predicate {
@@ -360,7 +369,6 @@ pub fn records() -> Vec<Record> {
                         test: Test::Exists,
                     },
                 ],
-                every: 5_000_000,
                 timeout: 300_000_000,
             }),
             expect: vec![
@@ -398,7 +406,6 @@ pub fn records() -> Vec<Record> {
                     event: "device.facts_reported".to_owned(),
                 },
                 until: vec![],
-                every: 0,
                 timeout: 1,
             }),
             expect: vec![Outcome::Observed],

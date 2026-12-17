@@ -34,8 +34,8 @@ The rules (ADR-0053 decisions 5, 7, 9):
   `id` of a kind it does not capture.
 - operation: a REST call (the action's, an observation's probe) of an operation
   not in the table, or with path values other than its parameters, or from a
-  source past the profile's (ADR-0054 decision 18); an observation polling
-  every 0.
+  source past the profile's (ADR-0054 decision 18); a REST probe polling every
+  0 (a probe of the bus polls nothing: ADR-0055 decision 1).
 - deviation: a line's declared deviation exempts it from that rule; one naming
   no rule, or a rule the line keeps, is itself a violation. A `key`, `order`,
   `duplicate`, `edge`, `producer` or `deviation` violation is never exempt,
@@ -50,9 +50,11 @@ The rules (ADR-0053 decisions 5, 7, 9):
   no caller or not exactly one name of the kind, a source past the profile's.
 - header (deadlines): an operation whose timeout is 0 or not below the
   profile's route timeout by more than its jitter; a channel or a host call
-  named twice, or with a timeout of 0.
+  named twice; a host call with a timeout of 0, a channel with a publish bound
+  of 0 (none is a channel only observed: ADR-0055 decision 2).
 - operation (tables): a bus message, or an observation of the bus, on a channel
-  not in the channels table; a host call not in the calls table.
+  not in the channels table; a bus message on a channel with no publish bound;
+  a host call not in the calls table.
 - feasible: a line planned before the latest earlier step a dependency binds
   (within reach, planned before it) plus its think; or before the latest
   earlier member of a barrier it awaits plus its think; or before its think
@@ -283,7 +285,8 @@ def offered_load(header, steps, raw):
             rest, times = action["rest"], [clamp]
         elif "observe" in action and "rest" in action["observe"]["probe"]:
             o = action["observe"]
-            rest, every, timeout = o["probe"]["rest"], int(o["every"]), int(o["timeout"])
+            poll = o["probe"]["rest"]
+            rest, every, timeout = poll["call"], int(poll["every"]), int(o["timeout"])
             last = timeout // every if every > 0 and timeout // every < MAX_POLLS else 0
             times = [clamp + k * every for k in range(last + 1)]
         else:
@@ -360,9 +363,14 @@ def verdict(text, clock="cursor"):
             found.add((1, "header"))
     for table in ("channels", "calls"):
         names = [t["name"] for t in header[table]]
-        if len(names) != len(set(names)) or any(int(t["timeout"]) == 0 for t in header[table]):
+        if len(names) != len(set(names)):
             found.add((1, "header"))
+    if any(int(t["timeout"]) == 0 for t in header["calls"]):
+        found.add((1, "header"))
+    if any(c["publish"] is not None and int(c["publish"]) == 0 for c in header["channels"]):
+        found.add((1, "header"))
     channels = {c["name"] for c in header["channels"]}
+    unbounded = {c["name"] for c in header["channels"] if c["publish"] is None}
     calls_table = {c["name"] for c in header["calls"]}
     raw = {}
     for i, r in enumerate(steps):
@@ -499,6 +507,8 @@ def verdict(text, clock="cursor"):
                 v.add("sent")
         if "bus" in r["action"] and r["action"]["bus"]["channel"] not in channels:
             v.add("operation")
+        if "bus" in r["action"] and r["action"]["bus"]["channel"] in unbounded:
+            v.add("operation")
         if o is not None and "bus" in o["probe"] and o["probe"]["bus"]["channel"] not in channels:
             v.add("operation")
         if "host" in r["action"] and r["action"]["host"]["op"] not in calls_table:
@@ -507,10 +517,11 @@ def verdict(text, clock="cursor"):
         calls = [action["rest"]] if "rest" in action else []
         if "observe" in action:
             if "rest" in action["observe"]["probe"]:
-                calls.append(action["observe"]["probe"]["rest"])
-            every = int(action["observe"]["every"])
-            if every == 0 or int(action["observe"]["timeout"]) // every >= MAX_POLLS:
-                v.add("operation")
+                poll = action["observe"]["probe"]["rest"]
+                calls.append(poll["call"])
+                every = int(poll["every"])
+                if every == 0 or int(action["observe"]["timeout"]) // every >= MAX_POLLS:
+                    v.add("operation")
         subject_of = json.dumps(r["step"]["subject"], sort_keys=True)
         for c in calls:
             if int(c["source"]) >= int(profile["sources"]):
@@ -630,10 +641,31 @@ def peaks(text):
         captures = max(captures, sum(1 for e in writer.values() if live(e)))
     for r in steps:
         o = r["action"].get("observe")
-        if o is not None:
-            every, timeout = int(o["every"]), int(o["timeout"])
+        if o is not None and "rest" in o["probe"]:
+            every, timeout = int(o["probe"]["rest"]["every"]), int(o["timeout"])
             polls += timeout // every + 1 if every > 0 and timeout // every < MAX_POLLS else 1
     return [completions, captures, polls]
+
+
+def channels(text):
+    """The channels the steps publish to and those their observations probe, as
+    places in the header's table, ascending (ADR-0055 decision 3); a name
+    outside the table is in neither."""
+    lines = text.split("\n")[:-1]
+    header = json.loads(lines[0])["header"]
+    steps = [json.loads(line)["step"] for line in lines[1:-1]]
+    place = {}
+    for i, c in enumerate(header["channels"]):
+        place.setdefault(c["name"], i)
+    published, observed = set(), set()
+    for r in steps:
+        a = r["action"]
+        if "bus" in a and a["bus"]["channel"] in place:
+            published.add(place[a["bus"]["channel"]])
+        probe = a.get("observe", {}).get("probe", {})
+        if "bus" in probe and probe["bus"]["channel"] in place:
+            observed.add(place[probe["bus"]["channel"]])
+    return [sorted(published), sorted(observed)]
 
 
 # What the corpus reaches of the bound's terms (ADR-0054 K1e-2): reads at which a
@@ -663,7 +695,8 @@ def bound(text, seen, out=None):
     for kind, table, name in (("rest", "operations", "name"), ("bus", "channels", "name"), ("host", "calls", "name")):
         tables[kind] = {}
         for t in header[table]:
-            tables[kind].setdefault(t[name], int(t["timeout"]))
+            bound = t["publish"] if kind == "bus" else t["timeout"]
+            tables[kind].setdefault(t[name], int(bound) if bound is not None else 0)
 
     def timeout(r):
         a = r["action"]
@@ -771,7 +804,8 @@ def request_counts(r):
     its target's literal bytes — path values, the query's names and values —
     and holes, its headers' likewise, its body's bytes and holes; none, zero."""
     a = r["action"]
-    rest = a["rest"] if "rest" in a else a.get("observe", {}).get("probe", {}).get("rest")
+    poll = a.get("observe", {}).get("probe", {}).get("rest")
+    rest = a["rest"] if "rest" in a else (poll["call"] if poll else None)
     if rest is None:
         return (0,) * 6
     utf8 = lambda t: len(t.encode())
@@ -803,7 +837,7 @@ def socket(r):
         return int(a["rest"]["source"])
     probe = a.get("observe", {}).get("probe", {})
     if "rest" in probe:
-        return int(probe["rest"]["source"])
+        return int(probe["rest"]["call"]["source"])
     return -1
 
 
@@ -900,7 +934,7 @@ def main():
         if mine != theirs:
             raise SystemExit(f"{entry['name']}: the reference finds {mine}, the validator {theirs}")
         per_line, folds = bound(entry["log"], seen)
-        held = peaks(entry["log"]) + folds
+        held = peaks(entry["log"]) + folds + channels(entry["log"])
         if held != entry["peaks"]:
             raise SystemExit(f"{entry['name']}: the reference's peaks are {held}, the validator's {entry['peaks']}")
         if per_line != entry["bounds"]:

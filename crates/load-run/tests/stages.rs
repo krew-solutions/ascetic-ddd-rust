@@ -282,6 +282,25 @@ fn the_stand_s_gates_in_turn() {
     assert!(gated(vec![], 1_000).unwrap().is_empty());
 }
 
+/// A gate's name or refusal code the journal would not take in — no dotted
+/// name, past its length — is refused as the stand's, `stand.code`, before
+/// it is journaled as no code (ADR-0055 decision 9); a gate past the first
+/// that does is never asked.
+#[test]
+fn a_gate_s_name_or_code_outside_the_grammar_is_refused() {
+    let long = format!("stand.{}", "a".repeat(64));
+    for name in ["Stand.G0", "stand", "stand.t0.Absent", long.as_str()] {
+        let passed = gated(vec![(0, pass(name)), (0, pass("never.asked"))], 1_000);
+        let refused = passed.unwrap_err();
+        assert_eq!(refused.gate, "stand.code", "{name}");
+        assert!(refused.why.contains(name), "{name}: {}", refused.why);
+        let refusal = gated(vec![(0, refuse(name, "its words"))], 1_000).unwrap_err();
+        assert_eq!(refusal.gate, "stand.code", "{name}");
+    }
+    let passed = gated(vec![(0, pass("bus.positioned.c0.p0.leaderless"))], 1_000).unwrap();
+    assert_eq!(passed.len(), 1);
+}
+
 /// A gate's refusal journaled: the header with no T0, its fault the only line
 /// at 0, the trailer — void by its fault, its reason nowhere in it.
 #[test]

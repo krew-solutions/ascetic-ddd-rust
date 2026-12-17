@@ -61,16 +61,19 @@ pub struct Header {
     pub calls: Vec<Call>,
 }
 
-/// A bus channel a log publishes to or observes, and how long a send to it
-/// may take before the scheduler censors it (ADR-0054 decision 7).
+/// A bus channel a log publishes to or observes (ADR-0054 decision 7;
+/// ADR-0055 decision 2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Channel {
     /// Its name, as steps refer to it.
     pub name: Name,
-    /// Microseconds a send may take: the producer's delivery timeout at most.
-    #[serde(with = "u64s")]
-    pub timeout: u64,
+    /// Microseconds a publish to it may take before the scheduler censors
+    /// it; none for a channel only observed, which no step may publish to
+    /// (ADR-0055 decision 2). The producer's delivery timeout is this bound,
+    /// one for every channel a plan publishes to (ADR-0055 decision 6).
+    #[serde(with = "crate::wire::u64s_option")]
+    pub publish: Option<u64>,
 }
 
 /// A call of the stand's own that steps make (ADR-0054 decision 13).
@@ -460,9 +463,6 @@ pub struct Observe {
     /// can come and go again is outside it. Empty for a probe of the bus,
     /// whose key decides (ADR-0054 decision 25).
     pub until: Vec<Predicate>,
-    /// Microseconds between probes, for a polled probe.
-    #[serde(with = "u64s")]
-    pub every: u64,
     /// Microseconds from the cause's intended start.
     #[serde(with = "u64s")]
     pub timeout: u64,
@@ -473,7 +473,7 @@ pub struct Observe {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Probe {
     /// A REST call, polled.
-    Rest(Rest),
+    Rest(Poll),
     /// An event on the bus, matched by key and type: the first fact of the
     /// key ends the observation (ADR-0054 decision 25).
     Bus {
@@ -487,6 +487,19 @@ pub enum Probe {
         /// The event's type.
         event: Name,
     },
+}
+
+/// A REST call polled until the observation's predicates hold, or until its
+/// timeout (ADR-0055 decision 1): only a polled probe has an interval, a probe
+/// of the bus being answered by the fact it waits for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Poll {
+    /// The call.
+    pub call: Rest,
+    /// Microseconds between its polls.
+    #[serde(with = "u64s")]
+    pub every: u64,
 }
 
 /// A call of the stand's own.

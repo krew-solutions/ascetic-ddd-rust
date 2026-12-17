@@ -272,7 +272,9 @@ over loopback against a stub, its journal folded into the report.
   and the library's `Broker`; `BusCarrier` — a publish one attempt, never
   resent; an observation armed under its cause's key, ended by its fact; its
   gates after the stand's, the producer made ready (`bus.producing`), the
-  reader positioned (`bus.positioned`).
+  reader positioned (`bus.positioned`) — each on the channels the plan's
+  validator derived, the carrier made of the plan (ADR-0055 decisions 3 and
+  7), a step outside them the harness's (`bus.channel`).
 - `clock` — the one clock: a real one from T0, its sleeps a timed wait on a
   thread of its own; a virtual one (feature `testing`) moved only when every
   task is idle.
@@ -282,10 +284,15 @@ over loopback against a stub, its journal folded into the report.
   and `admit` before it.
 - `stages` — before T0: the judging measured, the stand's gates, the
   journal's header.
-- `kafka` (feature `kafka`) — the library's broker over Kafka: a producer as
-  the ones a plan stands for, not idempotent, that lingers not, made ready
-  before T0 — every topic's leaders known, their connections up —; a reader
-  of its own thread assigned at its topics' ends before T0, its group
+- `kafka` (feature `kafka`) — the library's broker over Kafka, each client
+  made of its role's `Settings` — the host's brokers and keys, a key the
+  library owns refused, each property known by what librdkafka makes of it
+  (ADR-0055 decision 4): a producer as the ones a plan stands for, not
+  idempotent, that lingers not, its delivery timeout the published channels'
+  bound (decision 6), made ready before T0 on the channels the plan publishes
+  — every topic's leaders known, their connections up —; a reader of its own
+  thread on the channels the plan observes alone, its group under the host's
+  prefix proven before T0 (decision 5), assigned at its topics' ends,
   committing nothing; both tried until the gate's deadline (ADR-0054 decision
   25, K3h).
 - `memory`, `sample` — what a run holds, priced before T0 and sampled while

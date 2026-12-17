@@ -14,10 +14,12 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use ascetic_ddd_command_log::disk::LocalDisk;
-use ascetic_ddd_command_log::live::{Commitment, DECODER, commit_file, replay, replay_priced};
+use ascetic_ddd_command_log::live::{
+    Commitment, DECODER, commit_file, reading, replay, replay_priced,
+};
 use ascetic_ddd_command_log::log::WINDOW_LOG;
 use ascetic_ddd_command_log::record::{
-    Action, ClientRetry, Codec, Header, HostCall, Operation, Payload, Record, Safety,
+    Action, ClientRetry, Codec, Header, HostCall, On, Operation, Payload, Record, Safety,
 };
 use ascetic_ddd_command_log::shape::bound;
 use ascetic_ddd_command_log::validate::NoHost;
@@ -208,6 +210,51 @@ fn a_replay_holds_what_its_reading_states() {
             }
         );
     }
+}
+
+/// A bus log's channel sets go through its commitment (ADR-0055 decision 3):
+/// committed, read back as its validator derived them — the published
+/// channel's place and the observed one's —; and the commitment's clone, as
+/// its verifier keeps it, holds exactly what its reading states, the sets
+/// among it.
+#[test]
+fn a_commitment_carries_its_channel_sets_and_its_clone_holds_what_is_stated() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("bus.jsonl");
+    let cause = message(step(id("device", 1, "fact", 0), 1_000), "lifecycle", 1);
+    let watch = observe(
+        after(
+            step(id("device", 1, "observed", 0), 1_001),
+            &cause.step,
+            On::Sent,
+        ),
+        50_000,
+    );
+    write_file(&log, header(), vec![cause, watch], Compression::None).unwrap();
+    let path = dir.path().join("bus.commitment");
+    let report = commit_file(
+        &log,
+        &NoHost,
+        &limits_in(dir.path()),
+        "build",
+        CHUNK_LINES,
+        &path,
+        &LocalDisk,
+    )
+    .unwrap();
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    let commitment = Commitment::read(&path).unwrap();
+    assert_eq!(
+        (&commitment.peaks.published, &commitment.peaks.observed),
+        (&vec![1], &vec![0])
+    );
+    assert_eq!(commitment.peaks, report.peaks);
+    let stated = reading(&commitment, &header(), false).commitment;
+    let base = now();
+    let clone = commitment.clone();
+    let held = held_past(base);
+    drop(clone);
+    assert_eq!(held, stated);
 }
 
 /// A header far longer than a chunk: read at its peak within what the

@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use ascetic_ddd_command_log::LogError;
 use ascetic_ddd_command_log::record::{
-    Action, Dep, Header, Hole, Name, On, Probe, Record, Safety, Subject,
+    Action, Dep, Header, Hole, Name, Observe, On, Probe, Record, Safety, Subject,
 };
 use ascetic_ddd_command_log::validate::holes;
 use ascetic_ddd_command_log::window::{Window, digest};
@@ -1138,7 +1138,10 @@ impl Machine {
         }
         // A poll's interval, if it is one: an observation probing by REST.
         let every = match c.record.as_ref().map(|r| &r.action) {
-            Some(Action::Observe(o)) if matches!(o.probe, Probe::Rest(_)) => Some(o.every.max(1)),
+            Some(Action::Observe(Observe {
+                probe: Probe::Rest(poll),
+                ..
+            })) => Some(poll.every.max(1)),
             _ => None,
         };
         let poll = every.is_some();

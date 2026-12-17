@@ -47,7 +47,8 @@ pub fn timeout(header: &Header, action: &Action) -> u64 {
             .channels
             .iter()
             .find(|c| c.name == b.channel)
-            .map_or(0, |c| c.timeout),
+            .and_then(|c| c.publish)
+            .unwrap_or(0),
         Action::Host(call) => header
             .calls
             .iter()
@@ -101,7 +102,7 @@ pub fn socket(r: &Record) -> Option<u32> {
     match &r.action {
         Action::Rest(rest) => Some(rest.source),
         Action::Observe(o) => match &o.probe {
-            crate::record::Probe::Rest(rest) => Some(rest.source),
+            crate::record::Probe::Rest(poll) => Some(poll.call.source),
             crate::record::Probe::Bus { .. } => None,
         },
         Action::Bus(_) | Action::Host(_) => None,

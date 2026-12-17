@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::record::{
     Action, Bus, By, Call, Caller, Capture, Channel, ClientRetry, Dep, Deviation, Field, Header,
-    Hole, HostCall, Law, Limit, Measure, Observe, Of, Operation, Outcome, Payload, Place,
+    Hole, HostCall, Law, Limit, Measure, Observe, Of, Operation, Outcome, Payload, Place, Poll,
     Predicate, Probe, Profile, Record, Rest, Source, Span, StepId, StreamPosition, Subject, Test,
     Value,
 };
@@ -632,12 +632,11 @@ impl Walk {
             cause,
             probe,
             until,
-            every: _,
             timeout: _,
         } = o;
         self.step(cause);
         match probe {
-            Probe::Rest(rest) => self.rest(rest),
+            Probe::Rest(Poll { call, every: _ }) => self.rest(call),
             Probe::Bus {
                 channel,
                 key,
@@ -829,7 +828,7 @@ pub fn header(h: &Header) -> u64 {
         n.operation(o);
     }
     n.seq::<Channel>(channels.len());
-    for Channel { name, timeout: _ } in channels {
+    for Channel { name, publish: _ } in channels {
         n.strings([name]);
     }
     n.seq::<Call>(calls.len());

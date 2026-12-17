@@ -341,7 +341,7 @@ fn operation() {
     // A path of another arity cannot be built (ADR-0054 decision 15).
     twins(Rule::Frame, &[call("read", one())], &[call("read", vec![])]);
     twins(Rule::Frame, &[call("list", vec![])], &[call("list", one())]);
-    let o = |every| observe(step(id("group", 1, "seen", 0), 10), every, 100);
+    let o = |every| polling(1, 0, 10, every, 100);
     twins(Rule::Operation, &[o(10)], &[o(0)]);
 }
 
@@ -433,6 +433,40 @@ fn required() {
     );
 }
 
+/// The channels a run readies and positions on (ADR-0055 decisions 1 and 3):
+/// those published to and those observed, apart, as places in the header's
+/// table; a probe of the bus polls nothing.
+#[test]
+fn channels() {
+    let sent = message(step(id("device", 1, "fact", 0), 10), "lifecycle", 1);
+    let watch = observe(
+        after(step(id("device", 1, "seen", 0), 11), &sent.step, On::Sent),
+        100,
+    );
+    let report = run(&[sent.clone(), watch]);
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    // `c` is the table's first, `device.lifecycle` its second.
+    assert_eq!(report.peaks.published, vec![1]);
+    assert_eq!(report.peaks.observed, vec![0]);
+    assert_eq!(report.peaks.polls, 0);
+    // Published alone: nothing observed; a name outside the table in neither.
+    let report = run(std::slice::from_ref(&sent));
+    assert_eq!(
+        (report.peaks.published, report.peaks.observed),
+        (vec![1], vec![])
+    );
+    let mut unlisted = sent;
+    if let Action::Bus(b) = &mut unlisted.action {
+        b.channel = "unlisted".into();
+    }
+    let report = run(&[unlisted]);
+    assert_eq!(pairs(&report), vec![(2, Rule::Operation)]);
+    assert_eq!(
+        (report.peaks.published, report.peaks.observed),
+        (vec![], vec![])
+    );
+}
+
 /// The peaks a run must hold: completions within W, live captures, polls.
 #[test]
 fn peaks() {
@@ -440,7 +474,7 @@ fn peaks() {
     let records = [
         w0.clone(),
         step(id("group", 1, "created", 0), 11),
-        observe(step(id("group", 2, "seen", 0), 12), 10, 95),
+        polling(2, 0, 12, 10, 95),
         step(id("device", 1, "seen", 0), 10 + W + 1),
     ];
     let report = run(&records);
@@ -950,6 +984,10 @@ fn the_rules_meaning_is_pinned_to_its_revision() {
             17,
             "21659d8d692b6162768e4f432dc9421791398d1b1b4953ede5b56efe99e5f4d4",
         ),
+        (
+            18,
+            "fb252934ecf5fcdc0559a14837b9c85d0c293f3836668a1ca2b5ae14ae5c57cf",
+        ),
     ];
     let mut digest = Sha256::new();
     for line in fixture::corpus::lines() {
@@ -1282,7 +1320,7 @@ fn cause_fact_and_arm() {
             Some(on) => after(r, &a, on),
             None => r,
         };
-        let mut r = observe(r, 10, 100);
+        let mut r = observe(r, 100);
         if let Action::Observe(o) = &mut r.action {
             o.cause = a.clone();
             o.probe = Probe::Bus {
@@ -1363,7 +1401,7 @@ fn cause_fact_and_arm() {
     twins(Rule::Fact, &[cause(), clean()], &[cause(), capturing]);
     // Its own cause: no dependency, no arming rule, its key still its own.
     let mut own = step(b.clone(), 30);
-    own = observe(own, 10, 100);
+    own = observe(own, 100);
     assert!(run(&[own]).violations.is_empty());
     // Armed at once: the cause awaited sent, no think, one microsecond after it.
     twins(
@@ -1397,7 +1435,7 @@ fn sent() {
         &[step(a.clone(), 10), expecting(On::Settled)],
         &[step(a.clone(), 10), expecting(On::Sent)],
     );
-    let polled = observe(after(step(b.clone(), 11), &a, On::Sent), 10, 100);
+    let polled = observe(after(step(b.clone(), 11), &a, On::Sent), 100);
     let report = run(&[
         step(a.clone(), 10),
         Record {
@@ -1458,7 +1496,8 @@ fn the_profile_names_what_the_shell_reads_and_sends_by() {
 }
 
 /// Deadlines: an operation's below the route timeout by more than the
-/// jitter; channels and host calls in their tables, with a timeout.
+/// jitter; channels and host calls in their tables, a host call with a
+/// timeout, a channel with a publish bound or none (ADR-0055 decision 2).
 #[test]
 fn deadlines_and_tables() {
     let mut h = header();
@@ -1470,9 +1509,27 @@ fn deadlines_and_tables() {
     let report = run_with(h, &[step(id("device", 1, "seen", 0), 10)], &NoHost, 1_000);
     assert!(report.violations.is_empty(), "{:?}", report.violations);
     let mut h = header();
-    h.channels[0].timeout = 0;
+    h.channels[1].publish = Some(0);
     let report = run_with(h, &[], &NoHost, 1_000);
     assert_eq!(pairs(&report), vec![(1, Rule::Header)]);
+    // A channel with no publish bound is one only observed: none may publish
+    // to it, and an observation may probe it.
+    assert_eq!(header().channels[0].publish, None);
+    let sent = message(step(id("device", 1, "fact", 0), 10), "lifecycle", 1);
+    let watch = observe(
+        after(step(id("device", 1, "seen", 0), 11), &sent.step, On::Sent),
+        100,
+    );
+    let report = run(&[sent.clone(), watch.clone()]);
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    let mut to_observed = sent;
+    if let Action::Bus(b) = &mut to_observed.action {
+        b.channel = "c".into();
+    }
+    assert_eq!(
+        pairs(&run(&[to_observed, watch])),
+        vec![(2, Rule::Operation)]
+    );
     let unknown = Record {
         action: Action::Host(ascetic_ddd_command_log::record::HostCall {
             op: "unlisted".into(),
@@ -1589,9 +1646,9 @@ fn frame() {
     // A poll's request too.
     let mut poll = polling(1, 0, 10, 10, 100);
     if let Action::Observe(o) = &mut poll.action
-        && let Probe::Rest(r) = &mut o.probe
+        && let Probe::Rest(p) = &mut o.probe
     {
-        r.path.clear();
+        p.call.path.clear();
     }
     assert_eq!(rules(&run(&[poll])), vec![Rule::Frame]);
     // Frames are not deviable.
@@ -1898,9 +1955,9 @@ fn a_call_from_a_source_past_the_profile_s_breaks_operation() {
     assert!(pairs(&run(&[within])).is_empty());
     let mut polling = polling(1, 0, 10, 1_000, 5_000);
     if let Action::Observe(o) = &mut polling.action
-        && let ascetic_ddd_command_log::record::Probe::Rest(r) = &mut o.probe
+        && let ascetic_ddd_command_log::record::Probe::Rest(p) = &mut o.probe
     {
-        r.source = sources;
+        p.call.source = sources;
     }
     assert!(pairs(&run(&[polling])).contains(&(2, Rule::Operation)));
 }

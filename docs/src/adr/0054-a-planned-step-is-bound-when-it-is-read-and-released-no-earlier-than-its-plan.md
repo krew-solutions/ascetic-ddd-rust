@@ -5783,3 +5783,9 @@ lives), ADR-0088 (DPoP), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007, `tools/g
   Every citation in the repository moved with it, but the two frozen copies under
   `crates/command-log/tests/frozen/`, whose bytes `tests/readers.rs` pins: they keep the number they were
   frozen under. A host cited it as `seedwork-faker:ADR-0047`.
+- 2026-12-18: ADR-0055 amends decision 25: each broker client made of its role's settings, each host key classified
+  by property identity; the readers' group prefix the host's and the group proven before T0; the producer's delivery
+  timeout the published channels' bound; the carrier made of the plan — the producer readied on the published
+  channels, the reader on the observed, `BusStand::observed` gone —; `Unready`'s part and codes of the journal's
+  grammar, `stand.code` for any other; an authorization refusal `bus.denied` and a full queue `bus.queue`, the
+  harness's. `MACHINE_REVISION` 7 and `JOURNAL_VERSION` 13 kept; the goldens re-pinned in place (ADR-0055 § Measured).

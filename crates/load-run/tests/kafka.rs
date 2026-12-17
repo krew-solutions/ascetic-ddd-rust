@@ -22,15 +22,17 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ascetic_ddd_command_log::fills::Namespace;
-use ascetic_ddd_command_log::record::{Header, Record};
+use ascetic_ddd_command_log::record::Record;
 use ascetic_ddd_command_log::render::RunSecret;
+use ascetic_ddd_command_log::validate::Peaks;
 use ascetic_ddd_load_run::bus::{
-    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Refusal, Seen, Unreadiness,
+    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Part, Refusal, Seen, Unreadiness,
     Unready, Wire,
 };
 use ascetic_ddd_load_run::carrier::Carrier;
 use ascetic_ddd_load_run::clock::{Clock, Deadline, RealClock};
-use ascetic_ddd_load_run::kafka::Kafka;
+use ascetic_ddd_load_run::kafka::{Kafka, Producing, Readers, Settings, Unsettled};
+use ascetic_ddd_load_run::source::Plan;
 use ascetic_ddd_load_run::stand::Opening;
 use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::mocking::MockCluster;
@@ -75,6 +77,18 @@ fn cluster_of(brokers: i32) -> MockCluster<'static, rdkafka::producer::DefaultPr
     cluster
 }
 
+/// The broker at `servers`, `extra` on both its clients, a message given up
+/// `delivery` ms after its send.
+fn kafka_of(servers: &str, extra: &[(&str, &str)], delivery: u64) -> Kafka {
+    let settings = extra
+        .iter()
+        .fold(Settings::new(servers), |s, (k, v)| s.with(*k, *v));
+    Kafka::new(
+        Producing::new(&settings, Duration::from_millis(delivery)).unwrap(),
+        Readers::new(&settings, "load-run-").unwrap(),
+    )
+}
+
 fn within(ms: u64) -> Deadline {
     Deadline::after(Duration::from_millis(ms))
 }
@@ -106,7 +120,7 @@ fn tries(u: &Unready) -> u32 {
 fn a_reader_sees_what_is_produced_after_it_is_positioned() {
     let cluster = cluster();
     let servers = cluster.bootstrap_servers();
-    let kafka = Kafka::new(&servers, &[], 10_000).unwrap();
+    let kafka = kafka_of(&servers, &[], 10_000);
     runtime().block_on(async {
         kafka.send(TOPIC, wire(1)).await.unwrap();
         let (tx, rx) = mpsc::channel();
@@ -153,7 +167,7 @@ fn a_publish_ends_as_its_broker_answers() {
     let cluster = cluster();
     let servers = cluster.bootstrap_servers();
     runtime().block_on(async {
-        let kafka = Kafka::new(&servers, &[("message.max.bytes", "1000")], 10_000).unwrap();
+        let kafka = kafka_of(&servers, &[("message.max.bytes", "1000")], 10_000);
         assert_eq!(kafka.send(TOPIC, wire(1)).await, Ok(()));
         let large = Wire {
             payload: vec![0; 2_000],
@@ -166,7 +180,7 @@ fn a_publish_ends_as_its_broker_answers() {
             ),
             "a message past the producer's size"
         );
-        let quick = Kafka::new(&servers, &[], 500).unwrap();
+        let quick = kafka_of(&servers, &[], 500);
         cluster.broker_down(1).unwrap();
         assert!(
             matches!(quick.send(TOPIC, wire(3)).await, Err(Refusal::Unknown(_))),
@@ -175,35 +189,184 @@ fn a_publish_ends_as_its_broker_answers() {
     });
 }
 
-/// What the broker sets, the caller's settings beneath it: a producer as the
-/// ones a plan stands for — not idempotent, its retries librdkafka's or the
-/// caller's —, every replica's acknowledgement, no lingering, no topic made
-/// by asking for it; a reader that commits nothing, stores no offset, and
-/// fails on an offset out of range.
+/// The settings of each role (ADR-0055 decision 4): an owned property
+/// refused under any spelling of the host's; a defaulted one the host's when
+/// it sets it, the library setting nothing for it then; no acknowledgement
+/// refused under any spelling; a plugin's libraries never taken; anything
+/// else passed through. Nothing set but the owned, the defaulted and the
+/// host's keys.
 #[test]
-fn the_settings_are_the_library_s() {
+fn each_role_s_settings_are_classified_by_what_librdkafka_makes_of_them() {
     let cluster = cluster();
+    let servers = cluster.bootstrap_servers();
+    let settings = |extra: &[(&str, &str)]| {
+        extra
+            .iter()
+            .fold(Settings::new(&servers), |s, (k, v)| s.with(*k, *v))
+    };
+    let producing = |extra: &[(&str, &str)]| {
+        Producing::new(&settings(extra), Duration::from_millis(2_000)).map(|p| p.config().clone())
+    };
+    let readers = |extra: &[(&str, &str)]| {
+        Readers::new(&settings(extra), "load-run-").map(|r| r.config().clone())
+    };
+    let owned = |key: &str, property: &'static str| Unsettled::Owned {
+        key: key.to_owned(),
+        property,
+    };
+    // Owned, under its name and its aliases.
+    for (key, property) in [
+        ("enable.idempotence", "enable.idempotence"),
+        ("message.timeout.ms", "message.timeout.ms"),
+        ("delivery.timeout.ms", "message.timeout.ms"),
+        ("allow.auto.create.topics", "allow.auto.create.topics"),
+        ("metadata.broker.list", "bootstrap.servers"),
+    ] {
+        assert_eq!(
+            producing(&[(key, "1")]).err(),
+            Some(owned(key, property)),
+            "{key}"
+        );
+    }
+    for (key, value, property) in [
+        ("enable.auto.commit", "true", "enable.auto.commit"),
+        (
+            "enable.auto.offset.store",
+            "true",
+            "enable.auto.offset.store",
+        ),
+        ("auto.offset.reset", "earliest", "auto.offset.reset"),
+        ("enable.partition.eof", "true", "enable.partition.eof"),
+        ("fetch.queue.backoff.ms", "5", "fetch.queue.backoff.ms"),
+        ("group.id", "mine", "group.id"),
+        ("bootstrap.servers", "elsewhere:1", "bootstrap.servers"),
+    ] {
+        assert_eq!(
+            readers(&[(key, value)]).err(),
+            Some(owned(key, property)),
+            "{key}"
+        );
+    }
+    // Defaulted: the library's, or the host's under any spelling.
+    let native = |c: &ClientConfig, key: &str| c.create_native_config().unwrap().get(key).unwrap();
+    let plain = producing(&[]).unwrap();
+    assert_eq!(native(&plain, "linger.ms"), "0");
+    assert_eq!(native(&plain, "request.required.acks"), "-1");
+    assert_eq!(native(&plain, "enable.idempotence"), "false");
+    assert_eq!(native(&plain, "message.timeout.ms"), "2000");
+    assert_eq!(native(&plain, "allow.auto.create.topics"), "false");
+    let lingering = producing(&[("queue.buffering.max.ms", "5"), ("acks", "1")]).unwrap();
+    assert_eq!(native(&lingering, "linger.ms"), "5");
+    assert_eq!(native(&lingering, "request.required.acks"), "1");
+    assert_eq!(lingering.get("linger.ms"), None);
+    assert_eq!(lingering.get("request.required.acks"), None);
+    for key in ["acks", "request.required.acks"] {
+        assert_eq!(
+            producing(&[(key, "0")]).err(),
+            Some(Unsettled::Unacknowledged {
+                key: key.to_owned()
+            })
+        );
+    }
+    let plain = readers(&[]).unwrap();
+    assert_eq!(native(&plain, "enable.auto.commit"), "false");
+    assert_eq!(native(&plain, "enable.auto.offset.store"), "false");
+    assert_eq!(native(&plain, "enable.partition.eof"), "false");
+    assert_eq!(native(&plain, "fetch.queue.backoff.ms"), "1");
+    // Forbidden, before anything is loaded.
+    assert_eq!(
+        producing(&[("plugin.library.paths", "./absent")]).err(),
+        Some(Unsettled::Forbidden {
+            key: "plugin.library.paths".to_owned()
+        })
+    );
+    // Passed through: a flag of no role's, the queue's limits.
+    let through = [
+        ("socket.keepalive.enable", "true"),
+        ("queue.buffering.max.messages", "10"),
+        ("message.max.bytes", "100000"),
+    ];
+    let p = producing(&through).unwrap();
+    let r = readers(&through[..1]).unwrap();
+    // Nothing set but the owned, the defaulted and the host's.
+    let producer_keys = [
+        "bootstrap.servers",
+        "enable.idempotence",
+        "message.timeout.ms",
+        "allow.auto.create.topics",
+        "request.required.acks",
+        "linger.ms",
+    ];
+    let reader_keys = [
+        "bootstrap.servers",
+        "enable.auto.commit",
+        "enable.auto.offset.store",
+        "auto.offset.reset",
+        "enable.partition.eof",
+        "fetch.queue.backoff.ms",
+    ];
+    for (config, library) in [(&p, &producer_keys[..]), (&r, &reader_keys[..])] {
+        for key in config.config_map().keys() {
+            assert!(
+                library.contains(key) || through.iter().any(|(k, _)| k == key),
+                "{key} set by no class"
+            );
+        }
+    }
+}
+
+/// A value refused by librdkafka is never in the refusal, nor in the
+/// settings' debug form: it may be a secret (ADR-0055 decision 4; M-g).
+#[test]
+fn a_value_refused_is_never_printed() {
+    let settings = Settings::new("localhost:1").with("ssl.key.password", "S3CRET-VALUE");
+    assert!(!format!("{settings:?}").contains("S3CRET"));
+    let refused = Producing::new(&settings, Duration::from_millis(1_000))
+        .err()
+        .expect("refused in a build without OpenSSL");
+    assert!(
+        matches!(&refused, Unsettled::Refused { key, .. } if key == "ssl.key.password"),
+        "{refused:?}"
+    );
+    assert!(!refused.to_string().contains("S3CRET"), "{refused}");
+    assert!(!format!("{refused:?}").contains("S3CRET"), "{refused:?}");
+    let unknown = Settings::new("localhost:1").with("no.such.key", "S3CRET-VALUE");
+    let refused = Readers::new(&unknown, "load-run-").err().unwrap();
+    assert!(
+        !format!("{refused} {refused:?}").contains("S3CRET"),
+        "{refused:?}"
+    );
+}
+
+/// The delivery timeout in whole milliseconds rounded up — never before the
+/// bound it stands for —, none refused; a group prefix, none refused, each
+/// reader's group under it.
+#[test]
+fn the_delivery_rounds_up_and_the_group_is_the_host_s_prefix_s() {
+    let cluster = cluster();
+    let settings = Settings::new(cluster.bootstrap_servers());
+    let delivery =
+        |us: u64| Producing::new(&settings, Duration::from_micros(us)).map(|p| p.delivery());
+    assert_eq!(delivery(2_500_400), Ok(Duration::from_millis(2_501)));
+    assert_eq!(delivery(2_500_000), Ok(Duration::from_millis(2_500)));
+    assert_eq!(delivery(1), Ok(Duration::from_millis(1)));
+    assert_eq!(delivery(0), Err(Unsettled::NoDelivery));
+    assert_eq!(Readers::new(&settings, "").err(), Some(Unsettled::NoPrefix));
     let kafka = Kafka::new(
-        &cluster.bootstrap_servers(),
-        &[
-            ("enable.auto.commit", "true"),
-            ("linger.ms", "5"),
-            ("enable.idempotence", "true"),
-        ],
-        2_000,
-    )
-    .unwrap();
-    let p = kafka.producing();
-    assert_eq!(p.get("enable.idempotence"), Some("false"));
-    assert_eq!(p.get("acks"), Some("all"));
-    assert_eq!(p.get("linger.ms"), Some("0"));
-    assert_eq!(p.get("message.timeout.ms"), Some("2000"));
-    assert_eq!(p.get("allow.auto.create.topics"), Some("false"));
-    assert_eq!(p.get("retries"), None);
-    let r = kafka.reading();
-    assert_eq!(r.get("enable.auto.commit"), Some("false"));
-    assert_eq!(r.get("enable.auto.offset.store"), Some("false"));
-    assert_eq!(r.get("auto.offset.reset"), Some("error"));
+        Producing::new(&settings, Duration::from_secs(2)).unwrap(),
+        Readers::new(&settings, "audit-").unwrap(),
+    );
+    runtime().block_on(async {
+        let seen: Seen = Box::new(|_: &str, _: Wire| {});
+        let failed: Failed = Box::new(|why: String| panic!("the reader failed: {why}"));
+        let reading = kafka
+            .read(vec![TOPIC.to_owned()], seen, failed, within(10_000))
+            .await
+            .unwrap();
+        let pid = std::process::id().to_string();
+        let rest = reading.group().strip_prefix("audit-").expect("its prefix");
+        assert!(rest.starts_with(&format!("{pid}-")), "{}", reading.group());
+    });
 }
 
 /// Made ready, the producer publishes on connections it opened before: every
@@ -215,7 +378,7 @@ fn a_ready_producer_publishes_on_connections_it_opened() {
     for brokers in [1, 3] {
         let cluster = cluster_of(brokers);
         let servers = cluster.bootstrap_servers();
-        let kafka = Kafka::new(&servers, &[], 2_000).unwrap();
+        let kafka = kafka_of(&servers, &[], 2_000);
         runtime().block_on(async {
             kafka
                 .ready(vec![TOPIC.to_owned()], within(10_000))
@@ -252,7 +415,7 @@ fn a_producer_id_never_delays_a_publish() {
     let cluster = cluster();
     let refused = [RDKafkaRespErr::RD_KAFKA_RESP_ERR_COORDINATOR_NOT_AVAILABLE; 100];
     cluster.request_errors(RDKafkaApiKey::InitProducerId, &refused);
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 1_000).unwrap();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 1_000);
     runtime().block_on(async {
         assert_eq!(kafka.send(TOPIC, wire(1)).await, Ok(()));
     });
@@ -263,14 +426,20 @@ fn a_producer_id_never_delays_a_publish() {
 #[test]
 fn an_absent_topic_is_waited_for_and_refused_at_the_deadline() {
     let cluster = cluster();
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 2_000).unwrap();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
     let rt = runtime();
     let absent = rt
         .block_on(kafka.ready(vec![TOPIC.to_owned(), "absent".to_owned()], within(1_000)))
         .unwrap_err();
     assert_eq!(
-        (absent.topic, absent.partition, absent.kind),
-        (Some(1), None, Unreadiness::Absent),
+        (absent.part.clone(), absent.kind),
+        (
+            Part::Topic {
+                name: "absent".to_owned(),
+                partition: None
+            },
+            Unreadiness::Absent
+        ),
         "{absent:?}"
     );
     // A pause apart: about a second's worth of 50 ms pauses.
@@ -287,14 +456,20 @@ fn an_absent_topic_is_waited_for_and_refused_at_the_deadline() {
 fn a_leaderless_partition_is_waited_for() {
     let cluster = cluster();
     cluster.partition_leader(TOPIC, 2, None).unwrap();
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 2_000).unwrap();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
     let rt = runtime();
     let never = rt
         .block_on(kafka.ready(vec![TOPIC.to_owned()], within(500)))
         .unwrap_err();
     assert_eq!(
-        (never.topic, never.partition, never.kind),
-        (Some(0), Some(2), Unreadiness::Leaderless),
+        (never.part.clone(), never.kind),
+        (
+            Part::Topic {
+                name: TOPIC.to_owned(),
+                partition: Some(2)
+            },
+            Unreadiness::Leaderless
+        ),
         "{never:?}"
     );
     let led = kafka.ready(vec![TOPIC.to_owned()], within(10_000));
@@ -308,7 +483,7 @@ fn a_leaderless_partition_is_waited_for() {
 #[test]
 fn a_leader_not_yet_serving_is_waited_for() {
     let cluster = cluster();
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 2_000).unwrap();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
     let rt = runtime();
     let read = |ms: u64| {
         let seen: Seen = Box::new(|_: &str, _: Wire| {});
@@ -328,12 +503,11 @@ fn a_leader_not_yet_serving_is_waited_for() {
         Ok(_) => panic!("positioned against a leader that never serves"),
         Err(u) => u,
     };
-    assert_eq!(
-        (never.topic, never.kind),
-        (Some(0), Unreadiness::Leaderless),
+    assert_eq!(never.kind, Unreadiness::Leaderless, "{never:?}");
+    assert!(
+        matches!(&never.part, Part::Topic { name, partition: Some(_) } if name == TOPIC),
         "{never:?}"
     );
-    assert!(never.partition.is_some(), "{never:?}");
     cluster.clear_request_errors(RDKafkaApiKey::ListOffsets);
 }
 
@@ -342,7 +516,7 @@ fn a_leader_not_yet_serving_is_waited_for() {
 #[test]
 fn a_publish_refused_once_is_retried_by_its_client() {
     let cluster = cluster();
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 5_000).unwrap();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 5_000);
     runtime().block_on(async {
         kafka
             .ready(vec![TOPIC.to_owned()], within(10_000))
@@ -364,10 +538,6 @@ impl BusStand for Stand {
         Ok(TOPIC.to_owned())
     }
 
-    fn observed(&self, _: &Header) -> Vec<String> {
-        vec!["c".to_owned()]
-    }
-
     fn frame(
         &self,
         _: &Record,
@@ -385,30 +555,33 @@ impl BusStand for Stand {
     }
 }
 
-fn bus_header() -> Header {
+/// A plan of the bus: the fixture's channels, `c` observed, the second
+/// published to (ADR-0055 decision 3).
+fn bus_plan() -> Plan {
     let mut h = fixture::header();
     h.operations.clear();
     h.calls.clear();
-    h.channels.truncate(1);
-    h
+    let peaks = Peaks {
+        published: vec![1],
+        observed: vec![0],
+        ..Peaks::default()
+    };
+    Plan::assumed(Arc::new(h), peaks)
 }
 
 /// Every broker down: the producer's gate refused as unreachable within the
-/// opening's bound, measured on the real clock; and its future never blocks
-/// its runtime — dropped at 100 ms, it is gone by then.
+/// opening's bound, measured on the real clock — the topic named by its
+/// channel's place, the published one's; and its future never blocks its
+/// runtime — dropped at 100 ms, it is gone by then.
 #[test]
 fn a_gate_keeps_within_its_bound_and_never_blocks() {
     let cluster = cluster();
     cluster.broker_down(-1).unwrap();
-    let header = Arc::new(bus_header());
-    let kafka = Kafka::new(&cluster.bootstrap_servers(), &[], 2_000).unwrap();
-    let carrier: BusCarrier<RealClock, _, _> = BusCarrier::new(
-        header.clone(),
-        Stand,
-        kafka,
-        Config::new(RunSecret::new([7; 32])),
-    )
-    .unwrap();
+    let plan = bus_plan();
+    let header = plan.header().clone();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
+    let carrier: BusCarrier<RealClock, _, _> =
+        BusCarrier::new(&plan, Stand, kafka, Config::new(RunSecret::new([7; 32]))).unwrap();
     let clock = RealClock::start(u64::MAX).unwrap();
     let opening = Opening {
         header: &header,
@@ -422,7 +595,7 @@ fn a_gate_keeps_within_its_bound_and_never_blocks() {
             other => panic!("{other:?}"),
         };
         let took = clock.now() - start;
-        assert_eq!(refused.gate, "bus.producing.t0.unreachable", "{refused:?}");
+        assert_eq!(refused.gate, "bus.producing.c1.unreachable", "{refused:?}");
         assert!(took <= 1_000_000, "{took} µs");
         let start = clock.now();
         tokio::select! {
@@ -433,4 +606,175 @@ fn a_gate_keeps_within_its_bound_and_never_blocks() {
         let took = clock.now() - start;
         assert!(took <= 300_000, "the gate blocked its runtime {took} µs");
     });
+}
+
+/// A reader of `kafka` on the topic, its group proven or not by `within`.
+fn reader(
+    kafka: &Kafka,
+    ms: u64,
+) -> (
+    Result<<Kafka as Broker>::Reading, Unready>,
+    mpsc::Receiver<Wire>,
+    mpsc::Receiver<String>,
+) {
+    let (tx, seen_rx) = mpsc::channel();
+    let (ftx, failed_rx) = mpsc::channel();
+    let seen: Seen = Box::new(move |_: &str, w: Wire| {
+        let _ = tx.send(w);
+    });
+    let failed: Failed = Box::new(move |why: String| {
+        let _ = ftx.send(why);
+    });
+    let reading = runtime().block_on(kafka.read(vec![TOPIC.to_owned()], seen, failed, within(ms)));
+    (reading, seen_rx, failed_rx)
+}
+
+/// The reader's group proven before T0 (ADR-0055 decision 5): its
+/// coordinator denied, refused as the group's denial, not tried to the
+/// deadline; its coordinator unavailable a while, proven once it answers;
+/// a denial queued before the group answered, discarded — the reader reads
+/// and does not fail.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's wait for the mock broker's delivery, no run's clock"
+)]
+fn the_reader_s_group_is_proven_before_t0() {
+    let cluster = cluster();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
+    cluster.request_errors(
+        RDKafkaApiKey::FindCoordinator,
+        &[RDKafkaRespErr::RD_KAFKA_RESP_ERR_GROUP_AUTHORIZATION_FAILED; 200],
+    );
+    let (refused, _, _) = reader(&kafka, 8_000);
+    let refused = refused.err().expect("a denied group refused");
+    assert_eq!(refused.part, Part::Group, "{refused:?}");
+    assert_eq!(refused.kind, Unreadiness::Denied, "{refused:?}");
+    cluster.clear_request_errors(RDKafkaApiKey::FindCoordinator);
+    cluster.request_errors(
+        RDKafkaApiKey::FindCoordinator,
+        &[RDKafkaRespErr::RD_KAFKA_RESP_ERR_COORDINATOR_NOT_AVAILABLE; 4],
+    );
+    let (reading, seen, failed) = reader(&kafka, 10_000);
+    let reading = reading.expect("proven once its coordinator answers");
+    runtime().block_on(async { kafka.send(TOPIC, wire(1)).await.unwrap() });
+    assert_eq!(seen.recv_timeout(Duration::from_secs(20)).unwrap(), wire(1));
+    assert!(failed.try_recv().is_err());
+    drop(reading);
+    // Denied once, then answered: the queued denial is the proof's to
+    // discard.
+    cluster.request_errors(
+        RDKafkaApiKey::FindCoordinator,
+        &[RDKafkaRespErr::RD_KAFKA_RESP_ERR_GROUP_AUTHORIZATION_FAILED],
+    );
+    let (reading, seen, failed) = reader(&kafka, 10_000);
+    match &reading {
+        // Refused at once is also the denial's: a proof never takes a
+        // denied group for proven.
+        Err(u) => assert_eq!((&u.part, u.kind), (&Part::Group, Unreadiness::Denied)),
+        Ok(_) => {
+            runtime().block_on(async { kafka.send(TOPIC, wire(2)).await.unwrap() });
+            assert_eq!(seen.recv_timeout(Duration::from_secs(20)).unwrap(), wire(2));
+            pause(500);
+            assert!(failed.try_recv().is_err(), "a proven group's reader failed");
+        }
+    }
+}
+
+/// After T0 a reader whose fetches its topic's authorization denies fails:
+/// only the broker's connection passes (`transient`).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's wait for the reader's failure, no run's clock"
+)]
+fn a_reader_denied_its_topic_after_t0_fails() {
+    let cluster = cluster();
+    let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 2_000);
+    let (reading, _, failed) = reader(&kafka, 10_000);
+    let _reading = reading.unwrap();
+    cluster.request_errors(
+        RDKafkaApiKey::Fetch,
+        &[RDKafkaRespErr::RD_KAFKA_RESP_ERR_TOPIC_AUTHORIZATION_FAILED; 50],
+    );
+    let why = failed
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the reader failed");
+    assert!(why.contains("uthoriz"), "{why}");
+}
+
+/// A publish the broker's authorization refuses — the topic's or the
+/// cluster's —, denied, the stand's; one with no room in the producer's own
+/// queue, full, the harness's (ADR-0055 decision 10). Each on a client of its
+/// own: librdkafka marks a topic it was refused on.
+#[test]
+fn a_publish_denied_or_without_room_is_the_harness_s() {
+    for err in [
+        RDKafkaRespErr::RD_KAFKA_RESP_ERR_TOPIC_AUTHORIZATION_FAILED,
+        RDKafkaRespErr::RD_KAFKA_RESP_ERR_CLUSTER_AUTHORIZATION_FAILED,
+    ] {
+        let cluster = cluster();
+        let kafka = kafka_of(&cluster.bootstrap_servers(), &[], 5_000);
+        runtime().block_on(async {
+            kafka
+                .ready(vec![TOPIC.to_owned()], within(10_000))
+                .await
+                .unwrap();
+            cluster.request_errors(RDKafkaApiKey::Produce, &[err; 10]);
+            let refused = kafka.send(TOPIC, wire(1)).await;
+            assert!(
+                matches!(refused, Err(Refusal::Denied(_))),
+                "{err:?}: {refused:?}"
+            );
+        });
+    }
+    let cluster = cluster();
+    let kafka = kafka_of(
+        &cluster.bootstrap_servers(),
+        &[("queue.buffering.max.messages", "1")],
+        5_000,
+    );
+    cluster.broker_down(1).unwrap();
+    runtime().block_on(async {
+        let first = kafka.send(TOPIC, wire(1));
+        let second = kafka.send(TOPIC, wire(2)).await;
+        assert!(matches!(second, Err(Refusal::Full(_))), "{second:?}");
+        drop(first);
+    });
+}
+
+/// Each role of its own settings (ADR-0055 decision 4): a reader told to
+/// authenticate, which the mock cluster cannot, unreachable while the
+/// producer of the plain settings readies; and the other way round.
+#[test]
+fn each_role_is_made_of_its_own_settings() {
+    let cluster = cluster();
+    let servers = cluster.bootstrap_servers();
+    let plain = Settings::new(&servers);
+    let sasl = Settings::new(&servers)
+        .with("security.protocol", "SASL_PLAINTEXT")
+        .with("sasl.mechanisms", "PLAIN")
+        .with("sasl.username", "u")
+        .with("sasl.password", "p");
+    let delivery = Duration::from_secs(2);
+    let kafka = Kafka::new(
+        Producing::new(&plain, delivery).unwrap(),
+        Readers::new(&sasl, "load-run-").unwrap(),
+    );
+    runtime().block_on(async {
+        kafka
+            .ready(vec![TOPIC.to_owned()], within(10_000))
+            .await
+            .expect("the plain producer readies");
+    });
+    let (reading, _, _) = reader(&kafka, 2_000);
+    assert!(reading.is_err(), "the authenticating reader positioned");
+    let kafka = Kafka::new(
+        Producing::new(&sasl, delivery).unwrap(),
+        Readers::new(&plain, "load-run-").unwrap(),
+    );
+    let (reading, _, _) = reader(&kafka, 10_000);
+    reading.expect("the plain reader positions");
+    let ready = runtime().block_on(kafka.ready(vec![TOPIC.to_owned()], within(2_000)));
+    assert!(ready.is_err(), "the authenticating producer readied");
 }

@@ -35,8 +35,9 @@ arrival A and the harness's judgement T = A + its judging):
 - ready: the latest met instant (0 with no dependency); intended:
   max(at, ready + think); released: max(intended, read); dispatched no earlier
   than the machine took every dependency met.
-- deadline: a call's released plus its operation's, channel's or host call's
-  timeout; an observation's its cause's intended plus its timeout.
+- deadline: a call's released plus its operation's or host call's timeout, a
+  message's plus its channel's publish bound; an observation's its cause's
+  intended plus its timeout.
 - a captured hole takes its producer's value from the producer's expected
   answer; missing, the line is skipped at its release.
 - a line released at or past its deadline ends unknown then, never sent; one
@@ -99,7 +100,7 @@ def holes(step):
     if "observe" in a:
         o = a["observe"]
         if "rest" in o["probe"]:
-            rest(o["probe"]["rest"])
+            rest(o["probe"]["rest"]["call"])
         else:
             value(o["probe"]["bus"]["key"])
         for p in o["until"]:
@@ -255,7 +256,7 @@ def schedule(text, read_ahead, reads, script, seen, judging=None):
             deadline, safety = released + int(ops[a["rest"]["op"]]["timeout"]), ops[a["rest"]["op"]]["safety"]
         elif "bus" in a:
             # One attempt, never resent (ADR-0054 decision 25).
-            deadline, safety = released + int(channels[a["bus"]["channel"]]["timeout"]), "never"
+            deadline, safety = released + int(channels[a["bus"]["channel"]]["publish"]), "never"
         elif "host" in a:
             deadline, safety = released + int(calls[a["host"]["op"]]["timeout"]), calls[a["host"]["op"]]["safety"]
         else:
@@ -324,7 +325,7 @@ def schedule(text, read_ahead, reads, script, seen, judging=None):
                 end, ended, decided = "expected", at_, judged
                 entry["captures"] = s.get("captures", [])
             elif judgement in ("unexpected", "not_taken", "unknown") and poll:
-                every = max(int(a["observe"]["every"]), 1)
+                every = max(int(a["observe"]["probe"]["rest"]["every"]), 1)
                 k = max(-(-(at_ - at) // every), (released - at) // every + attempt)
                 nxt = max(at + k * every, at_ + (after or 0))
                 if judgement == "unknown" and at_ < deadline:

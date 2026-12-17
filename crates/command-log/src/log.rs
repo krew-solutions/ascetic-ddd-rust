@@ -17,13 +17,13 @@ use crate::frame::{self, Digest, FrameError};
 use crate::record::{Header, Line, Record, Trailer};
 
 /// The format a reader accepts, and a writer writes: exactly this one.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// The byte form's identity: the SHA-256 of the golden log
 /// (`golden/c1.jsonl`), which holds every record and hole variant. A change to
 /// how any line is written changes the golden log, and so this, in the same
 /// edit (ADR-0053 decision 6, F2).
-pub const FORMAT: &str = "f4611ec575e2c880b5c6ba8bfa33c6d1a4d124e6c0234619defce732188c0fa0";
+pub const FORMAT: &str = "038de33295ff7334fcfc921adc12e07387a187da39dfd8f86d7f06b5d4673c0b";
 
 /// The canonical bytes of a line, `\n` included.
 pub fn encode(line: &Line) -> Result<Vec<u8>, LogError> {

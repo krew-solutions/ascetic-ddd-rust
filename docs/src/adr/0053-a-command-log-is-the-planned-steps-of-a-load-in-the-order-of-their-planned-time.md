@@ -1083,3 +1083,7 @@ condition and its clocks), QAS-SCALE-0001, QAS-SCALE-0002, QAS-PERF-0007.
   Every citation in the repository moved with it, but the two frozen copies under
   `crates/command-log/tests/frozen/`, whose bytes `tests/readers.rs` pins: they keep the number they were
   frozen under. A host cited it as `seedwork-faker:ADR-0046`.
+- 2026-12-18: ADR-0055 amends the format and the rules: FORMAT 5 — a REST poll carries its interval
+  (`Probe::Rest(Poll { call, every })`), `Observe` none, a bus observation charged no poll; a channel's `publish`
+  bound, none for a channel nothing publishes on, a publish to it a violation; the validator derives the channels
+  published to and observed into `Peaks` and the commitment (`RULES_REVISION` 18).

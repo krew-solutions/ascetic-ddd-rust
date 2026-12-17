@@ -59,8 +59,9 @@ An operation's limits are in the header: a token bucket, the counter it shares
 (`bucket`) and what it counts by — every call, the source a call is sent from,
 or the value at a place the server reads (a path parameter, a query parameter,
 a header, a body field, the caller's credential). The validator refuses a log
-whose planned arrivals — calls, and every poll an observation implies up to its
-timeout — would exceed a bucket under the client side's jitter and with a
+whose planned arrivals — calls, and every poll a REST observation implies up to
+its timeout, at the interval its probe carries; a bus observation polls nothing
+(ADR-0055 decision 1) — would exceed a bucket under the client side's jitter and with a
 reserve left, and a call that gives no value for a limit (`rate::value`,
 `rate::Curve`).
 

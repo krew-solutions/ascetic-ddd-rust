@@ -163,7 +163,6 @@ fn expected() -> Attempt {
 fn watched(g: u64, at: u64, cause: &StepId, timeout: u64) -> Record {
     observe(
         after(step(id("device", g, "watched", 0), at), cause, On::Sent),
-        0,
         timeout,
     )
 }

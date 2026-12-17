@@ -95,7 +95,7 @@ fn plan(devices: u64) -> Vec<u8> {
         c.timeout = 1_000;
     }
     for c in &mut header.channels {
-        c.timeout = 1_000;
+        c.publish = c.publish.map(|_| 1_000);
     }
     bytes(header, &records)
 }

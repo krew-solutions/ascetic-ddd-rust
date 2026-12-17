@@ -103,7 +103,7 @@ fn a_line_not_in_its_canonical_bytes_is_refused() {
     // Base64 in another alphabet, or unpadded.
     let bus = lines()
         .into_iter()
-        .find(|l| l.contains("device.lifecycle"))
+        .find(|l| l.contains(r#""bus":{"channel":"device.lifecycle""#))
         .unwrap();
     let index = lines().iter().position(|l| l == &bus).unwrap();
     let scope = "+/+/Ag==";

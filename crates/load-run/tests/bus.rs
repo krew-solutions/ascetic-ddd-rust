@@ -12,12 +12,14 @@ mod fixture;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use ascetic_ddd_command_log::fills::Namespace;
-use ascetic_ddd_command_log::record::{Header, Of, On, Record, Rendering, StepId};
+use ascetic_ddd_command_log::record::{Channel, Header, Of, On, Record, Rendering, StepId};
 use ascetic_ddd_command_log::render::{Filled, RunSecret, render};
+use ascetic_ddd_command_log::validate::{NoHost, Peaks};
 use ascetic_ddd_load_run::bus::{
-    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Refusal, Seen, Unreadiness,
+    Broker, BusCarrier, BusStand, Config, Fact, Failed, Message, Part, Refusal, Seen, Unreadiness,
     Unready, Wire,
 };
 use ascetic_ddd_load_run::carrier::Carrier;
@@ -66,10 +68,6 @@ struct Stand {
 impl BusStand for Stand {
     fn topic(&self, channel: &str) -> Result<String, String> {
         Ok(format!("t.{channel}"))
-    }
-
-    fn observed(&self, _: &Header) -> Vec<String> {
-        vec!["c".to_owned()]
     }
 
     fn frame(
@@ -139,7 +137,11 @@ struct Scripted {
     readied: Arc<Mutex<Vec<Vec<String>>>>,
     /// When the reader fails after it was positioned, if it does.
     fails: Option<u64>,
+    /// Whether it fails as soon as it is positioned, before T0.
+    fails_at_once: bool,
     readers: Readers,
+    /// Its producer's delivery timeout.
+    delivery: Duration,
 }
 
 impl Scripted {
@@ -153,7 +155,10 @@ impl Scripted {
             unready: None,
             readied: Arc::new(Mutex::new(Vec::new())),
             fails: None,
+            fails_at_once: false,
             readers: Arc::new(Mutex::new(Vec::new())),
+            // The fixture's publish bound.
+            delivery: Duration::from_micros(TIMEOUT),
         }
     }
 }
@@ -173,6 +178,10 @@ fn deliver(clock: Arc<VirtualClock>, readers: Readers, at: u64, topic: &str, wir
 
 impl Broker for Scripted {
     type Reading = ();
+
+    fn delivery(&self) -> Duration {
+        self.delivery
+    }
 
     fn send(
         &self,
@@ -212,6 +221,12 @@ impl Broker for Scripted {
         failed: Failed,
         _: Deadline,
     ) -> impl Future<Output = Result<(), Unready>> + Send {
+        let failed = if self.fails_at_once {
+            failed("the reader's broker went away before T0".to_owned());
+            Box::new(|_: String| {}) as Failed
+        } else {
+            failed
+        };
         if let Some(at) = self.fails {
             let clock = self.clock.clone();
             tokio::spawn(async move {
@@ -221,8 +236,10 @@ impl Broker for Scripted {
         }
         let positioned = if self.unpositioned {
             Err(Unready {
-                topic: Some(0),
-                partition: Some(0),
+                part: Part::Topic {
+                    name: "t.c".to_owned(),
+                    partition: Some(0),
+                },
                 kind: Unreadiness::Leaderless,
                 why: "no leader".to_owned(),
             })
@@ -260,10 +277,16 @@ fn plan() -> (Record, Record) {
             &cause.step,
             On::Sent,
         ),
-        10,
         50_000,
     );
     (cause, watch)
+}
+
+/// The plan of `records` under `header`, its peaks — the channels it
+/// publishes to and observes among them — its validator's.
+fn plan_of(header: Header, records: &[Record]) -> Plan {
+    let peaks = run_with(header.clone(), records, &NoHost, 1_000).peaks;
+    Plan::assumed(Arc::new(header), peaks)
 }
 
 /// The plan run over `broker`, the carrier's gates passed first — the
@@ -284,19 +307,30 @@ fn ran_on(
     stand: Stand,
     broker: impl FnOnce(Arc<VirtualClock>) -> Scripted,
 ) -> Result<(Ran<Vec<Line>>, Vec<String>), String> {
+    let plan = plan_of(bus_header(), &records);
+    ran_plan(plan, records, config, stand, broker)
+}
+
+/// [`ran_on`] of `plan`, whatever its peaks say.
+fn ran_plan(
+    plan: Plan,
+    records: Vec<Record>,
+    config: Config,
+    stand: Stand,
+    broker: impl FnOnce(Arc<VirtualClock>) -> Scripted,
+) -> Result<(Ran<Vec<Line>>, Vec<String>), String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap();
     rt.block_on(async {
         let clock = Arc::new(VirtualClock::start(0));
-        let header = Arc::new(bus_header());
-        let carrier = Arc::new(
-            BusCarrier::new(header.clone(), stand, broker(clock.clone()), config).unwrap(),
-        );
+        let header = plan.header().clone();
+        let carrier =
+            Arc::new(BusCarrier::new(&plan, stand, broker(clock.clone()), config).unwrap());
         let runtimes = Runtimes::assumed(vec![tokio::runtime::Handle::current()], 1_024);
         let admitted = admitted(
-            Plan::assumed(header.clone(), Default::default()),
+            plan,
             header.read_ahead,
             carrier.clone(),
             &runtimes,
@@ -418,6 +452,31 @@ fn a_publish_is_one_attempt_whatever_its_end() {
         (0, 0, 1, 1)
     );
     assert_eq!(ends(None), (0, 0, 1, 1));
+    // Its deadline the publish bound from its planned start: an
+    // acknowledgement a millisecond inside it, expected; one past it,
+    // censored.
+    assert_eq!(ends(Some((TIMEOUT - 1_000, Ok(())))), (1, 0, 0, 1));
+    assert_eq!(ends(Some((TIMEOUT + 1_000, Ok(())))), (0, 0, 1, 1));
+}
+
+/// A reader failing before T0 stops the run at T0 — `bus.reader` —, before
+/// any publish is sent.
+#[test]
+fn a_reader_failing_before_t0_stops_the_run_before_any_publish() {
+    let (cause, watch) = plan();
+    let ran = ran(vec![cause, watch], config(), |clock| Scripted {
+        fails_at_once: true,
+        ..Scripted::new(clock)
+    })
+    .unwrap();
+    assert_eq!(cannot_of(&ran), code("bus.reader"));
+    let r = report_of(&ran);
+    assert!(
+        r.operations
+            .iter()
+            .all(|o| o.action != Action::Bus || o.row.attempts == 0),
+        "{r}"
+    );
 }
 
 /// A fact read before its observation arms ends it at the arm within the
@@ -530,13 +589,14 @@ fn an_unpositioned_reader_refuses_the_run_before_t0() {
     });
     assert_eq!(
         refused.err().as_deref(),
-        Some("bus.positioned.t0.p0.leaderless")
+        Some("bus.positioned.c0.p0.leaderless")
     );
 }
 
 /// The stand's gates first, each asked once and none after its first none;
-/// then the carrier's own, the producer made ready on every channel's topic,
-/// the reader positioned last.
+/// then the carrier's own, the producer made ready on the published channel's
+/// topic alone, the reader positioned on the observed one's alone, last
+/// (ADR-0055 decision 7).
 #[test]
 fn the_stand_s_gates_come_first_each_asked_once() {
     let (cause, watch) = plan();
@@ -563,8 +623,162 @@ fn the_stand_s_gates_come_first_each_asked_once() {
     );
     assert_eq!(
         *readied.lock().unwrap(),
-        [vec!["t.c".to_owned(), "t.device.lifecycle".to_owned()]]
+        [vec!["t.device.lifecycle".to_owned()]]
     );
+}
+
+/// A plan that observes nothing has no reader: its gate passes and nothing
+/// is positioned.
+#[test]
+fn a_plan_observing_nothing_has_no_reader() {
+    let (cause, _) = plan();
+    let readers: Readers = Arc::new(Mutex::new(Vec::new()));
+    let r = readers.clone();
+    let (ran, passed) = ran_on(vec![cause], config(), Stand::default(), move |clock| {
+        Scripted {
+            echo: None,
+            readers: r,
+            ..Scripted::new(clock)
+        }
+    })
+    .unwrap();
+    assert!(matches!(ran.end, RunEnd::Ended), "{:?}", ran.journal.last());
+    assert_eq!(passed, ["bus.producing", "bus.positioned"]);
+    assert!(readers.lock().unwrap().is_empty());
+}
+
+/// The code a stopped run's carrier fault names, as journaled.
+fn cannot_of(ran: &Ran<Vec<Line>>) -> String {
+    match fault_of(ran) {
+        FaultClass::Carrier { cannot, .. } => format!("{cannot:?}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn code(name: &str) -> String {
+    format!(
+        "{:?}",
+        journal::Code::from(&ascetic_ddd_scheduler::machine::Code::of(name))
+    )
+}
+
+/// A publish or an observation on a channel outside the plan's sets — which
+/// its validator derived, so only a plan not its own has one — is the
+/// harness's: `bus.channel`, never a message sent or a reader awaited.
+#[test]
+fn a_step_outside_the_plan_s_channels_is_the_harness_s() {
+    let (cause, watch) = plan();
+    let records = vec![cause.clone(), watch];
+    let unpublished = Plan::assumed(
+        Arc::new(bus_header()),
+        Peaks {
+            observed: vec![0],
+            ..Peaks::default()
+        },
+    );
+    let ran = ran_plan(
+        unpublished,
+        records.clone(),
+        config(),
+        Stand::default(),
+        Scripted::new,
+    )
+    .unwrap()
+    .0;
+    assert_eq!(cannot_of(&ran), code("bus.channel"));
+    let unobserved = Plan::assumed(
+        Arc::new(bus_header()),
+        Peaks {
+            published: vec![1],
+            ..Peaks::default()
+        },
+    );
+    let ran = ran_plan(
+        unobserved,
+        records,
+        config(),
+        Stand::default(),
+        Scripted::new,
+    )
+    .unwrap()
+    .0;
+    assert_eq!(cannot_of(&ran), code("bus.channel"));
+}
+
+/// A publish its broker's authorization denies, or its producer's own queue
+/// has no room for, is the harness's — never the system's unexpected
+/// (ADR-0055 decision 10): `bus.denied`, `bus.queue`.
+#[test]
+fn a_denied_or_full_publish_is_the_harness_s() {
+    for (refusal, name) in [
+        (Refusal::Denied("denied".into()), "bus.denied"),
+        (Refusal::Full("full".into()), "bus.queue"),
+    ] {
+        let (cause, _) = plan();
+        let ran = ran(vec![cause], config(), move |clock| Scripted {
+            ack: Some((300, Err(refusal))),
+            echo: None,
+            ..Scripted::new(clock)
+        })
+        .unwrap();
+        assert_eq!(cannot_of(&ran), code(name));
+    }
+}
+
+/// The producer's delivery timeout is every published channel's bound, in
+/// whole milliseconds rounded up (ADR-0055 decision 6): equal, carried; a
+/// millisecond either side, refused; two published channels of two bounds,
+/// refused — one producer has one timeout.
+#[test]
+fn the_delivery_timeout_is_the_published_channels_bound() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let clock = Arc::new(VirtualClock::start(0));
+        let carries = |bounds: &[(&str, u64)], published: Vec<u32>, delivery: u64| {
+            let mut h = bus_header();
+            h.channels.truncate(1);
+            for (name, bound) in bounds {
+                h.channels.push(Channel {
+                    name: (*name).into(),
+                    publish: Some(*bound),
+                });
+            }
+            let plan = Plan::assumed(
+                Arc::new(h),
+                Peaks {
+                    published,
+                    ..Peaks::default()
+                },
+            );
+            let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
+                &plan,
+                Stand::default(),
+                Scripted {
+                    delivery: Duration::from_millis(delivery),
+                    ..Scripted::new(clock.clone())
+                },
+                config(),
+            )
+            .unwrap();
+            Carrier::<VirtualClock>::carries(&carrier, plan.header())
+        };
+        assert_eq!(carries(&[("p", 50_000)], vec![1], 50), Ok(()));
+        assert!(carries(&[("p", 50_000)], vec![1], 51).is_err());
+        assert!(carries(&[("p", 50_000)], vec![1], 49).is_err());
+        assert_eq!(carries(&[("p", 50_400)], vec![1], 51), Ok(()));
+        assert!(carries(&[("p", 5_000), ("q", 6_000)], vec![1, 2], 6).is_err());
+        assert!(carries(&[("p", 5_000), ("q", 6_000)], vec![1, 2], 5).is_err());
+        // Bounds equal in whole milliseconds are one.
+        assert_eq!(
+            carries(&[("p", 5_000), ("q", 4_001)], vec![1, 2], 5),
+            Ok(())
+        );
+        // Nothing published, nothing held.
+        assert_eq!(carries(&[("p", 5_000)], vec![], 99), Ok(()));
+    });
 }
 
 /// A producer not ready refuses the run before T0, its code naming the topic
@@ -576,15 +790,17 @@ fn an_unready_producer_refuses_the_run_before_t0() {
     let r = readers.clone();
     let refused = ran(vec![cause, watch], config(), move |clock| Scripted {
         unready: Some(Unready {
-            topic: Some(1),
-            partition: None,
+            part: Part::Topic {
+                name: "t.device.lifecycle".to_owned(),
+                partition: None,
+            },
             kind: Unreadiness::Absent,
             why: "not on the broker".to_owned(),
         }),
         readers: r,
         ..Scripted::new(clock)
     });
-    assert_eq!(refused.err().as_deref(), Some("bus.producing.t1.absent"));
+    assert_eq!(refused.err().as_deref(), Some("bus.producing.c1.absent"));
     assert!(readers.lock().unwrap().is_empty());
 }
 
@@ -598,23 +814,18 @@ fn a_log_with_rest_operations_is_refused() {
         .unwrap();
     rt.block_on(async {
         let clock = Arc::new(VirtualClock::start(0));
-        let header = Arc::new(header());
+        let plan = Plan::assumed(Arc::new(header()), Peaks::default());
         let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
-            header.clone(),
+            &plan,
             Stand::default(),
             Scripted::new(clock.clone()),
             config(),
         )
         .unwrap();
-        assert!(Carrier::<VirtualClock>::carries(&carrier, &header).is_err());
-        let bus = Arc::new(bus_header());
-        let carrier: BusCarrier<VirtualClock, _, _> = BusCarrier::new(
-            bus.clone(),
-            Stand::default(),
-            Scripted::new(clock),
-            config(),
-        )
-        .unwrap();
-        assert!(Carrier::<VirtualClock>::carries(&carrier, &bus).is_ok());
+        assert!(Carrier::<VirtualClock>::carries(&carrier, plan.header()).is_err());
+        let bus = Plan::assumed(Arc::new(bus_header()), Peaks::default());
+        let carrier: BusCarrier<VirtualClock, _, _> =
+            BusCarrier::new(&bus, Stand::default(), Scripted::new(clock), config()).unwrap();
+        assert!(Carrier::<VirtualClock>::carries(&carrier, bus.header()).is_ok());
     });
 }

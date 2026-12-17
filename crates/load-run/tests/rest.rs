@@ -1642,7 +1642,10 @@ fn stamped(mut r: Record) -> Record {
     match &mut r.action {
         Action::Rest(rest) => rest.headers.push(field),
         Action::Observe(o) => {
-            if let Probe::Rest(rest) = &mut o.probe {
+            if let ascetic_ddd_command_log::record::Probe::Rest(
+                ascetic_ddd_command_log::record::Poll { call: rest, .. },
+            ) = &mut o.probe
+            {
                 rest.headers.push(field);
             }
         }

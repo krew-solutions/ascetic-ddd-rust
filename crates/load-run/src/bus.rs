@@ -5,10 +5,11 @@
 //!   by the library, enveloped and sealed as the stand's bus takes it; a
 //!   message read, decoded to the facts it is.
 //! - The library's [`Broker`]: a publish acknowledged or refused; a
-//!   producer made ready before T0 — every topic's leaders known and their
-//!   connections up —, so that a run's first publishes measure nothing its
-//!   client builds lazily; a reader positioned at the end of its topics
-//!   before T0, no group's offsets.
+//!   producer made ready before T0 on the channels the plan publishes to —
+//!   every topic's leaders known and their connections up —, so that a run's
+//!   first publishes measure nothing its client builds lazily; a reader
+//!   positioned at the end of the channels the plan observes before T0, its
+//!   group proven, no group's offsets (ADR-0055).
 //! - [`BusCarrier`]: a bus step is one attempt — sent at its enqueue, ended
 //!   at its acknowledgement, never resent; an observation is armed under its
 //!   key in the facts' table ([`crate::facts`]) and ended by its fact on the
@@ -31,6 +32,7 @@ use ascetic_ddd_scheduler::machine::{Judgement, Seen as Saw};
 use crate::carrier::{AttemptCosts, Carrier, Needs, SourceCosts, StatedBy, Unprobed, Unstated};
 use crate::clock::{Clock, Deadline};
 use crate::facts::Facts;
+use crate::source::Plan;
 use crate::stamps::{Attempt, Started};
 use crate::stand::{GateBytes, Opening, Refused};
 
@@ -77,22 +79,41 @@ pub enum Refusal {
     Unknown(String),
     /// The producer cannot go on: the harness's fault.
     Fatal(String),
+    /// The broker's authorization refused it: the stand's, which a run never
+    /// measures — the harness's fault (ADR-0055 decision 10).
+    Denied(String),
+    /// The producer's own queue was full: the harness's capacity, not the
+    /// system's answer — its fault.
+    Full(String),
 }
 
-/// Why a broker's client is not ready before T0 (ADR-0054 decision 25, K3h):
-/// the gate's refusal, its code `<gate>.t<topic>[.p<partition>].<kind>`
-/// journaled, its why the caller's.
+/// Why a broker's client is not ready before T0 (ADR-0054 decision 25, K3h;
+/// ADR-0055 decision 8): the gate's refusal, its code journaled, its why the
+/// caller's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unready {
-    /// The topic, by its index in the topics asked for; none for the
-    /// harness's own failure.
-    pub topic: Option<usize>,
-    /// The partition, when one is.
-    pub partition: Option<i32>,
+    /// What of the client.
+    pub part: Part,
     /// What kind.
     pub kind: Unreadiness,
     /// Why, never journaled.
     pub why: String,
+}
+
+/// What of a broker's client is not ready.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The client itself, or the harness's own.
+    Client,
+    /// A topic, by its name, and a partition of it when one is.
+    Topic {
+        /// The topic.
+        name: String,
+        /// The partition.
+        partition: Option<i32>,
+    },
+    /// The reader's group.
+    Group,
 }
 
 /// What kind of not ready.
@@ -135,21 +156,31 @@ impl Unready {
     /// The harness's own failure.
     pub fn harness(why: impl Into<String>) -> Unready {
         Unready {
-            topic: None,
-            partition: None,
+            part: Part::Client,
             kind: Unreadiness::Harness,
             why: why.into(),
         }
     }
 
-    /// Its code under `gate`: `<gate>[.t<topic>][.p<partition>].<kind>`.
-    pub fn code(&self, gate: &str) -> String {
+    /// Its code under `gate`, a topic named by its channel's place in the
+    /// header's table as `channel` gives it: `<gate>.c<k>[.p<n>].<kind>`,
+    /// `<gate>.topic[.p<n>].<kind>` for a topic of no channel,
+    /// `<gate>.group.<kind>`, `<gate>.<kind>` — a code of the scheduler's
+    /// grammar (ADR-0055 decision 8).
+    pub fn code(&self, gate: &str, channel: impl Fn(&str) -> Option<usize>) -> String {
         let mut code = gate.to_owned();
-        if let Some(t) = self.topic {
-            code.push_str(&format!(".t{t}"));
-        }
-        if let Some(p) = self.partition {
-            code.push_str(&format!(".p{p}"));
+        match &self.part {
+            Part::Client => {}
+            Part::Group => code.push_str(".group"),
+            Part::Topic { name, partition } => {
+                match channel(name) {
+                    Some(k) => code.push_str(&format!(".c{k}")),
+                    None => code.push_str(".topic"),
+                }
+                if let Some(p) = partition.filter(|p| *p >= 0) {
+                    code.push_str(&format!(".p{p}"));
+                }
+            }
         }
         code.push('.');
         code.push_str(self.kind.name());
@@ -161,10 +192,6 @@ impl Unready {
 pub trait BusStand: Send + Sync + 'static {
     /// The topic of `channel`, one of the header's channels.
     fn topic(&self, channel: &str) -> Result<String, String>;
-
-    /// The channels whose facts a run of `header` awaits: read from before
-    /// T0.
-    fn observed(&self, header: &Header) -> Vec<Name>;
 
     /// `message`, planned by `record`, as the stand's bus takes it:
     /// enveloped, sealed. Once an attempt, and a bus step has one.
@@ -218,6 +245,11 @@ pub trait Broker: Send + Sync + 'static {
         wire: Wire,
     ) -> impl Future<Output = Result<(), Refusal>> + Send + 'static;
 
+    /// How long the producer tries a message before it gives it up: one for
+    /// every channel a plan publishes to, its publish bound (ADR-0055
+    /// decision 6).
+    fn delivery(&self) -> Duration;
+
     /// The producer ready to publish on `topics` by `deadline`: built now
     /// whatever its first publish to each would build — every partition's
     /// leader known, its connection up —, producing nothing; or why not,
@@ -228,10 +260,10 @@ pub trait Broker: Send + Sync + 'static {
         deadline: Deadline,
     ) -> impl Future<Output = Result<(), Unready>> + Send;
 
-    /// A reader of every partition of `topics`, positioned at their ends as
-    /// read now — explicit offsets, nothing committed: ready once
-    /// positioned, by `deadline`; then `seen` with each message read, until
-    /// its reading is dropped, or `failed` once if it fails.
+    /// A reader of every partition of `topics`, its group proven, positioned
+    /// at their ends as read now — explicit offsets, nothing committed:
+    /// ready once positioned, by `deadline`; then `seen` with each message
+    /// read, until its reading is dropped, or `failed` once if it fails.
     fn read(
         &self,
         topics: Vec<String>,
@@ -304,10 +336,11 @@ struct Inner<C: Clock, S, B: Broker> {
     /// Topics by channel, channels by topic.
     topics: BTreeMap<String, String>,
     channels: BTreeMap<String, String>,
+    /// The channels the plan publishes to and those it observes, as its
+    /// validator derived them (ADR-0055 decision 3): the producer is made
+    /// ready on the first, the reader positioned on the second.
+    published: Vec<String>,
     observed: Vec<String>,
-    /// Every channel's topic, in the header's order: what the producer is
-    /// made ready on — a channel the plan publishes on may be observed too.
-    all: Vec<String>,
     /// The first of the carrier's gate indices that is no longer its
     /// stand's: learned from the stand's first none.
     stand_end: Mutex<Option<usize>>,
@@ -318,15 +351,17 @@ struct Inner<C: Clock, S, B: Broker> {
 }
 
 impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
-    /// The carrier of a plan of `header` — the plan's own — over `stand`'s
-    /// bus through `broker`: refused if a channel has no topic, or an
-    /// observed one is not in the header's table.
+    /// The carrier of `plan` over `stand`'s bus through `broker`: its header,
+    /// and the channels it publishes to and observes, its validator's
+    /// (ADR-0055 decision 7) — refused if a channel has no topic, or a
+    /// channel of either set is not in the header's table.
     pub fn new(
-        header: Arc<Header>,
+        plan: &Plan,
         stand: S,
         broker: B,
         config: Config,
     ) -> Result<BusCarrier<C, S, B>, String> {
+        let header = plan.header().clone();
         let mut topics = BTreeMap::new();
         let mut channels = BTreeMap::new();
         for c in &header.channels {
@@ -334,15 +369,20 @@ impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
             channels.insert(topic.clone(), c.name.clone());
             topics.insert(c.name.clone(), topic);
         }
-        let observed = stand.observed(&header);
-        if let Some(c) = observed.iter().find(|c| !topics.contains_key(*c)) {
-            return Err(format!("observed channel {c} is not in the header's table"));
-        }
-        let all = header
-            .channels
-            .iter()
-            .filter_map(|c| topics.get(&c.name).cloned())
-            .collect();
+        let named = |places: &[u32]| {
+            places
+                .iter()
+                .map(|&i| {
+                    usize::try_from(i)
+                        .ok()
+                        .and_then(|i| header.channels.get(i))
+                        .map(|c| c.name.clone())
+                        .ok_or_else(|| format!("channel {i} is not in the header's table"))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        };
+        let published = named(&plan.peaks().published)?;
+        let observed = named(&plan.peaks().observed)?;
         let table = Mutex::new(Facts::new(config.hold, config.held));
         Ok(BusCarrier {
             inner: Arc::new(Inner {
@@ -352,8 +392,8 @@ impl<C: Clock, S: BusStand, B: Broker> BusCarrier<C, S, B> {
                 config,
                 topics,
                 channels,
+                published,
                 observed,
-                all,
                 stand_end: Mutex::new(None),
                 table,
                 started: OnceLock::new(),
@@ -387,7 +427,7 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
         if !header.calls.is_empty() {
             return Err("a log with host calls".to_owned());
         }
-        Ok(())
+        self.inner.delivered()
     }
 
     fn needs(&self, _: &Peaks, _: u32) -> Result<Needs, String> {
@@ -461,8 +501,9 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
     /// The stand's gates first, each asked once; then the carrier's own,
     /// last, so that what they build is fresh at T0 and the reader keeps
     /// only what comes after them: `bus.producing`, the producer made ready
-    /// on every channel's topic; `bus.positioned`, every observed topic's
-    /// partitions at their ends. Each keeps its client's calls within nine
+    /// on the published channels' topics; `bus.positioned`, the reader's
+    /// group proven and the observed topics' partitions at their ends — no
+    /// reader when nothing is observed. Each keeps its client's calls within nine
     /// tenths of the opening's bound, counted from its own start, so that
     /// its refusal names it before the stages' would.
     fn gate(
@@ -499,19 +540,69 @@ impl<C: Clock, S: BusStand, B: Broker> Carrier<C> for BusCarrier<C, S, B> {
 }
 
 impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
-    /// The producer made ready on every channel's topic.
+    /// The producer's delivery timeout against the published channels'
+    /// bounds (ADR-0055 decision 6): one producer gives up every message at
+    /// one timeout, so every published channel's bound, in whole
+    /// milliseconds rounded up, is one, and the timeout is it — a shorter one
+    /// gives a message up before its deadline, a longer one outlives its
+    /// attempt. Nothing published, nothing to hold.
+    fn delivered(&self) -> Result<(), String> {
+        let mut bounds = std::collections::BTreeSet::new();
+        for name in &self.published {
+            let bound = self
+                .header
+                .channels
+                .iter()
+                .find(|c| &c.name == name)
+                .and_then(|c| c.publish)
+                .ok_or_else(|| format!("channel {name} is published to, with no publish bound"))?;
+            bounds.insert(bound.div_ceil(1_000));
+        }
+        let mut each = bounds.iter();
+        match (each.next(), each.next()) {
+            (None, _) => Ok(()),
+            (Some(&ms), None) => {
+                let delivery = self.broker.delivery();
+                if delivery == Duration::from_millis(ms) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "the producer's delivery timeout, {} ms, is not the published channels' bound, {ms} ms",
+                        delivery.as_millis()
+                    ))
+                }
+            }
+            (Some(_), Some(_)) => Err(format!(
+                "the published channels' bounds differ — {bounds:?} ms —, and one producer has one delivery timeout"
+            )),
+        }
+    }
+
+    /// A topic's channel's place in the header's table.
+    fn place(&self, topic: &str) -> Option<usize> {
+        let channel = self.channels.get(topic)?;
+        self.header.channels.iter().position(|c| &c.name == channel)
+    }
+
+    /// The producer made ready on the published channels' topics.
     async fn ready(&self, deadline: Deadline) -> Result<String, Refused> {
         const GATE: &str = "bus.producing";
-        match self.broker.ready(self.all.clone(), deadline).await {
+        let topics = self
+            .published
+            .iter()
+            .filter_map(|c| self.topics.get(c).cloned())
+            .collect();
+        match self.broker.ready(topics, deadline).await {
             Ok(()) => Ok(GATE.to_owned()),
             Err(unready) => Err(Refused {
-                gate: unready.code(GATE),
+                gate: unready.code(GATE, |t| self.place(t)),
                 why: unready.why,
             }),
         }
     }
 
-    /// The reader positioned on the observed channels' topics.
+    /// The reader positioned on the observed channels' topics; none when
+    /// nothing is observed.
     async fn position(self: Arc<Self>, deadline: Deadline) -> Result<String, Refused> {
         const GATE: &str = "bus.positioned";
         let topics: Vec<String> = self
@@ -519,6 +610,9 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
             .iter()
             .filter_map(|c| self.topics.get(c).cloned())
             .collect();
+        if topics.is_empty() {
+            return Ok(GATE.to_owned());
+        }
         let inner = self.clone();
         let seen: Seen = Box::new(move |topic: &str, wire: Wire| inner.read(topic, wire));
         let inner = self.clone();
@@ -529,7 +623,7 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
                 Ok(GATE.to_owned())
             }
             Err(unready) => Err(Refused {
-                gate: unready.code(GATE),
+                gate: unready.code(GATE, |t| self.place(t)),
                 why: unready.why,
             }),
         }
@@ -607,8 +701,16 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
             Ok(m) => m,
             Err(why) => return a.fault("bus.message", why),
         };
-        let Some(topic) = self.topics.get(&bus.channel).cloned() else {
-            return a.fault("bus.channel", format!("no topic for {}", bus.channel));
+        let Some(topic) = self
+            .topics
+            .get(&bus.channel)
+            .filter(|_| self.published.contains(&bus.channel))
+            .cloned()
+        else {
+            return a.fault(
+                "bus.channel",
+                format!("{} is not a channel the plan publishes to", bus.channel),
+            );
         };
         let past = a.deadline().saturating_add(1);
         let wire = tokio::select! {
@@ -640,6 +742,8 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
             Some(Err(Refusal::NotPersisted(_))) => a.ended(Judgement::Unexpected, Saw::default()),
             Some(Err(Refusal::Unknown(_))) => a.ended(Judgement::Unknown, Saw::default()),
             Some(Err(Refusal::Fatal(why))) => a.fault("bus.fatal", why),
+            Some(Err(Refusal::Denied(why))) => a.fault("bus.denied", why),
+            Some(Err(Refusal::Full(why))) => a.fault("bus.queue", why),
             None => a.unanswered(),
         }
     }
@@ -650,6 +754,12 @@ impl<C: Clock, S: BusStand, B: Broker> Inner<C, S, B> {
         let Some(started) = self.started.get() else {
             return a.fault("bus.unstarted", "an observation before T0".to_owned());
         };
+        if !self.observed.contains(channel) {
+            return a.fault(
+                "bus.channel",
+                format!("{channel} is not a channel the plan observes"),
+            );
+        }
         let captured = a.captured().to_vec();
         let fills = fills(&a, &self.config.secret, &captured);
         let value = match fills.text(key) {

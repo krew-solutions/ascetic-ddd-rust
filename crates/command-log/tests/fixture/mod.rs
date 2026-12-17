@@ -7,8 +7,8 @@ use std::io::Cursor;
 
 use ascetic_ddd_command_log::record::{
     Action, Bus, Call, Capture, Channel, ClientRetry, Codec, Dep, Deviation, Field, Form, Header,
-    Hole, HostCall, Observe, On, Operation, Outcome, Payload, Probe, Profile, Record, Rendering,
-    Rest, Safety, Source, Span, StepId, StreamPosition, Subject, Value,
+    Hole, HostCall, Observe, On, Operation, Outcome, Payload, Poll, Probe, Profile, Record,
+    Rendering, Rest, Safety, Source, Span, StepId, StreamPosition, Subject, Value,
 };
 use ascetic_ddd_command_log::validate::{Host, Limits, NoHost, Report, Rule, validate};
 use ascetic_ddd_command_log::{Reader, Writer};
@@ -91,11 +91,11 @@ pub fn header() -> Header {
         channels: vec![
             Channel {
                 name: "c".into(),
-                timeout: TIMEOUT,
+                publish: None,
             },
             Channel {
                 name: "device.lifecycle".into(),
-                timeout: TIMEOUT,
+                publish: Some(TIMEOUT),
             },
         ],
         calls: vec![Call {
@@ -272,7 +272,7 @@ fn cause_of(r: &Record) -> StepId {
 
 /// An observation of the bus: the fact keyed by its cause's correlation
 /// (ADR-0054 decision 25).
-pub fn observe(r: Record, every: u64, timeout: u64) -> Record {
+pub fn observe(r: Record, timeout: u64) -> Record {
     let cause = cause_of(&r);
     Record {
         expect: vec![Outcome::Observed],
@@ -284,7 +284,6 @@ pub fn observe(r: Record, every: u64, timeout: u64) -> Record {
                 event: "e".into(),
             },
             until: vec![],
-            every,
             timeout,
         }),
         ..r
@@ -475,9 +474,8 @@ pub fn polling(g: u64, n: u32, at: u64, every: u64, timeout: u64) -> Record {
     };
     r.action = Action::Observe(Observe {
         cause: cause_of(&r),
-        probe: Probe::Rest(rest),
+        probe: Probe::Rest(Poll { call: rest, every }),
         until: vec![],
-        every,
         timeout,
     });
     r.expect = vec![Outcome::Observed];
