@@ -296,8 +296,8 @@ pub struct Peaks {
     /// The most captured slots live at once: those whose latest writer is
     /// within `W` behind the cursor, or retained.
     pub captures: u64,
-    /// The polls the observations imply, summed over the log (not at once):
-    /// each one's timeout over its interval, and one.
+    /// The polls the REST observations imply, summed over the log (not at
+    /// once): each one's timeout over its interval, and one.
     pub polls: u64,
     /// The plan's own bound (ADR-0054 decision 7, K1e-2): the most steps a
     /// machine holds at once when every action ends at its deadline and every
@@ -336,6 +336,13 @@ pub struct Peaks {
     /// reader holds ahead of the machine, none of the pending yet, is priced
     /// by it.
     pub record: Shape,
+    /// The channels a step publishes to, as places in the header's table,
+    /// ascending (ADR-0055 decision 3): a run readies its producer on them
+    /// alone.
+    pub published: Vec<u32>,
+    /// The channels an observation probes, alike: a run positions its reader
+    /// on them alone.
+    pub observed: Vec<u32>,
 }
 
 /// What a pass found.
@@ -655,7 +662,7 @@ pub fn holes(record: &Record) -> Vec<&Hole> {
         }
         Action::Observe(o) => {
             match &o.probe {
-                Probe::Rest(r) => rest(r, &mut out),
+                Probe::Rest(p) => rest(&p.call, &mut out),
                 Probe::Bus { key, .. } => value(key, &mut out),
             }
             predicates(&o.until, &mut out);
@@ -676,7 +683,7 @@ fn payloads(record: &Record) -> Vec<&Payload> {
         Action::Rest(r) => r.body.iter().collect(),
         Action::Bus(b) => vec![&b.payload],
         Action::Observe(o) => match &o.probe {
-            Probe::Rest(r) => r.body.iter().collect(),
+            Probe::Rest(p) => p.call.body.iter().collect(),
             Probe::Bus { .. } => Vec::new(),
         },
         Action::Host(h) => vec![&h.args],
@@ -688,7 +695,7 @@ fn calls(record: &Record) -> Vec<&Rest> {
     match &record.action {
         Action::Rest(r) => vec![r],
         Action::Observe(o) => match &o.probe {
-            Probe::Rest(r) => vec![r],
+            Probe::Rest(p) => vec![&p.call],
             Probe::Bus { .. } => Vec::new(),
         },
         Action::Bus(_) | Action::Host(_) => Vec::new(),
@@ -986,8 +993,8 @@ impl<H: Host> Pass<'_, H> {
             if !channels.insert(c.name.clone()) {
                 found.push(format!("channel {:?} twice", c.name));
             }
-            if c.timeout == 0 {
-                found.push(format!("channel {:?}: no timeout", c.name));
+            if c.publish == Some(0) {
+                found.push(format!("channel {:?}: a publish bound of 0", c.name));
             }
         }
         let mut calls = BTreeSet::new();
@@ -1157,20 +1164,20 @@ impl<H: Host> Pass<'_, H> {
                 self.arrive(t, line, forced, &counts);
             }
             Action::Observe(o) => {
-                if let Probe::Rest(rest) = &o.probe {
-                    let counts = self.counts(line, rest);
+                if let Probe::Rest(poll) = &o.probe {
+                    let counts = self.counts(line, &poll.call);
                     self.arrive(t, line, forced, &counts);
-                    let polls = o.timeout.checked_div(o.every).filter(|n| *n < MAX_POLLS);
+                    let polls = o.timeout.checked_div(poll.every).filter(|n| *n < MAX_POLLS);
                     if let Some(last) = polls
                         && last > 0
                         && !counts.is_empty()
                     {
                         self.polls.push(Reverse(Polling {
-                            next: t.saturating_add(o.every),
+                            next: t.saturating_add(poll.every),
                             line,
                             k: 1,
                             last,
-                            every: o.every,
+                            every: poll.every,
                             forced,
                             counts,
                         }));
@@ -1878,27 +1885,50 @@ impl<H: Host> Pass<'_, H> {
                 Some(_) => {}
             }
         }
+        // The channels a run readies its producer and positions its reader
+        // on are derived here, as places in the header's table (ADR-0055
+        // decision 3): a name outside it is a violation, never a set's member.
         let channel = match &r.action {
-            Action::Bus(b) => Some(&b.channel),
+            Action::Bus(b) => Some((&b.channel, true)),
             Action::Observe(Observe {
                 probe: Probe::Bus { channel, .. },
                 ..
-            }) => Some(channel),
+            }) => Some((channel, false)),
             _ => None,
         };
-        if let Some(c) = channel
-            && !self.header.channels.iter().any(|t| &t.name == c)
-        {
-            found.push(format!("channel {c:?} is not in the channels table"));
+        if let Some((c, published)) = channel {
+            match self.header.channels.iter().position(|t| &t.name == c) {
+                None => found.push(format!("channel {c:?} is not in the channels table")),
+                Some(i) => {
+                    let set = if published {
+                        &mut self.report.peaks.published
+                    } else {
+                        &mut self.report.peaks.observed
+                    };
+                    let i = u32::try_from(i).unwrap_or(u32::MAX);
+                    if let Err(at) = set.binary_search(&i) {
+                        set.insert(at, i);
+                    }
+                    if published && self.header.channels[i as usize].publish.is_none() {
+                        found.push(format!("a publish to {c:?}, which has no publish bound"));
+                    }
+                }
+            }
         }
         if let Action::Host(h) = &r.action
             && !self.header.calls.iter().any(|t| t.name == h.op)
         {
             found.push(format!("host call {:?} is not in the calls table", h.op));
         }
-        if let Action::Observe(o) = &r.action {
-            // Polls at 0, every, … up to the timeout: ⌊timeout / every⌋ + 1.
-            match o.timeout.checked_div(o.every) {
+        if let Action::Observe(Observe {
+            probe: Probe::Rest(poll),
+            timeout,
+            ..
+        }) = &r.action
+        {
+            // Polls at 0, every, … up to the timeout: ⌊timeout / every⌋ + 1;
+            // a probe of the bus polls nothing (ADR-0055 decision 1).
+            match timeout.checked_div(poll.every) {
                 Some(n) if n < MAX_POLLS => {
                     self.report.peaks.polls =
                         self.report.peaks.polls.saturating_add(n.saturating_add(1));

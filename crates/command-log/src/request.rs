@@ -153,7 +153,7 @@ pub fn rest_of(action: &Action) -> Option<&Rest> {
     match action {
         Action::Rest(r) => Some(r),
         Action::Observe(o) => match &o.probe {
-            Probe::Rest(r) => Some(r),
+            Probe::Rest(p) => Some(&p.call),
             Probe::Bus { .. } => None,
         },
         Action::Bus(_) | Action::Host(_) => None,

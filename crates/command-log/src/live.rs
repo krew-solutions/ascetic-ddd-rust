@@ -47,8 +47,12 @@ use crate::validate::{Host, Limits, Report, Rule, spill_need, validate_on};
 /// K2b-7e-2b-2b — a shape's barrier dependencies' key bytes, which 10
 /// missed; 13: K2b-7e-2b-2c — its largest predicate literal and its
 /// longest pointer; 14: K2b-7e-2b-3a — a request's bytes and holes by
-/// class, its target, headers and body apart).
-pub const RULES_REVISION: u32 = 17;
+/// class, its target, headers and body apart; 15: K2b-7e-4b-2 — the readers
+/// on the tape, the bound by phase; 16: K2b-7e-4b-4 — names compared piece by
+/// piece, a literal bounded; 17: K3a — a fact's key, its arming, one attempt;
+/// 18: ADR-0055 — a probe of the bus polls nothing, a channel's publish bound,
+/// the channels published to and observed committed).
+pub const RULES_REVISION: u32 = 18;
 
 /// The validator's identity: its revision and its rules' names.
 pub fn validator() -> String {
@@ -600,7 +604,7 @@ pub fn reading(c: &Commitment, h: &Header, compressed: bool) -> Reading {
 }
 
 /// The bytes a commitment's clone holds: its strings, its prefixes, its peaks'
-/// sockets, each at its length.
+/// sockets and channel sets, each at its length.
 fn commitment_heap(c: &Commitment) -> u64 {
     let Commitment {
         format,
@@ -632,6 +636,8 @@ fn commitment_heap(c: &Commitment) -> u64 {
         sockets,
         barrier_bytes: _,
         record: _,
+        published,
+        observed,
     } = peaks;
     let len = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
     let strings = [format, validator, fingerprint, header, multiset, sha256]
@@ -641,6 +647,10 @@ fn commitment_heap(c: &Commitment) -> u64 {
     strings
         .saturating_add(len(prefixes.len().saturating_mul(size_of::<String>())))
         .saturating_add(len(sockets.len().saturating_mul(size_of::<u64>())))
+        .saturating_add(len(published
+            .len()
+            .saturating_add(observed.len())
+            .saturating_mul(size_of::<u32>())))
 }
 
 /// A persisted log validated, and its commitment written to `commitment`

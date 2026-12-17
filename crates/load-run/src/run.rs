@@ -668,7 +668,7 @@ fn source_of(record: &Record) -> u32 {
     match &record.action {
         Action::Rest(r) => r.source,
         Action::Observe(o) => match &o.probe {
-            Probe::Rest(r) => r.source,
+            Probe::Rest(p) => p.call.source,
             Probe::Bus { .. } => 0,
         },
         Action::Bus(_) | Action::Host(_) => 0,

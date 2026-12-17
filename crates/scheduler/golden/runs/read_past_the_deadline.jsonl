@@ -1,4 +1,4 @@
-{"header":{"journal":13,"machine":7,"source":"verdict","log":"9f9a53953bd3d426396a6bc75c8cb5169deb05467357013fe526c1444b693d0f","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
+{"header":{"journal":13,"machine":7,"source":"verdict","log":"bc15e02e2fa1f72e9eb503f1722ae728df975179345f725925bc865d85a63c2c","validator":"a test's validator","read_ahead":"1000","jitter":"200","resend":"100","catch_up":0,"namespace":"1","t0":"1763640000000000","gates":[],"judging":null,"admission":null}}
 {"read":{"at":"0","line":"2","key":{"kind":"device","scope":"Bw==","label":"update","n":0},"action":"rest","safety":"never","cause":null,"after":[],"planned":"0","refusal":false}}
 {"released":{"at":"0","line":"2","intended":"0","released":"0","deadline":"10000000"}}
 {"dispatch":{"at":"0","line":"2","attempt":1,"deadline":"10000000","due":"0"}}
@@ -8,4 +8,4 @@
 {"read":{"at":"5000","line":"3","key":{"kind":"device","scope":"Bw==","label":"watched","n":0},"action":"observe","safety":"never","cause":"2","after":[{"step":{"on":"sent","line":"2"}}],"planned":"100","refusal":false}}
 {"released":{"at":"5000","line":"3","intended":"100","released":"5000","deadline":"1000"}}
 {"end":{"at":"5000","line":"3","end":"unknown","read":"5000","ready":"0","intended":"100","released":"5000","dispatched":null,"sent":null,"ended":"5000","attempts":0,"critical":{"step":"2"},"bound":["2"],"fault":false,"wake":"5000"}}
-{"trailer":{"events":"9","steps":"2","sha256":"cfe88d0dcccbb8c177139655521f6ecbf994392c8db563a903f2cc4d4f7d77aa"}}
+{"trailer":{"events":"9","steps":"2","sha256":"5765629172e02a0020337ff2ae7130379490173e191ab2f42e7baa641e76105d"}}

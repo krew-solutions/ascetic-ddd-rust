@@ -4,7 +4,7 @@
 //! takes its branches in is the order written; every task spawned at the one
 //! place that times it (decision 18).
 
-const SOURCES: [(&str, &str); 20] = [
+const SOURCES: [(&str, &str); 21] = [
     ("bus.rs", include_str!("../src/bus.rs")),
     ("carrier.rs", include_str!("../src/carrier.rs")),
     ("clock.rs", include_str!("../src/clock.rs")),
@@ -12,6 +12,10 @@ const SOURCES: [(&str, &str); 20] = [
     ("facts.rs", include_str!("../src/facts.rs")),
     ("io.rs", include_str!("../src/io.rs")),
     ("kafka.rs", include_str!("../src/kafka.rs")),
+    (
+        "kafka/settings.rs",
+        include_str!("../src/kafka/settings.rs"),
+    ),
     ("lib.rs", include_str!("../src/lib.rs")),
     ("live.rs", include_str!("../src/live.rs")),
     ("memory.rs", include_str!("../src/memory.rs")),
@@ -143,10 +147,20 @@ fn only_the_clock_reads_a_clock() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let mut listed: Vec<&str> = SOURCES.iter().map(|(n, _)| *n).collect();
     listed.sort_unstable();
-    let mut found: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
+    // Every file under it, a module's directory walked.
+    let mut found: Vec<String> = Vec::new();
+    let mut dirs = vec![String::new()];
+    while let Some(under) = dirs.pop() {
+        for e in std::fs::read_dir(format!("{dir}/{under}")).unwrap() {
+            let e = e.unwrap();
+            let name = format!("{under}{}", e.file_name().into_string().unwrap());
+            if e.file_type().unwrap().is_dir() {
+                dirs.push(format!("{name}/"));
+            } else {
+                found.push(name);
+            }
+        }
+    }
     found.sort_unstable();
     assert_eq!(found, listed, "a source the gate does not read");
     for (name, text) in SOURCES {

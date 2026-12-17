@@ -12,7 +12,7 @@ use ascetic_ddd_command_log::frame;
 use ascetic_ddd_command_log::record::{
     Action, Bus, By, Call, Caller, Capture, Channel, ClientRetry, Codec, Dep, Deviation, Field,
     Form, Header, Hole, HostCall, Law, Limit, Measure, Observe, Of, On, Operation, Outcome,
-    Payload, Place, Predicate, Probe, Profile, Record, Rendering, Rest, Safety, Source, Span,
+    Payload, Place, Poll, Predicate, Probe, Profile, Record, Rendering, Rest, Safety, Source, Span,
     StepId, StreamPosition, Subject, Test, TimeBase, TimeRendering, Value,
 };
 use ascetic_ddd_command_log::shape::{bound, heap, shape};
@@ -246,27 +246,21 @@ fn action() -> impl Strategy<Value = Action> {
             payload,
         });
     let probe = prop_oneof![
-        rest().prop_map(Probe::Rest),
+        (rest(), any::<u64>()).prop_map(|(call, every)| Probe::Rest(Poll { call, every })),
         (text(), value(), text()).prop_map(|(channel, key, event)| Probe::Bus {
             channel,
             key,
             event,
         }),
     ];
-    let observe = (
-        step_id(),
-        probe,
-        many(predicate),
-        any::<u64>(),
-        any::<u64>(),
-    )
-        .prop_map(|(cause, probe, until, every, timeout)| Observe {
+    let observe = (step_id(), probe, many(predicate), any::<u64>()).prop_map(
+        |(cause, probe, until, timeout)| Observe {
             cause,
             probe,
             until,
-            every,
             timeout,
-        });
+        },
+    );
     prop_oneof![
         rest().prop_map(Action::Rest),
         bus.prop_map(Action::Bus),
@@ -552,7 +546,7 @@ fn header_of(n: usize) -> Header {
         channels: (0..n)
             .map(|i| Channel {
                 name: format!("channel-{i}"),
-                timeout: 1_000,
+                publish: (i % 2 == 0).then_some(1_000),
             })
             .collect(),
         calls: (0..n)

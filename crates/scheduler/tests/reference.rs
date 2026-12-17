@@ -261,7 +261,7 @@ const JOURNALS: &[(u32, u32, &str)] = &[
     (
         13,
         7,
-        "9d5c18d63afda2569766496d47e280332af8cd8825ff81bd0f176abd4b7ecc85",
+        "4df01f39ce6880925addb256ba5c592461a0600ab63522a4f4b215e1b6760125",
     ),
 ];
 
@@ -401,11 +401,17 @@ const CLASSES: &[(u32, u32, u32, &str)] = &[
         10,
         "c8dd9df07b94987b394344beda3d648f88a492b5d21a98370b9f2f379ac01cc3",
     ),
+    // Re-pinned in place, as at FORMAT 4, with FORMAT 5 (ADR-0055): the
+    // journals' headers name logs of another byte form; the corpus's
+    // `every-halved` logs, a bus probe's interval halved, are gone with the
+    // interval; the barrier logs after them numbered anew, their scripts
+    // seeded by their names. Every run of a name both corpora hold journals
+    // the same events, measured against main's.
     (
         13,
         7,
         11,
-        "2706707f8a83adca0a17652ad304d4ac99798b7fde83e6ca6bb50b18fbabfb44",
+        "abf99b60541be93e3242599ef07efa52d2d348f9ec66c62817a1c4aef24c9dbf",
     ),
 ];
 
@@ -423,7 +429,7 @@ const JUDGED_JOURNALS: &[(u32, u32, &str)] = &[
     (
         13,
         7,
-        "44cd783fa6db07a4e60ca2063bc83e5009c9d17b33d92d7b6f7dbe0643b580ec",
+        "8d386ada7cb64e0d72742203fa76717bbf0c43b9c2cbdf046b1a09d3ce2771cc",
     ),
 ];
 const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
@@ -443,7 +449,7 @@ const JUDGED_CLASSES: &[(u32, u32, u32, &str)] = &[
         13,
         7,
         11,
-        "981afebe0a2b4dcbdcb666d095a6c3ca30821f83d9e6e2788b918cdd371d549b",
+        "c0badddfaa69eda93140bebcf428ab9cf643e6bd2ba842e18a58f8f6bbc16fd9",
     ),
 ];
 
@@ -1380,7 +1386,7 @@ fn late_wakes_are_the_harness_s_lateness() {
         o.timeout = 2_000;
     }
     for c in &mut header.channels {
-        c.timeout = 2_000;
+        c.publish = c.publish.map(|_| 2_000);
     }
     for c in &mut header.calls {
         c.timeout = 2_000;
@@ -1541,7 +1547,7 @@ fn answers_found_past_their_deadline_are_decided_by_their_bracket() {
         o.timeout = 2_000;
     }
     for c in &mut header.channels {
-        c.timeout = 2_000;
+        c.publish = c.publish.map(|_| 2_000);
     }
     for c in &mut header.calls {
         c.timeout = 2_000;

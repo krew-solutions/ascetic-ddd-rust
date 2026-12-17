@@ -864,7 +864,7 @@ impl Stand<'_> {
         let rest = match &r.action {
             Action::Rest(rest) => Some(rest.clone()),
             Action::Observe(o) => match &o.probe {
-                Probe::Rest(rest) => Some(rest.clone()),
+                Probe::Rest(poll) => Some(poll.call.clone()),
                 Probe::Bus { .. } => None,
             },
             _ => None,

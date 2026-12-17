@@ -6,8 +6,8 @@
 use ascetic_ddd_command_log::answer::{Reply, read};
 use ascetic_ddd_command_log::fills::{Captured, Fills};
 use ascetic_ddd_command_log::record::{
-    Action, Capture, Observe, Outcome, Predicate, Probe, Record, Rest, Source, StepId, Subject,
-    Test, Value,
+    Action, Capture, Observe, Outcome, Poll, Predicate, Probe, Record, Rest, Source, StepId,
+    Subject, Test, Value,
 };
 use ascetic_ddd_command_log::render::RunSecret;
 use ascetic_ddd_faker::Namespace;
@@ -72,9 +72,11 @@ fn poll(until: Vec<Predicate>, capture: Vec<Capture>) -> Record {
     record(
         Action::Observe(Observe {
             cause: step("s"),
-            probe: Probe::Rest(call()),
+            probe: Probe::Rest(Poll {
+                call: call(),
+                every: 1_000_000,
+            }),
             until,
-            every: 1_000_000,
             timeout: 60_000_000,
         }),
         vec![Outcome::Observed],

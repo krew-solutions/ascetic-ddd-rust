@@ -502,12 +502,31 @@ pub async fn gates<C: Clock, X: Carrier<C>>(
                 });
             }
         };
+        // A name or a code the journal would not take in is refused as the
+        // stand's: journaled as no code, it would say nothing (ADR-0055
+        // decision 9).
+        let coded = |code: &str| machine::Code::of(code).name().is_some();
         match answered {
             None => return Ok(passed),
+            Some(Ok(name)) if !coded(&name) => {
+                return Err(Refused {
+                    gate: "stand.code".to_owned(),
+                    why: format!("gate {i} passed as {name:?}, not a code"),
+                });
+            }
             Some(Ok(name)) => passed.push(Gate {
                 name: Code::from(&machine::Code::of(&name)),
                 took: stopwatch.now().saturating_sub(start),
             }),
+            Some(Err(refused)) if !coded(&refused.gate) => {
+                return Err(Refused {
+                    gate: "stand.code".to_owned(),
+                    why: format!(
+                        "gate {i} refused as {:?}, not a code: {}",
+                        refused.gate, refused.why
+                    ),
+                });
+            }
             Some(Err(refused)) => return Err(refused),
         }
     }
